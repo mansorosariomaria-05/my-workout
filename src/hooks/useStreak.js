@@ -5,7 +5,8 @@ import { computeStreak } from '../utils/streak'
 import { getTodayLocal } from '../utils/dates'
 
 // Racha en curso, récord e historial: el mismo cálculo para Inicio y Progreso.
-// `today` está en las dependencias para que cambie con el día.
+// `today` está en las dependencias para que cambie con el día. semanasJustificadas solo se lee: la app ya no pide
+// motivos, pero las respuestas guardadas se siguen respetando.
 export function useStreak() {
   const { profile } = useAuthContext()
   const { workouts } = useWorkouts()
@@ -15,5 +16,5 @@ export function useStreak() {
     () => computeStreak(workouts, semanasJustificadas ?? {}, today),
     [workouts, semanasJustificadas, today],
   )
-  return { streak, today, semanasJustificadas }
+  return { streak, today }
 }

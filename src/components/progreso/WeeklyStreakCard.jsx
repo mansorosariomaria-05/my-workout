@@ -44,7 +44,7 @@ export default function WeeklyStreakCard({ current, record, back, flipLabel, hei
 }
 
 // Dorso de Inicio: las mejores rachas y el total histórico de semanas con 3+ días.
-// ranking: las 3 primeras de rankStreaks() · total: computeWeeklyStreak3Plus().total.
+// ranking: las 3 primeras de listStreaks() · total: computeWeeklyStreak3Plus().total.
 export function BestStreaksBack({ ranking, total }) {
   return (
     <div className={`${FACE} px-2.5 py-1.5`} style={{ backgroundColor: CARD_BG }}>
@@ -62,7 +62,7 @@ export function BestStreaksBack({ ranking, total }) {
                 {' · '}<span className="whitespace-nowrap">{formatStreakRange(r.inicio, r.fin)}</span>
                 {r.enCurso && (
                   <span className="ml-1 inline-block rounded-full bg-app-purple/25 text-app-purple-light text-[8px] px-1.5 py-px align-middle whitespace-nowrap">
-                    en curso
+                    En curso
                   </span>
                 )}
               </li>

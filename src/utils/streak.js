@@ -1,8 +1,7 @@
-// Tipos de workout, umbral de 3 días y cálculo de la racha con semanas justificadas (computeStreak).
-// La métrica que hoy se ve en pantalla, "Racha semanal 3+" (total acumulado de semanas con 3+ días), NO es esta:
-// vive en progressStats.js (computeWeeklyStreak3Plus); hoy solo se ve como total en el dorso de la tarjeta de Inicio.
-// computeStreak alimenta la tarjeta de racha (Inicio y Progreso), el historial y el aviso de racha cortada
-// (utils/streakView.js); los logros no la usan.
+// Tipos de workout, umbral de 3 días y racha de semanas seguidas (computeStreak).
+// computeStreak es la "Racha semanal" de Inicio y Progreso: tarjeta, historial y aviso de racha cortada (ver
+// utils/streakView.js); los logros no la usan. El total "semanas con 3+ días" es otra métrica (progressStats.js →
+// computeWeeklyStreak3Plus) y hoy solo se ve en el dorso de la tarjeta de Inicio.
 import { getTodayLocal } from './dates.js'
 import { addDays, mondayOf, sundayOf } from './weeks.js'
 
@@ -13,7 +12,7 @@ export const REAL_WORKOUT_TYPES = ['fuerza', 'cardio', 'clase', 'tabata']
 export const STREAK_MIN_DAYS = 3
 
 // Motivos que justifican una semana vacía, y cuántas justificadas admite cada bloque de semanas vacías seguidas.
-// 'otro' también se puede responder (pregunta de Inicio), pero no justifica.
+// La app ya no pide motivos: semanasJustificadas trae solo lo respondido antes ('otro' no justifica).
 const MOTIVOS_JUSTIFICADOS = ['viaje', 'enfermedad', 'lesion']
 const MAX_JUSTIFICADAS_POR_BLOQUE = 3
 

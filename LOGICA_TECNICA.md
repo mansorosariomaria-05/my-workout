@@ -29,19 +29,29 @@ Documentación técnica permanente para que cualquier instancia de Claude pueda 
 Las dos pantallas calculan con el mismo hook, [useStreak.js](src/hooks/useStreak.js): `computeStreak(workouts, profile.semanasJustificadas ?? {}, today)` con `useMemo` (dependencias: `workouts`, `semanasJustificadas` y `today`, para que cambie con el día). El componente compartido es [WeeklyStreakCard.jsx](src/components/progreso/WeeklyStreakCard.jsx) (con `FlipCard`; pruebas en `WeeklyStreakCard.test.js`): **el frente es idéntico** y cada pantalla elige el dorso.
 
 - **Frente**: título "Racha semanal", `🔥 {current}` y "semanas seguidas con 3+ días" ("semana seguida" con 1). Debajo, chico: **"Esta semana podés empezar una nueva"** si `current` es 0; **"¡Es tu récord!"** si `current` es igual a `record`; si no, **"Récord: {record}"**.
-- **Dorso en Inicio** (`BestStreaksBack`): "Tus mejores rachas", las **3 más largas** de `history` más la racha en curso (si `current ≥ 1`), de mayor a menor y, ante un empate, la más reciente primero (`rankStreaks`, `utils/streakView.js`). Cada fila: "{N} semanas · {mes inicio}–{mes fin} {año}" ("mar–may 2026"; "mar 2026" si es un solo mes; "nov 2025–feb 2026" si cruza de año). La racha en curso lleva la etiqueta **"en curso"** y su fin nunca pasa de hoy. Abajo, separado: "{total} semanas con 3+ días en total" (`computeWeeklyStreak3Plus`). Sin rachas: "Todavía no tenés rachas. Entrená 3 días en una semana para empezar la primera."
+- **Dorso en Inicio** (`BestStreaksBack`): "Tus mejores rachas", las **3 más largas** de `history` más la racha en curso (si `current ≥ 1`), de mayor a menor y, ante un empate, la más reciente primero (`listStreaks`, `utils/streakView.js`, el mismo orden que el historial de Progreso). Cada fila: "{N} semanas · {mes inicio}–{mes fin} {año}" ("mar – may 2026"; "mar 2026" si es un solo mes; "nov 2025 – feb 2026" si cruza de año). La racha en curso lleva la etiqueta **"En curso"** y su fin nunca pasa de hoy. Abajo, separado: "{total} semanas con 3+ días en total" (`computeWeeklyStreak3Plus`). Sin rachas: "Todavía no tenés rachas. Entrená 3 días en una semana para empezar la primera."
 - **Dorso en Progreso** (`MonthSummaryBack`): el resumen "Este mes" (ver abajo): "X,X días por semana", barra segmentada y los porcentajes de fuerza, cardio y clase con `TYPE_COLORS` ("otros" solo si existen). Sin entrenamientos en el mes: "Todavía no entrenaste este mes".
 - Alto: 140 px (`STREAK_CARD_HEIGHT`), para que los dorsos entren en pantallas de 320 px.
 
-### Historial de rachas (Progreso)
+### Historial de rachas (Progreso): ranking
 
-[StreakSection.jsx](src/components/progreso/StreakSection.jsx): en Progreso, debajo de Constancia, la sección "Tu racha" (la tarjeta) y "Historial de rachas". No depende del selector de período. Cálculos puros en `utils/streakView.js`.
+En Progreso, debajo de Constancia: la sección "Tu racha" (la tarjeta) y "Historial de rachas". No depende del selector de período. El historial es un **ranking para motivar a superarse**: no muestra fechas de corte ni motivos.
 
-- **Lista** (`listStreaks`): todas las rachas (`history` más la que está en curso), de la más reciente a la más vieja, "{N} semanas · {fechas}" con el formato del dorso de Inicio. Etiqueta "en curso" en la actual; la del récord (la primera del ranking) se destaca con borde y "🏆 récord".
-- **Causa del corte** (`describeCut`), debajo de cada racha cortada: "Se cortó la semana del {dd/mm/aa} · " + **sin responder**, **otro motivo** o **4ª semana justificada seguida** (según `motivo`). Tocarla abre el selector, salvo en la 4ª justificada.
-- **"Todas las semanas sin entrenar"**: desplegable cerrado por defecto con **todas** las semanas completas con 0 días reales desde el primer entrenamiento (`listEmptyWeeks`), de la más reciente a la más vieja, de a 12 (`EMPTY_WEEKS_PAGE`) con "Ver más". Cada fila muestra su respuesta ("Sin responder", "Viaje", "Enfermedad", "Lesión", "Otro motivo") y se puede cambiar. **No hay límite de antigüedad.**
-- **Selector** (`Modal` con `WeekReasonButtons`, el mismo componente de la pregunta de Inicio): Viaje, Enfermedad, Lesión y Otro motivo, con el mismo bloqueo de doble toque ([useWeekAnswer.js](src/hooks/useWeekAnswer.js) → `utils/weekAnswer.js`). Se guarda mergeando con `profile.semanasJustificadas`; la racha se recalcula al instante y el modal se cierra cuando se confirma el guardado. Una respuesta se puede cambiar, pero no volver a "Sin responder".
-- Corregir la semana de un corte puede unir dos rachas; si la semana siguiente también está vacía y sin justificar, el corte pasa a ella.
+**De dónde salen los datos** (todo se calcula; no se guarda un historial en Firestore):
+
+1. `computeStreak()` devuelve en `history` **todas** las rachas ya cortadas (`inicio`, `fin`, `semanas`, más `corte` y `motivo`) y aparte la racha en curso (`current`, `currentInicio`, `currentFin`).
+2. `listStreaks(streak, today)` (`utils/streakView.js`) junta las cortadas y la que está en curso (si `current ≥ 1`), y las ordena **por semanas de mayor a menor; ante un empate, la más reciente primero**. Cada fila: `{ inicio, fin, semanas, enCurso }`. El fin de la racha en curso nunca pasa de hoy.
+3. `profile.semanasJustificadas` **se sigue leyendo** (lo usa `computeStreak`), pero **ya no se registra**: ver "Motivos de semanas vacías".
+
+**Pantalla** ([StreakHistory.jsx](src/components/progreso/StreakHistory.jsx), solo presentación, pruebas en `StreakHistory.test.js`; la conecta `StreakSection.jsx`):
+
+- **Mensaje motivador** arriba del podio (`getStreakMessage`):
+  - racha actual = récord (también si lo iguala): "Estás en tu mejor racha. Cada semana es un récord nuevo."
+  - racha actual mayor que 0 y menor que el récord: "Tu récord es de X semanas. Estás a N de igualarlo."
+  - racha actual 0: "Ya lograste X semanas seguidas. Podés volver a hacerlo, y superarlo." (X = récord; "1 semana seguida" en singular).
+- **Podio** con las 3 mejores: 🥇 al medio, más alto, borde y número en oro (`app-gold`, #D4AF37); 🥈 a la izquierda y 🥉 a la derecha. Semanas en grande y, debajo, el rango de fechas chico y apagado ("mar – jun 2026"); etiqueta "En curso" si corresponde. Con menos de 3 rachas se muestran las que haya.
+- **"Ver todas las rachas"**: solo con más de 3; lista plegada (`<details>`) con el resto (4º en adelante), en el mismo orden.
+- **Sin rachas:** "Tu primera racha está por empezar. Entrená 3 días en una semana y va a aparecer acá."
 
 ### Dorso: resumen del mes (`computeMonthSummary(workouts, today)`)
 
@@ -55,7 +65,7 @@ Mes calendario en curso, del día 1 hasta hoy, solo workouts reales:
 
 ### Eliminación de la racha consecutiva
 
-Se eliminaron `computeStreak()` (racha estricta de semanas consecutivas, con récord y fechas), `computeStreakStats()` (los buckets de las últimas 12 semanas del dorso anterior) y `getCurrentStreak()`; ya no existe el concepto de "récord de racha" en Inicio ni en Progreso.
+Se eliminaron `computeStreak()` (racha estricta de semanas consecutivas, con récord y fechas), `computeStreakStats()` (los buckets de las últimas 12 semanas del dorso anterior) y `getCurrentStreak()`; en ese momento se quitó el "récord de racha" de Inicio y Progreso. Hoy **vuelve a haber récord e historial**, con la `computeStreak()` nueva (más abajo).
 
 ### Logros "Racha de fuego" y "Racha élite" (cómo se calculan hoy)
 
@@ -65,17 +75,17 @@ En `utils/achievements.js`, con el helper local `computeMaxStreak(workouts, 3)`:
 - `rachaElite` ("Racha élite"): se desbloquea con un máximo ≥ **12**.
 - Cualquier semana con menos de 3 días (de 0, 1 o 2) **corta** la secuencia. No hay semanas neutras, comodines ni semanas justificadas.
 - La semana en curso cuenta si ya llegó a 3 días. Una vez desbloqueado, el logro queda guardado en `data/achievements` y no se vuelve a evaluar.
-- **No usan** la nueva `computeStreak()` ni `profile.semanasJustificadas` (que Inicio ya guarda, ver más abajo).
+- **No usan** la nueva `computeStreak()` ni `profile.semanasJustificadas` (que la app ya no registra).
 
 Antes de `e4a0acf` leían `computeStreak(workouts).record` de la función eliminada; `computeMaxStreak` da el mismo resultado (verificado con 3000 historiales al azar). Los demás logros de racha (`semanaActiva`, `dosSemanas`, `piernasAcero`, `balancePerfecto`, `semanaPerfecta`, `hamburguesaMerecida`) y la medalla `w_racha_viva` ya eran independientes.
 
-### `computeStreak()` con semanas justificadas (racha de Inicio)
+### `computeStreak()` con semanas justificadas (racha de Inicio y Progreso)
 
 > **Estado:** la usan la tarjeta de racha (Inicio y Progreso), el historial de rachas y el aviso de racha cortada. Los logros siguen con `computeMaxStreak`. No confundir con la `computeStreak()` eliminada en `e4a0acf`.
 
 **Firma:** `computeStreak(workouts, semanasJustificadas = {}, today = getTodayLocal())`. `today` solo se pasa en las pruebas.
 
-**`semanasJustificadas`:** objeto `{ 'YYYY-MM-DD' (lunes de la semana): 'viaje' | 'enfermedad' | 'lesion' | 'otro' }`, guardado en `profile.semanasJustificadas` (lo escribe la pregunta de Inicio, ver "Semanas sin entrenar"). Quien llame a la función debe pasar `profile.semanasJustificadas ?? {}`. **Justifican `viaje`, `enfermedad` y `lesion`**; `otro` (y cualquier otro valor) no justifica.
+**`semanasJustificadas`:** objeto `{ 'YYYY-MM-DD' (lunes de la semana): 'viaje' | 'enfermedad' | 'lesion' | 'otro' }` en `profile.semanasJustificadas`. **Solo lectura:** trae lo respondido cuando la app preguntaba motivos. Quien llame a la función debe pasar `profile.semanasJustificadas ?? {}`. **Justifican `viaje`, `enfermedad` y `lesion`**; `otro` (y cualquier otro valor) no justifica.
 
 **Regla (estricta, sin comodín)**, recorriendo las semanas (lunes a domingo) en orden cronológico desde el primer entrenamiento real:
 
@@ -85,7 +95,7 @@ Antes de `e4a0acf` leían `computeStreak(workouts).record` de la función elimin
 - **0 días, sin justificar, respondida como `otro`, o la 4ª justificada del bloque**: **corta** la racha (`current` = 0; si era ≥ 1 se guarda en `history`). La **1ª** semana vacía sin justificar ya corta.
 - La semana en curso nunca cuenta como vacía; si ya tiene 3 días, suma. Las fechas futuras se ignoran.
 
-Como `history` y `current` se recalculan desde los workouts y las respuestas, justificar una semana después de cortada la recupera. Las semanas vacías sin respuesta cortan, incluidas las anteriores a la pregunta de Inicio y las que salieron de su ventana de 4 semanas.
+Como `history` y `current` se recalculan desde los workouts y las respuestas guardadas, las rachas pasadas no cambian al dejar de pedir motivos. Pero desde ahora **ninguna semana vacía nueva se puede justificar**: la primera corta la racha.
 
 **Devuelve** `{ current, record, history, currentInicio, currentFin }`:
 
@@ -94,6 +104,8 @@ Como `history` y `current` se recalculan desde los workouts y las respuestas, ju
 - `history`: rachas cortadas con largo ≥ 1, de la más vieja a la más nueva: `{ inicio, fin, semanas, corte, motivo }` (`inicio` = lunes de la primera semana que sumó, `fin` = domingo de la última que sumó, `corte` = lunes de la semana vacía que la cortó, `motivo` = `'sin_responder'`, `'otro'` o `'cuarta_justificada'`). La racha en curso no está.
 - `currentInicio`: lunes de la primera semana que sumó en la racha en curso, o `null`.
 - `currentFin`: domingo de la última semana que sumó en la racha en curso, o `null`.
+
+`corte` lo usa el aviso de racha cortada; `motivo` ya no se muestra en ningún lado.
 
 `history` no se guarda en Firestore: se recalcula a partir de los workouts.
 
@@ -110,45 +122,24 @@ Como `history` y `current` se recalculan desde los workouts y las respuestas, ju
 
 ### Aviso de racha cortada
 
-`getCutNotice({ streak, pendingWeeks, ultimoCorteVisto, today })` (`utils/streakView.js`, pruebas en `streakView.test.js`) y `CutStreakModal` en `Inicio.jsx`.
+`getCutNotice({ streak, ultimoCorteVisto, today })` (`utils/streakView.js`, pruebas en `streakView.test.js`) y `CutStreakModal` en `Inicio.jsx`.
 
 - Se refiere solo a la racha cortada **más reciente** de `history`.
-- Solo si **no quedan semanas pendientes de responder** (justificar una puede deshacer el corte).
 - Solo si el corte (`corte`, no `fin`) fue dentro de las **últimas 4 semanas completas** (`CUT_NOTICE_LOOKBACK`).
 - **Una vez por racha:** al cerrarlo ("Dale", la X o tocar afuera) se guarda `profile.ultimoCorteVisto` = `fin` de esa racha; si coincide, no se muestra.
-- Título "Fin de la racha". Texto: "Tu racha de {N} semanas terminó." + según su puesto entre todas las rachas (mismo orden que el dorso): 1º "¡Fue tu récord!", 2º o 3º "Fue tu {k}ª mejor racha.", si no, nada. Cierre: "Esta semana empezás una nueva 💪" o, si al mostrarse ya hay una racha en curso (`current ≥ 1`), "Ya llevás {current} semana(s) en la nueva 💪"; botón "Dale".
+- Título "Fin de la racha". Texto: "Tu racha se cortó, pero ya lograste X semanas. Podés volver a hacerlo." (X = el largo de la racha que se cortó) y botón "Dale". No pide motivos.
 
-Consecuencias de estas reglas: como una semana vacía sin respuesta reciente cuenta como pendiente, en la práctica el aviso aparece cuando el corte viene de responder "Otro motivo" (o de la 4ª justificada). Con "Ahora no" repetido, la semana sale de la ventana y ese corte no se avisa.
+### Motivos de semanas vacías (ya no se registran)
 
-### Semanas sin entrenar: detección y pregunta en Inicio
-
-**Dato:** `profile.semanasJustificadas` (sección 7). `updateProfile` hace merge superficial, así que al guardar una respuesta se manda el objeto completo: `{ ...profile.semanasJustificadas, [lunes]: motivo }`.
-
-**Detección** (`utils/pendingWeeks.js` → `getPendingWeeks(workouts, semanasJustificadas = {}, today)`, pura, con pruebas en `pendingWeeks.test.js`). Parte de `getEmptyWeeks` (todas las semanas completas vacías, la misma base del historial de Progreso) y devuelve los lunes pendientes de responder, del más viejo al más nuevo. Una semana está pendiente si cumple todo:
-
-- es una semana completa (nunca la semana en curso) entre las **últimas 4** (`PENDING_WEEKS_LOOKBACK`);
-- tiene **0 días** de `REAL_WORKOUT_TYPES` (con 1 día ya no se pregunta);
-- no tiene entrada en `semanasJustificadas` (cualquier motivo, incluido `otro`, cuenta como respondida);
-- es posterior a la semana del primer entrenamiento real (sin entrenamientos reales no se pregunta nada).
-
-Una semana que sale de la ventana de 4 sin respuesta no se vuelve a preguntar, pero se puede responder o corregir desde Progreso (ver "Historial de rachas").
-
-**Pregunta** (`MissedWeekModal` en `pages/Inicio.jsx`, sobre `Modal.jsx`): título "Semana sin entrenar" y texto "La semana del {lunes dd/mm} al {domingo dd/mm} no registraste entrenamientos. ¿Qué pasó?". Botones **Viaje** (`viaje`), **Enfermedad** (`enfermedad`), **Lesión** (`lesion`) y **Otro motivo** (`otro`): cada uno guarda y pasa a la siguiente pendiente (ver "Bloqueo de doble toque"). **Ahora no** (igual que la X o tocar afuera) cierra sin guardar; vuelve a preguntar la próxima vez que se abra la app.
-
-**Bloqueo de doble toque** (`utils/weekAnswer.js` → `createWeekAnswerer`, pruebas en `weekAnswer.test.js`): un toque repetido nunca responde dos semanas.
-
-- Al tocar un motivo se deshabilitan los cuatro botones y "Ahora no" (la X y tocar afuera tampoco hacen nada) y la semana a la vista no cambia, aunque `updateProfile` ya haya actualizado el perfil en memoria.
-- La respuesta se da por guardada cuando `updateProfile` se resuelve (confirmación del servidor), nunca antes de 500 ms (`ANSWER_MIN_LOCK_MS`). Sin conexión, o si no confirma en 4 s (`ANSWER_SAVE_TIMEOUT_MS`), se sigue igual: la escritura queda en el caché persistente de Firestore y se envía sola.
-- Recién entonces aparece la semana siguiente, con un fundido del texto (las fechas van destacadas); los botones siguen bloqueados 300 ms más (`ANSWER_SETTLE_MS`).
-- Si el guardado falla, queda la misma semana con "No se pudo guardar. Probá de nuevo." y los botones habilitados.
+La app **no pide motivos** en ninguna pantalla: se eliminaron la pregunta "Semana sin entrenar" de Inicio, el selector y la lista de semanas sin entrenar de Progreso, y su código (`useWeekAnswer`, `weekAnswer.js`, `pendingWeeks.js`, `WeekReasonButtons`). **`profile.semanasJustificadas` no se borra ni se migra** y `computeStreak` lo sigue respetando. El aviso de inactividad de 14 días y `profile.inactividad` son otro sistema y no cambiaron.
 
 ### Avisos de Inicio: cola por sesión
 
-`utils/homeNotices.js` (pruebas en `homeNotices.test.js`). Orden: **borrador en curso** (sección 19) > **semana sin entrenar** > **racha cortada** (ver "Aviso de racha cortada") > **aviso de inactividad de 14 días** (sección 14) > **resumen semanal** (solo lunes).
+`utils/homeNotices.js` (pruebas en `homeNotices.test.js`). Orden: **borrador en curso** (sección 19) > **racha cortada** (ver "Aviso de racha cortada") > **aviso de inactividad de 14 días** (sección 14) > **resumen semanal** (solo lunes).
 
 - Nunca hay dos a la vez. El aviso abierto no se reemplaza aunque aparezca otro de más prioridad.
-- Al cerrar uno (respondiendo, "Ahora no", la X o tocando afuera) se muestra el siguiente que corresponda **en la misma sesión**, tras una pausa de 350 ms (`NOTICE_GAP_MS`) con una capa invisible, para que un doble toque no conteste el aviso siguiente.
-- **Cada aviso se muestra como máximo una vez por sesión.** La pregunta de semanas cuenta como un solo aviso, aunque recorra varias semanas.
+- Al cerrar uno (respondiendo, con su botón, la X o tocando afuera) se muestra el siguiente que corresponda **en la misma sesión**, tras una pausa de 350 ms (`NOTICE_GAP_MS`) con una capa invisible, para que un doble toque no conteste el aviso siguiente.
+- **Cada aviso se muestra como máximo una vez por sesión.**
 - Salir de Inicio con un aviso abierto (por ejemplo "Continuar" o "Ver en Progreso") cuenta como cerrarlo; la cola sigue al volver a Inicio.
 - "Sesión" = carga de la app. El estado vive en memoria (`getNoticeSession(uid)`): cambiar de pestaña y volver a Inicio no repite avisos; recargar la app sí.
 - El resumen semanal marca `weekly_summary_{lunes}` en `localStorage` recién cuando se muestra.
@@ -687,9 +678,9 @@ Reescrito en noviembre 2026: ver **sección 22** (IDs fijos con `setDoc`, guarda
     days: number,                // días de inactividad en ese momento
     answeredAt: string,          // 'YYYY-MM-DD' en que se respondió (o se cerró sin responder)
   } | undefined,                 // ausente hasta que se muestra el aviso por primera vez
-  semanasJustificadas: {         // respuestas a "semana sin entrenar" — ver sección 1
+  semanasJustificadas: {         // SOLO LECTURA: motivos respondidos antes; ya no se registran (sección 1)
     [lunes: string]: 'viaje' | 'enfermedad' | 'lesion' | 'otro',  // clave 'YYYY-MM-DD'
-  } | undefined,                 // ausente hasta la primera respuesta
+  } | undefined,                 // ausente si nunca respondió
   ultimoCorteVisto: string | undefined, // 'YYYY-MM-DD' = fin de la última racha cortada que ya se avisó (sección 1)
   lesiones: string,             // texto libre de lesiones (solo relevante si lesionesYes === true)
   lesionesYes: boolean,
@@ -904,8 +895,8 @@ Estos mismos valores hex se repiten (no están centralizados en un único archiv
 **Por qué es crítico**: modificarlo sin entender la distinción `undefined`/`null` puede mostrar la pantalla de login a usuarios offline que en realidad tienen una sesión válida. `updateProfile` actualiza el estado local con un merge superficial (`{ ...prev, ...data }`) y escribe en Firestore solo `data` con `setDoc(..., { merge: true })` — Firestore sí mergea mapas anidados (como `inactividad`) campo a campo, mientras que el estado local reemplaza ese campo entero.
 
 ### `src/pages/Inicio.jsx`
-**Qué hace**: home de la app. Usa `useStreak()` y le pasa la racha, el ranking y el total (`getWeeklyStreak3Plus()`) a `StatsCards` (que usa `WeeklyStreakCard`). Ya no le pasa nada de racha a `Logros` — `Logros` calcula `w_racha_viva` de forma independiente (sección 3). Contiene `computeWeeklyStats()` (resumen semanal), `getDailySuggestion()`, `computeInactivityInfo()` (aviso de inactividad, sección 14), `MissedWeekModal` (pregunta de semana sin entrenar) y `CutStreakModal` (aviso de racha cortada), ambos en la sección 1; la cola de avisos vive en `utils/homeNotices.js` y el bloqueo de doble toque en `utils/weekAnswer.js`.
-**Por qué es crítico**: Inicio y Progreso comparten el cálculo (`useStreak`), la tarjeta y el selector de motivos; un cambio en cualquiera afecta a las dos pantallas.
+**Qué hace**: home de la app. Usa `useStreak()` y le pasa la racha, el ranking y el total (`getWeeklyStreak3Plus()`) a `StatsCards` (que usa `WeeklyStreakCard`). Ya no le pasa nada de racha a `Logros` — `Logros` calcula `w_racha_viva` de forma independiente (sección 3). Contiene `computeWeeklyStats()` (resumen semanal), `getDailySuggestion()`, `computeInactivityInfo()` (aviso de inactividad, sección 14), `CutStreakModal` (aviso de racha cortada, sección 1); la cola de avisos vive en `utils/homeNotices.js`.
+**Por qué es crítico**: Inicio y Progreso comparten el cálculo (`useStreak`), la tarjeta y el orden del ranking (`listStreaks`); un cambio en cualquiera afecta a las dos pantallas.
 
 ### `src/utils/inactivity.js`
 **Qué hace**: exporta `getInactivityInfo(profile)` — helper puro de una línea (`profile?.inactividad ?? null`) para leer el aviso de inactividad ya respondido. La detección/guardado en sí vive en `Inicio.jsx` (sección 14).
@@ -1338,7 +1329,7 @@ const handlePick = (motivo) => {
 
 ### Lugar en la cola de avisos
 
-Este aviso es el cuarto de la cola de avisos de Inicio (sección 1, "Avisos de Inicio"): va después del borrador en curso, de la pregunta de semana sin entrenar y del aviso de racha cortada, y antes del resumen semanal. Cuando se cierra, sigue el resumen semanal si corresponde. En la práctica no coinciden: con 14+ días sin entrenar, la semana pasada no tiene entrenamientos y no hay resumen.
+Este aviso es el tercero de la cola de avisos de Inicio (sección 1, "Avisos de Inicio"): va después del borrador en curso y del aviso de racha cortada, y antes del resumen semanal. Cuando se cierra, sigue el resumen semanal si corresponde. En la práctica no coinciden: con 14+ días sin entrenar, la semana pasada no tiene entrenamientos y no hay resumen.
 
 ### No afecta la racha
 
@@ -1919,6 +1910,7 @@ Simulación en Node (Firestore falso con `setDoc` idempotente, `localStorage` fa
 - Un borrador con `permission-denied` permanente se reintenta en cada apertura sin éxito (queda en la cola).
 - Cada carga lee todos los workouts (lecturas de Firestore proporcionales al historial). Si en el futuro pesa, la salida natural es una lectura incremental (solo `date >= última fecha conocida`) sobre el caché; no se hizo para no tocar la fiabilidad de lo ya resuelto.
 - Si el caché de `localStorage` no entra completo (se recorta a 300/100), el primer pintado al abrir muestra solo los más recientes hasta que termina la lectura completa.
+- **Hoy no hay límite de 100 workouts.** `getWorkoutsSnapshot(uid, limitN = null)` admite un tope, pero la app no lo pasa (`WorkoutsContext` lee todo el historial) y no hay paginación. Los números 300/100 son solo el recorte del caché cuando no entra en `localStorage`. Caso borde: con el caché recortado y la lectura fallida (sin red y sin caché de Firestore), los cálculos podrían usar la lista parcial hasta la próxima lectura.
 - El resto de la sección 21 (hallazgos no marcados como resueltos) no cambió.
 
 ---

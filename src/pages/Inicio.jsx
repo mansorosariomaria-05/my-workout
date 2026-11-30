@@ -8,14 +8,11 @@ import { useWorkouts } from '../hooks/useWorkouts'
 import { useWorkoutDraft } from '../context/WorkoutDraftContext'
 import { dateToLocal, getTodayLocal, getWeekStartLocal } from '../utils/dates'
 import { REAL_WORKOUT_TYPES } from '../utils/streak'
-import { rankStreaks, getCutNotice, formatWeeks, formatDayMonth } from '../utils/streakView'
+import { listStreaks, getCutNotice } from '../utils/streakView'
 import { useStreak } from '../hooks/useStreak'
-import { useWeekAnswer } from '../hooks/useWeekAnswer'
 import { getWeeklyGoal } from '../utils/progressStats'
 import { getInactivityInfo } from '../utils/inactivity'
-import { getPendingWeeks } from '../utils/pendingWeeks'
 import { getNoticeSession, currentNotice, showNotice, closeNotice } from '../utils/homeNotices'
-import { sundayOf } from '../utils/weeks'
 import { formatKg, formatScore } from '../utils/format'
 import { computeDailySuggestion, getCachedStrengthAlternative, canOfferStrengthAlternative } from '../utils/dailySuggestion'
 import { getNeverList } from '../services/db'
@@ -26,7 +23,6 @@ import Logros from '../components/inicio/Logros'
 import WeekCalendar from '../components/inicio/WeekCalendar'
 import Modal from '../components/ui/Modal'
 import WeeklyStreakCard, { BestStreaksBack, STREAK_CARD_HEIGHT } from '../components/progreso/WeeklyStreakCard'
-import WeekReasonButtons from '../components/ui/WeekReasonButtons'
 
 const DAILY_SUGGESTION_KEY = (uid) => `daily_suggestion_${uid}`
 
@@ -285,33 +281,12 @@ function InactivityModal({ daysSince, onSave }) {
 }
 
 // ─── Pregunta por una semana sin entrenar ────────────────────────────────────
-// disabled: hay una respuesta guardándose. El texto se vuelve a montar al cambiar de semana (key) para que se note.
-function MissedWeekModal({ monday, disabled, failed, onSave, onSkip }) {
-  return (
-    <div className="space-y-4">
-      <p key={monday} className="text-app-muted text-sm leading-relaxed animate-fadeIn">
-        La semana del <span className="text-app-text font-semibold">{formatDayMonth(monday)} al {formatDayMonth(sundayOf(monday))}</span> no registraste entrenamientos. ¿Qué pasó?
-      </p>
-      <WeekReasonButtons onPick={onSave} disabled={disabled} failed={failed} />
-      <button onClick={onSkip} disabled={disabled} className="w-full py-2.5 rounded-xl bg-app-elevated text-app-muted text-sm border border-white/8 disabled:opacity-40">
-        Ahora no
-      </button>
-    </div>
-  )
-}
-
 // ─── Aviso de racha cortada ──────────────────────────────────────────────────
 // notice: getCutNotice() (utils/streakView.js).
 function CutStreakModal({ notice, onClose }) {
   return (
     <div className="space-y-4">
-      <div className="text-app-muted text-sm leading-relaxed space-y-2">
-        <p>
-          Tu racha de <span className="text-app-text font-semibold">{formatWeeks(notice.semanas)}</span> terminó.
-          {notice.rankText && <> {notice.rankText}</>}
-        </p>
-        <p>{notice.closing}</p>
-      </div>
+      <p className="text-app-muted text-sm leading-relaxed">{notice.text}</p>
       <button onClick={onClose} className="w-full py-3 rounded-xl bg-app-purple text-white text-sm font-semibold">
         Dale
       </button>
@@ -784,7 +759,7 @@ export default function Inicio() {
   const streakCard = {
     current: streak.current,
     record: streak.record,
-    ranking: rankStreaks(streak, today).slice(0, 3),
+    ranking: listStreaks(streak, today).slice(0, 3),
     total: weeksWith3Plus,
   }
   const weeklyGoal = getWeeklyGoal(profile)
@@ -820,14 +795,8 @@ export default function Inicio() {
   const noticeSession = getNoticeSession(user?.uid)
   const [noticeGap, setNoticeGap] = useState(false)
 
-  // Pregunta de semana sin entrenar: la respuesta en curso bloquea los botones (hooks/useWeekAnswer.js).
-  const { answering, busy: savingWeek, failed: weekFailed, answer: answerWeek, resetAnswer } = useWeekAnswer()
-  const pendingWeeks = getPendingWeeks(workouts, profile?.semanasJustificadas)
-  // La semana a la vista no cambia hasta que su respuesta se guardó.
-  const askedWeek = answering && answering.status !== 'settling' ? answering.week : (pendingWeeks[0] ?? answering?.week)
-
-  // Racha cortada: solo sin semanas por responder, y una vez por racha (profile.ultimoCorteVisto).
-  const cutNotice = getCutNotice({ streak, pendingWeeks, ultimoCorteVisto: profile?.ultimoCorteVisto, today })
+  // Racha cortada: una vez por racha (profile.ultimoCorteVisto).
+  const cutNotice = getCutNotice({ streak, ultimoCorteVisto: profile?.ultimoCorteVisto, today })
 
   // Resumen semanal: solo los lunes y una vez por semana.
   const summaryKey = WEEKLY_SUMMARY_KEY + getWeekStartLocal()
@@ -839,7 +808,6 @@ export default function Inicio() {
     ready: noticeReady,
     candidates: {
       draft: !!resumeDraft,
-      week: pendingWeeks.length > 0 || !!answering,
       cut: !!cutNotice,
       inactivity: !!inactivityInfo,
       summary: !!weeklySummaryStats,
@@ -856,7 +824,7 @@ export default function Inicio() {
   useEffect(() => {
     if (!noticeReady) return
     if (!notice) {
-      if (noticeSession.active) dismissNotice() // dejó de corresponder (p. ej. ya no quedan semanas)
+      if (noticeSession.active) dismissNotice() // dejó de corresponder (p. ej. llegaron datos nuevos)
       return
     }
     showNotice(noticeSession, notice)
@@ -871,12 +839,6 @@ export default function Inicio() {
 
   // Salir de Inicio con un aviso abierto cuenta como cerrarlo.
   useEffect(() => () => closeNotice(noticeSession), [noticeSession])
-
-  const skipWeekQuestion = () => {
-    if (savingWeek) return // se está guardando
-    resetAnswer()
-    dismissNotice()
-  }
 
   const closeCutNotice = () => {
     if (cutNotice) updateProfile({ ultimoCorteVisto: cutNotice.fin })
@@ -1003,18 +965,6 @@ export default function Inicio() {
             stats={weeklySummaryStats}
             onClose={dismissNotice}
             onViewProgress={() => navigate('/progreso')}
-          />
-        )}
-      </Modal>
-
-      <Modal isOpen={notice === 'week'} onClose={skipWeekQuestion} title="Semana sin entrenar">
-        {notice === 'week' && (
-          <MissedWeekModal
-            monday={askedWeek}
-            disabled={savingWeek}
-            failed={weekFailed}
-            onSave={motivo => answerWeek(askedWeek, motivo)}
-            onSkip={skipWeekQuestion}
           />
         )}
       </Modal>

@@ -84,7 +84,7 @@ export default function EvolutionCards({ overview, series, body, ranking, workou
         </EvolutionCard>
 
         <EvolutionCard title="🌿 Bienestar" empty={!level}
-          emptyText="Todavía no hay suficientes registros de esfuerzo en este período. Se anota al terminar cada entrenamiento."
+          emptyText="Todavía no hay suficientes registros de esfuerzo en este período. Es opcional: marcalo al terminar un entrenamiento."
           action={open.body ? 'Ocultar bienestar' : 'Ver bienestar'} onAction={() => toggle('body')} expanded={open.body}>
           {level && (
             <>

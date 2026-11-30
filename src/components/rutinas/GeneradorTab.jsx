@@ -97,7 +97,7 @@ export default function GeneradorTab({ workouts }) {
         selectedRoutine: '',
         pendingGeneratedIds: generated.exercises.map(e => e.id),
       },
-      fatigue: 5,
+      fatigue: null,
       notes: '',
       date: dateStr,
     })

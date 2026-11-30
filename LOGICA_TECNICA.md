@@ -545,7 +545,7 @@ Reescrito en noviembre 2026: ver **sección 22** (IDs fijos con `setDoc`, guarda
 {
   type: 'fuerza',
   date: 'YYYY-MM-DD',
-  fatigue: 5,                    // 1-10, slider en paso 3 del wizard
+  fatigue: 7 | null,             // cansancio 1-10, opcional (paso 3 del wizard); null = sin marcar
   notes: '',                     // texto libre opcional
   deload: false,                 // true si estaba activa la semana de descarga al guardar
   muscleGroups: ['Glúteos'],     // grupos musculares trabajados (para sugerencias y recovery)
@@ -574,7 +574,7 @@ Reescrito en noviembre 2026: ver **sección 22** (IDs fijos con `setDoc`, guarda
 {
   type: 'cardio',
   date: 'YYYY-MM-DD',
-  fatigue: 5,
+  fatigue: 7 | null,          // 1-10 o null = sin marcar
   notes: '',
   activity: 'Running' | 'Bici' | 'Rollers' | string,  // texto libre si se eligió "otra"
   tiempo: number | null,      // minutos
@@ -591,24 +591,44 @@ Reescrito en noviembre 2026: ver **sección 22** (IDs fijos con `setDoc`, guarda
 {
   type: 'clase',
   date: 'YYYY-MM-DD',
-  fatigue: 5,
+  fatigue: 7 | null,   // 1-10 o null = sin marcar
   notes: '',
   clase: 'Strong' | 'HIIT' | 'Funcional' | string,
-  duracion: 60,   // minutos
+  duracion: 45 | null, // minutos; null = no se cargó
   deload: false,
   muscleGroups: [],
   createdAt: serverTimestamp(),
 }
 ```
 
-### Limitaciones de los datos de workouts
+### Datos que pueden faltar: `null` = sin dato
 
-Dos valores por defecto se guardan igual que si se hubieran cargado a mano, así que **no se pueden distinguir** después (`WorkoutWizard.jsx`):
+La fatiga y las duraciones son opcionales. Si no se cargan se guarda `null`: **nunca un valor por defecto y nunca 0**.
 
-- **Clase sin duración → 60 min.** El campo muestra 60 y, si se deja así, se borra o queda en 0, se guarda `duracion: 60` (`ClaseFlow.jsx`; `detail.duracion ? Number(detail.duracion) : 60`). Puede inflar o achicar "Tiempo entrenado".
-- **Fatiga sin tocar → 5.** El control arranca en 5 y se guarda `fatigue: 5` (`Number(fatigue) || 5`). Pesa en el esfuerzo promedio, el nivel de Bienestar, el resumen del mes y la sugerencia de descarga.
+**Cómo se guarda** (`utils/optionalFields.js`, `WorkoutWizard.jsx`):
 
-Otros datos pueden faltar y **no cuentan como 0**: `durationSeconds` de fuerza (workouts viejos o campo vacío), tiempo y distancia de cardio.
+- **Fatiga** (`fatigue`, los tres tipos): `fatigueToSave` devuelve el número si está entre 1 y 10; si no, `null`. El control (`components/registro/FatigueInput.jsx`) son 10 botones que arrancan sin ninguno elegido, con "Opcional" y "Sin marcar". Tocar de nuevo el número elegido, o "Quitar marca", vuelve a `null`. Son botones porque un deslizador siempre muestra un valor.
+- **Duración de clase** (`duracion`, minutos): el campo arranca vacío; `classMinutesToSave` devuelve el número si es mayor que 0; si no, `null`.
+- **Duración de fuerza** (`durationSeconds`, sección 25) y **tiempo y distancia de cardio** (sección 18): sin cambios, ya guardaban `null`.
+- Los borradores en curso (incluidos los que arman Inicio y el generador) nacen con `fatigue: null`. No hay pantalla para editar un workout ya guardado: lo único que se retoma es el borrador, y uno sin marcar sigue sin marcar.
+
+**Quién lo ignora y cómo:**
+
+| Cálculo o pantalla | Dónde | Sin dato |
+|---|---|---|
+| Esfuerzo promedio, nivel, tendencia y línea semanal (Bienestar) | `computeBodySummary` (`progressView.js`) | No entra al promedio ni cuenta para el mínimo de 3 registros. Una semana sin valores queda sin punto. Si el período anterior no llega a 3 valores, "sin datos previos" |
+| Esfuerzo del resumen del mes | `computeMonthReport` | No entra al promedio; la fila se oculta si falta en los dos meses |
+| Sugerencia de descarga (Progreso y Configuración) | `getFatigueStatus` (`progressStats.js`) | No entra al promedio ni al mínimo de 3; con menos, `sin-datos` y no sugiere |
+| Esfuerzo en running | `running.js` | Carrera sin punto de esfuerzo, fuera de los promedios |
+| Resumen semanal de Inicio | `computeWeeklyStats` | No entra al promedio; sin ningún valor no se muestra la fila |
+| Medalla "cuerpo sabio" y logro "Energía en alza" | `Logros.jsx`, `checkEnergiaAlza` | Se saltean; sin valores la medalla no se completa |
+| `getLastFatigueForExercise` (hoy sin llamadores) | `useWorkouts.js` | Se filtra |
+| Etiqueta, detalle de sesión, calendarios, lista de carreras y resumen post-guardado | `SessionList`, `MonthCalendar`, `WeekCalendar`, `RunningPage`, `WorkoutSummary` | No se muestra ningún número (tampoco 0) |
+| Tiempo entrenado y su comparación | `durationMinutes` (`progressStats.js`) → `progressOverview.js` | El workout cuenta como entrenamiento pero no suma tiempo; si el período anterior no tiene ninguna duración, "sin datos previos" |
+
+`progression.js`, `dailySuggestion.js`, `reentry.js` y `returnRoutine.js` no leen la fatiga.
+
+**Datos anteriores a este cambio (hasta el 30 de noviembre de 2026):** pueden tener `fatigue: 5` y, en clases, `duracion: 60` puestos por defecto. **No se pueden distinguir** de los cargados a mano, no se migraron y se siguen usando como cualquier otro valor. Un borrador en curso empezado antes del cambio puede traer el 5 y aparece como marcado. Como la fatiga ahora es opcional, Bienestar y la sugerencia de descarga pueden tardar más en juntar los 3 registros.
 
 **Tipo `pausa`** (**legacy — sistema eliminado por completo, ver sección 2**. Ya no se puede crear desde la app. Documentos viejos con esta forma pueden seguir existiendo en Firestore de usuarios que los crearon antes de septiembre 2026 — la app los ignora en todos lados vía `REAL_WORKOUT_TYPES`, no se borraron ni se migraron):
 ```js
@@ -921,7 +941,7 @@ Estos mismos valores hex se repiten (no están centralizados en un único archiv
 
 ### `src/components/registro/WorkoutWizard.jsx`
 **Qué hace**: flujo de pasos para registrar un workout (tipo → detalle → sensación). Solo ofrece `fuerza`/`cardio`/`clase` como tipos — el flujo de pausa (`PausaFlow` + `InlineRangePicker`) se eliminó por completo (sección 2). Llama `workoutsHook.saveWorkout()` y muestra `WorkoutSummary`. Maneja el draft persistente del formulario (distinto del draft offline de `draftQueue.js`) y el timer de sesión.
-**Por qué es crítico**: el orden de operaciones al guardar (save a Firestore → optimistic update de cache → navegación) afecta lo que muestran la racha y las métricas cuando se vuelve a Inicio. Además fija los valores por defecto que no se distinguen de un dato real (clase 60 min, fatiga 5; sección 7).
+**Por qué es crítico**: el orden de operaciones al guardar (save a Firestore → optimistic update de cache → navegación) afecta lo que muestran la racha y las métricas cuando se vuelve a Inicio. La fatiga y la duración de clase sin cargar se guardan como `null` (sección 7).
 
 ### `src/components/registro/WorkoutSummary.jsx`
 **Qué hace**: pantalla post-guardado con confetti, stats, PRs (`detectPRs`), mejoras vs. sesión anterior (`detectImprovements`, filtrando duplicados con `prs`), logros nuevos y frase del día. Auto-cierra a los 8s.
@@ -961,20 +981,13 @@ Estos mismos valores hex se repiten (no están centralizados en un único archiv
 
 En orden de prioridad sugerido:
 
-1. **Flip cards en "Tu Camino" de `ProgresoPage.jsx`.**
-   Actualmente el bloque "Tu camino" (`ProgresoPage.jsx`, sección `CaminoCard`) usa tarjetas estáticas simples. `Logros.jsx` ya tiene un patrón de flip card funcionando (`TrophyCard`, con clases CSS `.flip-card`/`.flip-inner`/`.flip-front`/`.flip-back` definidas en `index.css`) que podría reutilizarse para mostrar más contexto al tocar cada `CaminoCard`.
+1. **Algoritmo local de recomendaciones basado en ciencia del entrenamiento (sin API externa).**
+   Reemplazo planeado del sistema de recomendaciones eliminado (ver sección 9). Ya está cubierta una parte: la sugerencia diaria (sección 17) y el generador de rutinas (sección 16) corren en el cliente y miran frecuencia semanal y días sin entrenar cada músculo. Falta usar volumen por grupo muscular, fatiga acumulada y tiempo desde el último récord.
 
-2. **Algoritmo local de recomendaciones basado en ciencia del entrenamiento (sin API externa).**
-   Reemplazo planeado del sistema de recomendaciones eliminado (ver sección 9). Debe correr enteramente en el cliente, sin llamadas a IA — criterios como volumen semanal por grupo muscular, frecuencia, fatiga acumulada y tiempo desde el último PR.
-
-3. **Revisión y optimización completa del onboarding.**
+2. **Revisión y optimización completa del onboarding.**
    Sin alcance definido todavía — pendiente de diseño. La pregunta "¿Hace cuánto no entrenás?" (`profile.pausa`) ya se eliminó del flujo (septiembre 2026) por no usarse en ningún cálculo — el campo sigue existiendo en Firestore para perfiles viejos, solo se sacó la pregunta.
 
-4. **(Backend listo, sin UI)** Favoritos y lista negra de ejercicios — ver sección 9. No es estrictamente un pendiente de prioridad alta, pero queda registrado como funcionalidad con datos ya modelados en Firestore (`getFavorites`, `toggleFavorite`, `getNeverList`, `toggleNever` en `db.js`) esperando una UI.
-
-5. **Consolidar la lógica de calendario duplicada en 2 archivos** (`WeekCalendar.jsx`, `WeekRow` de `ProgresoPage.jsx`) — los dos filtran por `REAL_WORKOUT_TYPES` y pintan días de forma casi idéntica, pero son implementaciones separadas. Podrían compartir un solo helper.
-
-6. ~~**Unificar ejercicios casi duplicados del catálogo**~~ — **RESUELTO (noviembre 2026).** Los seis pares (`glut_02`/`glut_11`, `glut_05`/`glut_12`, `hom_03`/`hom_07`, `bic_02`/`bic_05`, `isq_06`/`isq_07`, `esp_07`/`hom_04`) se fusionaron en un solo ejercicio y los ids eliminados quedan como alias que se traducen al leer, sin tocar Firestore. Ver sección 27 (`EXERCISE_ALIASES`).
+3. **Interfaz para favoritos y lista negra de ejercicios** — ver sección 9. No hay ninguna pantalla para marcarlos. Los datos están modelados en Firestore (`db.js`): la lista negra ya se lee en la rutina de regreso (`getNeverList`, sección 20), pero `toggleNever`, `getFavorites` y `toggleFavorite` no tienen llamadores.
 
 ---
 
@@ -1850,7 +1863,7 @@ Aplicación (`reduceWeight`, `FuerzaFlow.applyReturnReduction`): parte de los pe
 
 **15. Logros por horario usan `createdAt`, que no siempre es la hora real.** `achievements.js:179-183,285-293` miran la hora de `createdAt`. Workouts importados guardan `createdAt` = medianoche local de su fecha (`db.js:35`, `Timestamp.fromDate(parseLocalDate(dateStr))`), o sea hora 0 → pueden desbloquear los logros de "antes de las 8" / "antes de las 6:30". Los borradores sincronizados más tarde reciben `serverTimestamp()` del momento de sincronizar, no del entrenamiento.
 
-**16. "Últimas 8 semanas" son los últimos 40 workouts.** `useDeload.js:9` y `ConfigPage.jsx:106` usan `workouts.slice(0, 40)` como si fueran 8 semanas (con 2 sesiones por semana son 20 semanas; con 10, 4). Además asumen el array ordenado por fecha descendente, algo que los borradores pendientes (antepuestos) no garantizan. Afecta solo la sugerencia de descarga.
+**16. ✅ RESUELTO (noviembre 2026, sección 26: `getFatigueStatus` usa las 2 últimas semanas completas) — "Últimas 8 semanas" eran los últimos 40 workouts.** *(Descripción original:)* `useDeload.js:9` y `ConfigPage.jsx:106` usan `workouts.slice(0, 40)` como si fueran 8 semanas (con 2 sesiones por semana son 20 semanas; con 10, 4). Además asumen el array ordenado por fecha descendente, algo que los borradores pendientes (antepuestos) no garantizan. Afecta solo la sugerencia de descarga.
 
 **17. Escrituras de perfil sin rollback ni captura** *(parcialmente mejorado en noviembre 2026: `updateProfile` ya escribe solo los campos recibidos y usa `setProfile` funcional, así que el perfil viejo del cierre no pisa datos; sigue sin rollback ni `catch`)*. `AuthContext.jsx:45-50` (`updateProfile`) actualiza en memoria y luego hace `await saveUserProfile` sin `catch`; `Inicio.jsx:680-690` (`saveInactividad`) no espera ni captura. Si Firestore rechaza, el estado local queda con un valor que no se guardó. Además `updated = { ...profile, ...data }` usa el `profile` del cierre: dos `updateProfile` seguidos en el mismo render parten del mismo perfil viejo y el segundo puede reescribir valores del primero.
 
@@ -1907,7 +1920,7 @@ Objetivo: que ningún entrenamiento se pierda, se duplique ni desaparezca de la 
 - **Frecuencia de lectura.** Se lee al abrir/loguear, tras cada guardado exitoso (en segundo plano), al volver la conexión y, con `refresh()` (lo usa `Inicio` al volver a primer plano o cambiar de día), como máximo una vez por minuto (`REFRESH_MIN_INTERVAL_MS`). `forceReload()` relee ya (lo usa la importación de datos de `ConfigPage`). Antes, cada instancia del hook (cada pantalla) hacía su propia lectura al montarse. Navegar entre pantallas ya no relee nada.
 - **Caché (`workoutCache.js`).** `workouts_cache_{uid}` en `localStorage` guarda el historial completo (servidor + recientes, sin borradores) y se muestra al instante al abrir; la lectura completa lo actualiza en segundo plano. Un workout pesa del orden de 1–3 KB, así que cientos de workouts caben holgados en la cuota (~5 MB). `writeWorkoutCache` **nunca lanza**: si no entra, prueba con los 300 más recientes, luego los 100 y, si tampoco, borra la clave y sigue sin caché — es solo una aceleración, ningún cálculo depende de él porque el historial completo siempre se vuelve a leer. El tope de espera de la lectura completa subió de 15 a 30 s.
 - **Orden.** `composeWorkoutList` devuelve la lista por fecha descendente (estable); lo asumen, por ejemplo, los logros `medioAnio`/`aniversario` (`real[real.length - 1]` = el más viejo) y `getLastFatigueForExercise`.
-- **Revisado y sin cambios necesarios:** `useDeload`/`ConfigPage` usan `slice(0, 40)` = "los 40 más recientes" (sigue válido con la lista completa ordenada); `ProgresoPage` usa `slice(0, 5)` para "últimas sesiones"; el resumen post-guardado cuenta `workouts.length` (ahora el total real). Los logros ya desbloqueados están guardados en Firestore y no se pierden; los que antes no podían detectarse por la ventana (p. ej. "Aniversario" o "100 días entrenados" con un historial más largo que 100 workouts) se desbloquean en la próxima verificación y se celebran como cualquier logro nuevo.
+- **Revisado y sin cambios necesarios:** `ProgresoPage` usa `slice(0, 5)` para "últimas sesiones"; el resumen post-guardado cuenta `workouts.length` (ahora el total real). Los logros ya desbloqueados están guardados en Firestore y no se pierden; los que antes no podían detectarse por la ventana (p. ej. "Aniversario" o "100 días entrenados" con un historial más largo que 100 workouts) se desbloquean en la próxima verificación y se celebran como cualquier logro nuevo.
 
 ### 6. Verificación
 
@@ -2105,12 +2118,12 @@ Módulo único, de **funciones puras** (sin React ni Firestore), que reúne los 
 
 | Lugar | Regla que usa |
 |---|---|
-| `SessionList.jsx` (pestaña Historial; antes `UltimasSesiones` en Progreso) | Etiqueta por sesión: ≤ 3 "liviana", ≤ 6 "moderada", > 6 "alta" |
-| `Logros.jsx` (medalla semanal, ~línea 139) | Promedio de la fatiga de la semana en curso |
-| `Inicio.jsx` (resumen semanal, ~línea 155) | Promedio de la fatiga de la semana pasada |
+| `SessionList.jsx` (pestaña Historial) | Etiqueta por sesión con `getFatigueLevel`: < 5 "liviana", 5 a < 7 "moderada", ≥ 7 "alta"; sin valor, sin etiqueta |
+| `Logros.jsx` (medalla semanal) | Promedio de la fatiga de la semana en curso (solo los que tienen valor) |
+| `Inicio.jsx` (resumen semanal) | Promedio de la fatiga de la semana pasada (solo los que tienen valor) |
 | `achievements.js` — `checkEnergiaAlza` | Promedio semanal; baja de ≥ 2 puntos entre semanas consecutivas |
-| `useWorkouts.js` — `getLastFatigueForExercise` | `fatigue ?? 5` de las últimas 2 sesiones del ejercicio |
-| `WorkoutWizard.jsx`, `WorkoutSummary.jsx`, `MonthCalendar.jsx` (antes `WorkoutHistorial.jsx`) | Colores/niveles por sesión: ≤ 4 bajo, 5-7 intermedio, ≥ 8 alto (`WorkoutSummary` usa `fatigue ?? 5`) |
+| `useWorkouts.js` — `getLastFatigueForExercise` | Valores de las últimas 2 sesiones del ejercicio, sin los `null` (sin llamadores) |
+| `FatigueInput.jsx`, `WorkoutSummary.jsx`, `MonthCalendar.jsx` | Colores/niveles por sesión: ≤ 4 bajo, 5-7 intermedio, ≥ 8 alto; sin valor no se muestra número |
 
 ### Racha semanal 3+ y resumen del mes (`computeWeeklyStreak3Plus`, `computeMonthSummary`)
 
@@ -2280,7 +2293,7 @@ Respetan el período: Tus números (entrenamientos y tiempo), las barras, las tr
 
 - **Racha actual** y **Mejor racha**: `current` y `record` de `computeStreak` (sección 1). No dependen del período ni se comparan.
 - **Entrenamientos**: workouts reales de la ventana (dos el mismo día cuentan 2).
-- **Tiempo entrenado**: Σ `durationMinutes` en horas (fuerza y cardio por `durationSeconds`, cardio viejo derivado de `tiempo`, clase por `duracion`). Los workouts sin duración no suman. Ver las limitaciones de la sección 7.
+- **Tiempo entrenado**: Σ `durationMinutes` en horas (fuerza y cardio por `durationSeconds`, cardio viejo derivado de `tiempo`, clase por `duracion`). Los workouts sin duración no suman. Ver "Datos que pueden faltar" en la sección 7.
 
 **Constancia** (`ConstanciaSection`):
 

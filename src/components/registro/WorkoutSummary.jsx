@@ -4,6 +4,7 @@ import Button from '../ui/Button'
 import { FRASES_POST } from '../../data/frases'
 import { detectPRs, detectImprovements } from '../../utils/prUtils'
 import { formatKg, formatDeltaKg, formatNumber, formatKm } from '../../utils/format'
+import { finiteFatigue } from '../../utils/progressStats'
 import { formatDuration, formatPace, computeSpeedKmh, getEffectiveDurationSeconds, getEffectivePaceSecondsPerKm } from '../../utils/cardio'
 
 const CONFETTI_COLORS = ['#7C5CBF', '#40916C', '#4A9EDB', '#F59E0B', '#E57373', '#9B7FD4']
@@ -107,7 +108,7 @@ export default function WorkoutSummary({ workout, onDone, workouts = [], newAchi
 
   // ─── Regular workout summary ──────────────────────────────────────────────────
   const totalSets      = workout.exercises?.reduce((a, e) => a + (e.sets?.length ?? 0), 0) ?? 0
-  const fatigue        = workout.fatigue ?? 5
+  const fatigue        = finiteFatigue(workout) // null = sin marcar: no se muestra
   const total          = workouts.length + 1
   const milestone      = [10, 20, 30, 50].find(m => total === m)
   const prs            = detectPRs(workout, workouts)
@@ -183,12 +184,14 @@ export default function WorkoutSummary({ workout, onDone, workouts = [], newAchi
               <span className="text-app-text font-semibold text-right min-w-0 break-words">{workout.clase}</span>
             </div>
           )}
-          <div className="flex justify-between gap-3">
-            <span className="text-app-muted text-sm shrink-0">Cansancio</span>
-            <span className={`font-semibold ${
-              fatigue <= 4 ? 'text-app-green-light' : fatigue <= 7 ? 'text-app-amber' : 'text-app-coral'
-            }`}>{fatigue}/10</span>
-          </div>
+          {fatigue != null && (
+            <div className="flex justify-between gap-3">
+              <span className="text-app-muted text-sm shrink-0">Cansancio</span>
+              <span className={`font-semibold ${
+                fatigue <= 4 ? 'text-app-green-light' : fatigue <= 7 ? 'text-app-amber' : 'text-app-coral'
+              }`}>{fatigue}/10</span>
+            </div>
+          )}
         </div>
 
         <div className={`rounded-xl px-4 py-3 mb-3 border ${dayAchievement.bg}`}>

@@ -52,12 +52,16 @@ export default function ClaseFlow({ data, onChange, deloadActive }) {
       </div>
 
       <div>
-        <label className="text-app-muted text-xs mb-1.5 block">Duración (min)</label>
+        <label htmlFor="duracion-clase" className="text-app-muted text-xs mb-1.5 block">Duración (min)</label>
         <input
+          id="duracion-clase"
           type="number"
-          value={duracion ?? 60}
-          onChange={e => set('duracion', Number(e.target.value))}
-          className="w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2.5 text-app-text text-sm text-center focus:outline-none focus:border-app-blue-light/60"
+          inputMode="numeric"
+          min="1"
+          value={duracion ?? ''}
+          onChange={e => set('duracion', e.target.value === '' ? '' : Number(e.target.value))}
+          placeholder="Opcional"
+          className="w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2.5 text-app-text text-sm text-center placeholder-app-muted/40 focus:outline-none focus:border-app-blue-light/60"
         />
       </div>
 

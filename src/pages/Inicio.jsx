@@ -471,7 +471,7 @@ export function DailySuggestionCard({ suggestion, onDismissRegreso, getStrengthA
           selectedRoutine: '',
           pendingGeneratedIds: sug.generatedIds,
         },
-        fatigue: 5,
+        fatigue: null,
         notes: '',
         date: getTodayLocal(),
       })
@@ -526,7 +526,7 @@ export function DailySuggestionCard({ suggestion, onDismissRegreso, getStrengthA
           pendingGeneratedIds: suggestion.generatedIds,
           regreso: { pct: suggestion.reductionPct, days: suggestion.daysSince },
         },
-        fatigue: 5,
+        fatigue: null,
         notes: '',
         date: getTodayLocal(),
       })

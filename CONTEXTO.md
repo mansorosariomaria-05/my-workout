@@ -38,7 +38,8 @@ src/
       WorkoutWizard.jsx        # Flujo de 3 pasos: tipo → detalle → sensación → guardar
       FuerzaFlow.jsx           # Detalle de sesión de fuerza (corazón de la app)
       CardioFlow.jsx           # Detalle de sesión de cardio (tiempo h:m:s, ritmo/velocidad calculados)
-      ClaseFlow.jsx            # Detalle de sesión de clase
+      ClaseFlow.jsx            # Detalle de sesión de clase (duración opcional)
+      FatigueInput.jsx         # Cansancio 1-10 opcional: arranca sin marcar y se puede volver a quitar
       WorkoutSummary.jsx       # Pantalla de celebración post-guardado
 
     rutinas/
@@ -130,6 +131,7 @@ src/
     progressView.js            # Cálculos de la pantalla Progreso: período seleccionado, comparación mensual, barras de constancia, ranking de progreso de peso, esfuerzo percibido. Puro; con pruebas en progressView.test.js
     format.js                  # Formato de números (es-AR): formatKg, formatDeltaKg, formatPct, formatPercent, formatScore, formatNumber, formatKm, diffKg. Todo número visible pasa por acá
     progressStats.js           # Récords, agrupación de ejercicios, volumen y duración de sesión, totales, cansancio, "semanas con 3+ días". Con pruebas
+    optionalFields.js          # Fatiga y duración de clase al guardar: sin cargar → null (nunca un valor por defecto)
     sessionDuration.js         # Duración real de la sesión de fuerza: precarga del cronómetro, conversión y lectura segura
     progressSet.js             # Serie de progreso (fila verde) del registro: opciones [+ peso | + reps], precarga por cantidad base (isExtra) y limpieza al guardar. Pura, con pruebas
     inactivity.js              # getInactivityInfo(profile) — aviso de inactividad
@@ -169,7 +171,7 @@ users/{uid}/
 {
   type: 'fuerza',
   date: 'YYYY-MM-DD',
-  fatigue: 5,           // 1-10
+  fatigue: 7,           // 1-10, o null = sin marcar
   notes: '',
   deload: false,
   muscleGroups: ['Glúteos', 'Isquios'],
@@ -209,10 +211,10 @@ Workouts guardados antes de este campo no tienen `durationSeconds`/`paceSecondsP
 ### Estructura de un workout (Clase)
 
 ```js
-{ type: 'clase', date, fatigue, notes, clase, duracion, createdAt }
+{ type: 'clase', date, fatigue, notes, clase, duracion, createdAt }  // fatigue y duracion (minutos): número o null
 ```
 
-**Limitaciones de los datos** (no se distinguen de un dato cargado a mano): una clase sin duración se guarda con `duracion: 60`, y la fatiga sin tocar se guarda como `fatigue: 5`. Afectan "Tiempo entrenado", el esfuerzo promedio y la sugerencia de descarga. En cambio, los datos que faltan (por ejemplo `durationSeconds` en workouts viejos) no cuentan como 0.
+**Limitaciones de los datos:** la fatiga y las duraciones son opcionales; sin cargar se guardan como `null` y ningún cálculo las cuenta como 0 (en pantalla no se muestra número). Los workouts anteriores al 30 de noviembre de 2026 pueden tener `fatigue: 5` y `duracion: 60` puestos por defecto: no se distinguen de un dato cargado a mano, no se migraron y se siguen usando. Detalle en `LOGICA_TECNICA.md`, sección 7.
 
 ---
 
@@ -309,7 +311,7 @@ Ver `LOGICA_TECNICA.md` sección 16 para el algoritmo completo y la fundamentaci
 **3 pasos:**
 1. **Tipo** (`step=0`) → elige Fuerza / Cardio / Clase
 2. **Detalle** (`step=1`) → FuerzaFlow / CardioFlow / ClaseFlow
-3. **Sensación** (`step=2`) → slider fatigue 1-10 + (solo fuerza) campo "Duración (min)" precargado del cronómetro + nota libre → guardar
+3. **Sensación** (`step=2`) → cansancio 1-10 opcional (`FatigueInput`, arranca sin marcar) + (solo fuerza) campo "Duración (min)" precargado del cronómetro + nota libre → guardar
 
 **Entrenamiento en curso persistente:** `WorkoutDraftContext` guarda el estado en `localStorage` (`workout_in_progress_{uid}`, con `startedAt`/`startedDate`/`updatedAt`) y lo respalda en Firestore (`users/{uid}/data/workoutInProgress`, debounced ~5s + flush al pasar a segundo plano). Sobrevive al cierre completo de la app (incluido iOS matando la PWA en segundo plano). Al reabrir, `Inicio.jsx` ofrece un modal "¿Continuás donde lo dejaste?" si hay contenido real y menos de 7 días; si tiene 7+ días se borra solo. Ver sección 19 de `LOGICA_TECNICA.md`.
 
@@ -402,7 +404,7 @@ Compara las dos últimas sesiones reales de cada ejercicio:
 ## Deload (useDeload.js)
 
 - `isActive` → `settings.deloadActive` (activación 100% manual, Configuración)
-- `shouldSuggestDeload()` → promedio de fatiga de últimas 40 sesiones >= 7 (solo dispara el banner que lo sugiere)
+- `shouldSuggestDeload()` → `getFatigueStatus(workouts).high`: promedio de las últimas 2 semanas completas ≥ 7 con al menos 3 registros con valor (solo sugiere, no activa)
 - **Ya no modifica ningún valor precargado.** Cuando está activo, cada `ExerciseCard` muestra una línea de referencia ("Semana de descarga: probá con ~X kg", peso × 0.65 vía `applyDeloadMultiplier`) calculada en vivo — el usuario decide si la usa.
 
 ---

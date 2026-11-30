@@ -24,7 +24,7 @@ export default function BodyBlock({ body, period, suggestDeload }) {
       <ProgressCard>
         {!level ? (
           <p className="text-app-muted text-sm text-center py-4">
-            Todavía no hay suficientes registros de esfuerzo en este período. Se anota al terminar cada entrenamiento.
+            Todavía no hay suficientes registros de esfuerzo en este período. Es opcional: marcalo al terminar un entrenamiento.
           </p>
         ) : (
           <>

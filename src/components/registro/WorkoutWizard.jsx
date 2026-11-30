@@ -12,6 +12,8 @@ import Button from '../ui/Button'
 import { todayStr } from '../../utils/dates'
 import { getExerciseUnit } from '../../utils/exerciseUnit'
 import { getDurationPreload, durationSecondsFromMinutes } from '../../utils/sessionDuration'
+import { fatigueToSave, classMinutesToSave } from '../../utils/optionalFields'
+import FatigueInput from './FatigueInput'
 import { cleanSetsForSave } from '../../utils/progressSet'
 import { toSeconds, computePace, formatPace } from '../../utils/cardio'
 import { runAchievementCheck, ACHIEVEMENTS_META } from '../../utils/achievements'
@@ -61,7 +63,7 @@ export default function WorkoutWizard({ initialType }) {
   const [step, setStep]         = useState(savedDraft ? (savedDraft.step ?? 1) : (initialType ? 1 : 0))
   const [type, setType]         = useState(savedDraft?.type ?? initialType ?? '')
   const [detail, setDetail]     = useState(savedDraft?.detail ?? { exercises: [], mode: 'libre', selectedMuscles: [] })
-  const [fatigue, setFatigue]   = useState(savedDraft?.fatigue ?? 5)
+  const [fatigue, setFatigue]   = useState(savedDraft?.fatigue ?? null) // null = sin marcar
   const [notes, setNotes]       = useState(savedDraft?.notes ?? '')
   const [date, setDate]         = useState(savedDraft?.date ?? todayStr())
   // Duración real de la sesión de fuerza (minutos, como texto del input). Se precarga del cronómetro al
@@ -142,7 +144,7 @@ export default function WorkoutWizard({ initialType }) {
     const workout = sanitizeWorkout({
       type,
       date,
-      fatigue:      Number(fatigue) || 5,
+      fatigue:      fatigueToSave(fatigue),     // sin marcar → null
       notes:        notes || '',
       deload:       settings?.deloadActive ?? false,
       muscleGroups: getMuscleGroups(),
@@ -181,7 +183,7 @@ export default function WorkoutWizard({ initialType }) {
       })() : {}),
       ...(type === 'clase' ? {
         clase:    detail.clase === 'otra' ? (detail.otra || '') : (detail.clase || ''),
-        duracion: detail.duracion ? Number(detail.duracion) : 60,
+        duracion: classMinutesToSave(detail.duracion), // sin cargar → null
       } : {}),
     })
     try {
@@ -310,34 +312,7 @@ export default function WorkoutWizard({ initialType }) {
             </div>
 
             <div className="space-y-5">
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-app-muted text-sm">Cansancio general</label>
-                  <span className={`font-bold text-lg ${
-                    fatigue <= 4 ? 'text-app-green-light' : fatigue <= 7 ? 'text-app-amber' : 'text-app-coral'
-                  }`}>{fatigue}/10</span>
-                </div>
-                <input
-                  type="range" min="1" max="10" step="1"
-                  value={fatigue}
-                  onChange={e => setFatigue(Number(e.target.value))}
-                  className="w-full accent-app-purple"
-                />
-                <div className="flex justify-between gap-1 text-app-muted text-xs mt-1">
-                  <span>Bajo (1-4)</span>
-                  <span>Intermedio (5-7)</span>
-                  <span>Alto (8-10)</span>
-                </div>
-                <div className="mt-2 text-center">
-                  <span className={`text-xs px-3 py-1 rounded-full font-medium ${
-                    fatigue <= 4 ? 'bg-app-green/20 text-app-green-light' :
-                    fatigue <= 7 ? 'bg-app-amber/20 text-app-amber' :
-                    'bg-app-coral/20 text-app-coral'
-                  }`}>
-                    {fatigue <= 4 ? 'Nivel Bajo' : fatigue <= 7 ? 'Nivel Intermedio' : 'Nivel Alto'}
-                  </span>
-                </div>
-              </div>
+              <FatigueInput value={fatigue} onChange={setFatigue} />
 
               {type === 'fuerza' && (
                 <div>

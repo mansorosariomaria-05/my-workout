@@ -148,17 +148,19 @@ export default function MonthCalendar({ workouts }) {
             {selectedWorkout.clase && (
               <div className="bg-app-bg rounded-xl p-3">
                 <p className="text-app-text text-sm font-medium">{selectedWorkout.clase}</p>
-                <p className="text-app-muted text-xs">{selectedWorkout.duracion} min</p>
+                {selectedWorkout.duracion ? <p className="text-app-muted text-xs">{selectedWorkout.duracion} min</p> : null}
               </div>
             )}
 
-            <div className="flex items-center justify-between bg-app-bg rounded-xl p-3">
-              <span className="text-app-muted text-sm">Cansancio</span>
-              <span className={`font-bold text-sm ${
-                selectedWorkout.fatigue <= 4 ? 'text-app-green-light' :
-                selectedWorkout.fatigue <= 7 ? 'text-app-amber' : 'text-app-coral'
-              }`}>{selectedWorkout.fatigue}/10</span>
-            </div>
+            {selectedWorkout.fatigue != null && (
+              <div className="flex items-center justify-between bg-app-bg rounded-xl p-3">
+                <span className="text-app-muted text-sm">Cansancio</span>
+                <span className={`font-bold text-sm ${
+                  selectedWorkout.fatigue <= 4 ? 'text-app-green-light' :
+                  selectedWorkout.fatigue <= 7 ? 'text-app-amber' : 'text-app-coral'
+                }`}>{selectedWorkout.fatigue}/10</span>
+              </div>
+            )}
 
             {selectedWorkout.notes && (
               <div className="bg-app-bg rounded-xl p-3">

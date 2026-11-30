@@ -5,6 +5,7 @@ import { WorkoutIcon } from '../icons/WorkoutIcons'
 import { formatDuration, getEffectiveDurationSeconds } from '../../utils/cardio'
 import { TYPE_COLORS } from '../../utils/workoutTypes'
 import { getFatigueLevel } from '../../utils/progressView'
+import { finiteFatigue } from '../../utils/progressStats'
 import { formatNumber } from '../../utils/format'
 
 // 'tabata' se conserva solo como tipo de lectura: los workouts históricos de ese tipo se siguen viendo.
@@ -20,7 +21,7 @@ const FATIGUE_BADGE = {
 export function SessionCard({ workout: w, hasPR }) {
   const iconColor = TYPE_COLORS[w.type] ?? '#94A3B8'
   const relDate   = formatDistanceToNow(parseISO(w.date + 'T12:00:00'), { addSuffix: true, locale: es })
-  const fat       = w.fatigue != null ? FATIGUE_BADGE[getFatigueLevel(Number(w.fatigue))] : null
+  const fat       = FATIGUE_BADGE[getFatigueLevel(finiteFatigue(w))] ?? null // sin marcar: sin etiqueta
 
   let subtitle = null
   if (w.type === 'fuerza' && w.muscleGroups?.length) subtitle = w.muscleGroups.join(' · ')

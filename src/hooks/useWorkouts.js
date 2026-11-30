@@ -75,7 +75,7 @@ export function useWorkouts() {
     const relevant = workouts
       .filter(w => w.type === 'fuerza' && w.exercises?.some(e => e.exerciseId === exerciseId))
       .slice(0, 2)
-    return relevant.map(w => w.fatigue ?? 5)
+    return relevant.map(w => w.fatigue).filter(f => f != null) // sin marcar no cuenta
   }
 
   const getTrainedMusclesRecovery = (profile) => {

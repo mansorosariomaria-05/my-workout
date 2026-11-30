@@ -1,7 +1,6 @@
 // Métricas de las tarjetas de Progreso: "Tus números", Constancia (semana), "Evolución del rendimiento",
 // "Desde el inicio" y último logro. Funciones PURAS. Fórmulas en LOGICA_TECNICA.md (sección 29).
-import { workoutVolume, durationMinutes, groupExercises, computeRecords, round1 } from './progressStats.js'
-import { countWeightRecords, strengthSessions } from './progressView.js'
+import { durationMinutes, groupExercises, round1 } from './progressStats.js'
 import {
   MONTH_SHORT, realWorkouts, resolveViewPeriod, workoutsInRange, weekStartsOf, isMonthlyPeriod,
 } from './viewPeriod.js'
@@ -18,10 +17,6 @@ function hoursOf(list) {
   return minutes.length ? sum(minutes) / 60 : null
 }
 
-// Ejercicios que alguna vez superaron su marca de peso (todo el historial).
-const exercisesWithRecord = (workouts) =>
-  new Set(computeRecords(workouts).events.filter(e => e.unit === 'kg').map(e => e.exerciseKey)).size
-
 // Totales del período y del anterior. En cada métrica, previous es null si el período anterior no tiene datos
 // ("sin datos previos"); comparable = false en "Todo" (no se compara nada).
 export function computePeriodOverview(workouts, periodKey, today) {
@@ -30,9 +25,6 @@ export function computePeriodOverview(workouts, periodKey, today) {
   const cur = workoutsInRange(workouts, range, today)
   const prev = comparable ? workoutsInRange(workouts, range.previous, today) : []
   const metric = (current, previous) => ({ current, previous: prev.length ? previous : null })
-
-  const sessions = strengthSessions(workouts, today)
-  const strengthCur = cur.filter(w => w.type === 'fuerza')
 
   const runs = validRuns(workouts, today)
   const runsCur = runsInWindow(runs, range.start, range.end)
@@ -44,14 +36,6 @@ export function computePeriodOverview(workouts, periodKey, today) {
     comparable,
     trainings: metric(cur.length, prev.length),
     hours: { current: hoursOf(cur) ?? 0, previous: hoursOf(prev) },
-    strength: {
-      sessions: strengthCur.length,
-      volume: metric(sum(strengthCur.map(workoutVolume)), sum(prev.map(workoutVolume))),
-      // En "Todo" no hay nada anterior contra qué medir: cuenta los ejercicios que superaron alguna vez su marca.
-      records: comparable
-        ? metric(countWeightRecords(sessions, range), countWeightRecords(sessions, range.previous))
-        : metric(exercisesWithRecord(realWorkouts(workouts, today)), null),
-    },
     cardio: {
       runs: runsCur.length,
       km: metric(sum(runsCur.map(r => r.km)), sum(runsPrev.map(r => r.km))),
@@ -93,12 +77,11 @@ function series(items, { keys, keyOf, label }, valueOf) {
   return keys.map(k => ({ key: k, label: label(k), value: totals.get(k) }))
 }
 
-// Volumen de fuerza y km corridos por tramo del período.
+// Km corridos por tramo del período.
 export function computeSeries(workouts, periodKey, today) {
   const buckets = bucketsOf(workouts, periodKey, today)
   const { range } = buckets
   return {
-    volume: series(workoutsInRange(workouts, range, today), buckets, workoutVolume),
     km: series(runsInWindow(validRuns(workouts, today), range.start, range.end), buckets, r => r.km),
   }
 }

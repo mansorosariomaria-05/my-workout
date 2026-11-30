@@ -21,11 +21,6 @@ describe('computePeriodOverview', () => {
     expect(overview.hours).toEqual({ current: 2.5, previous: 0.5 })
   })
 
-  it('fuerza: volumen y récords del período', () => {
-    expect(overview.strength.volume).toEqual({ current: 900, previous: 400 })
-    expect(overview.strength.records).toEqual({ current: 1, previous: 0 })
-  })
-
   it('cardio: la métrica que antes valía 0 queda en 0 (se mostrará "nuevo") y sin ritmo previo es null', () => {
     expect(overview.cardio.km).toEqual({ current: 5, previous: 0 })
     expect(overview.cardio.pace).toEqual({ current: 360, previous: null })
@@ -39,23 +34,21 @@ describe('computePeriodOverview', () => {
 
   it('sin datos en el período anterior, todo previous es null', () => {
     const o = computePeriodOverview([strength('2026-11-03', 50)], 'lastWeek', TODAY)
-    expect([o.trainings.previous, o.hours.previous, o.strength.volume.previous, o.cardio.km.previous]).toEqual([null, null, null, null])
+    expect([o.trainings.previous, o.hours.previous, o.cardio.km.previous]).toEqual([null, null, null])
   })
 
-  it('"Todo" no se compara, y sus récords son los ejercicios que superaron alguna vez su marca', () => {
-    const all = computePeriodOverview(WORKOUTS, 'all', TODAY)
-    expect(all.comparable).toBe(false)
-    expect(all.strength.records.current).toBe(1)
+  it('"Todo" no se compara', () => {
+    expect(computePeriodOverview(WORKOUTS, 'all', TODAY).comparable).toBe(false)
   })
 })
 
 describe('computeSeries', () => {
   it('por día hasta 15 días, por semana en el resto y por mes en el año', () => {
-    const ws = [strength('2026-11-10', 50)]
-    expect(computeSeries(ws, 'lastWeek', TODAY).volume).toHaveLength(7)
-    expect(computeSeries(ws, '13w', TODAY).volume).toHaveLength(13)
-    expect(computeSeries(ws, '13w', TODAY).volume.at(-1).value).toBe(500)
-    expect(computeSeries(ws, '52w', TODAY).volume).toHaveLength(13)
+    const ws = [run('2026-11-10', 5, 1800)]
+    expect(computeSeries(ws, 'lastWeek', TODAY).km).toHaveLength(7)
+    expect(computeSeries(ws, '13w', TODAY).km).toHaveLength(13)
+    expect(computeSeries(ws, '13w', TODAY).km.at(-1).value).toBe(5)
+    expect(computeSeries(ws, '52w', TODAY).km).toHaveLength(13)
   })
 })
 

@@ -63,14 +63,14 @@ src/
       AchievementsCard.jsx     # Último logro y "Ver todos los logros"
       PeriodResume.jsx         # Resumen del período (mes en vivo o resumen de cierre)
       RecentSessions.jsx       # Últimas 5 sesiones
-      StrengthBlock.jsx        # "Más fuerte que antes": ranking de progreso de peso; abre ExerciseProgress en un Modal
+      StrengthCard.jsx         # Tarjeta Fuerza: mejora por ejercicio, volumen por sesión; abre ExerciseProgress en un Modal
       RunningPage.jsx          # Pantalla de detalle de running (RunningPage = contenedor, RunningView = presentación)
       RunningCharts.jsx        # Gráficos de ritmo (eje Y invertido + media móvil) y de esfuerzo, con el mismo eje X
       KmBarsChart.jsx          # Barras de km por semana o por mes
       PeriodSelector.jsx       # Chips de período con scroll horizontal (Progreso y running)
       BodyBlock.jsx            # "Cómo está tu cuerpo": esfuerzo percibido promedio, nivel y tendencia
       FatigueChart.jsx         # Gráfico de línea del promedio semanal de esfuerzo (lo usa BodyBlock)
-      ExerciseProgress.jsx     # Progresión de peso por ejercicio (buscador + gráfico); acepta initialExerciseId
+      ExerciseProgress.jsx     # Progresión por ejercicio (kg, o reps/segundos sin peso): buscador + gráfico; acepta initialExerciseId
       WeeklyStreakCard.jsx     # Tarjeta "Racha semanal" compartida: mismo frente; dorso de mejores rachas (Inicio) o "Este mes" (Progreso)
       StreakSection.jsx        # Progreso: tarjeta de racha e historial (conecta los datos)
       StreakHistory.jsx        # Ranking de rachas: mensaje motivador, podio y "Ver todas las rachas". Con pruebas
@@ -128,8 +128,9 @@ src/
     delta.js                   # Comparación contra el período anterior (colores y textos). Con pruebas
     progressOverview.js        # Métricas de las tarjetas de Progreso y "Desde el inicio". Con pruebas
     running.js                 # Seguimiento de running: carreras válidas, ritmo por total, rangos, comparaciones, media móvil, conclusión, récords, resumen y detalle. Puro; con pruebas en running.test.js
-    progressView.js            # Cálculos de la pantalla Progreso: período seleccionado, comparación mensual, barras de constancia, ranking de progreso de peso, esfuerzo percibido. Puro; con pruebas en progressView.test.js
+    progressView.js            # Cálculos de la pantalla Progreso: período seleccionado, comparación mensual, barras de constancia, resumen del período, esfuerzo percibido. Puro; con pruebas en progressView.test.js
     format.js                  # Formato de números (es-AR): formatKg, formatDeltaKg, formatPct, formatPercent, formatScore, formatNumber, formatKm, diffKg. Todo número visible pasa por acá
+    strengthProgress.js        # Tarjeta Fuerza: mejor serie por ejercicio (1RM estimado) contra la anterior, récords y volumen por sesión. Puro; con pruebas
     progressStats.js           # Récords, agrupación de ejercicios, volumen y duración de sesión, totales, cansancio, "semanas con 3+ días". Con pruebas
     optionalFields.js          # Fatiga y duración de clase al guardar: sin cargar → null (nunca un valor por defecto)
     sessionDuration.js         # Duración real de la sesión de fuerza: precarga del cronómetro, conversión y lectura segura
@@ -474,7 +475,8 @@ Orden de arriba hacia abajo:
 1. **Encabezado** "Tu progreso", subtítulo motivador, histórico y el selector.
 2. **Tus números** (2×2): Racha actual 🔥, Mejor racha 🏆, Entrenamientos y Tiempo entrenado (con comparación).
 3. **Constancia**: la semana en curso (puntos L a D, "N/M" según `profile.diasSemana`), "Ver calendario" y barras del período.
-4. **Evolución del rendimiento** (tarjetas apiladas): **Fuerza** (volumen, récords, mini barras, "Ver fuerza" despliega "Más fuerte que antes" y el detalle por ejercicio), **Cardio** (km, ritmo, mini línea, "Ver cardio" → `/progreso/running`) y **Bienestar** (esfuerzo, nivel, mini línea, "Ver bienestar" despliega "Cómo está tu cuerpo").
+4. **Evolución del rendimiento** (tarjetas apiladas): **Fuerza** (ver abajo), **Cardio** (km, ritmo, mini línea, "Ver cardio" → `/progreso/running`) y **Bienestar** (esfuerzo, nivel, mini línea, "Ver bienestar" despliega "Cómo está tu cuerpo").
+   - **Fuerza**: titular "Mejoraste en X de Y ejercicios" y subtítulo "Tu mejor serie del período vs. la última vez antes" ("vs. tu primera vez" en Todo); una fila por ejercicio (nombre, "antes → ahora", cambio en kg, reps o segundos, etiqueta "Récord"), hasta 5 y "Ver todos los ejercicios"; al pie "Volumen por sesión". Tocar una fila abre el detalle. Las descargas no se comparan. Fórmulas en `LOGICA_TECNICA.md`, sección 29.
 5. **Desde el inicio**: mejora promedio de fuerza, racha actual vs. promedio de las pasadas y ritmo de las últimas 3 carreras vs. las primeras 3.
 6. **Logros**: tarjeta con borde dorado, último logro y "Ver todos los logros".
 7. **Rachas** (`StreakSection`):

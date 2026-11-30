@@ -1,4 +1,4 @@
-// Cálculos de la pantalla Progreso (estructura "Constancia · Más fuerte que antes · Cómo está tu cuerpo").
+// Cálculos de la pantalla Progreso (constancia, resumen del período y esfuerzo). La tarjeta Fuerza: strengthProgress.js.
 // Funciones PURAS: reciben workouts y devuelven datos listos para mostrar. Documentadas en LOGICA_TECNICA.md (sección 29).
 //
 // Convenciones (las mismas de progressStats.js):
@@ -6,11 +6,10 @@
 //   · Semanas de lunes a domingo. Fechas 'YYYY-MM-DD' sin zona horaria.
 //   · "Sin dato" (fatiga ausente, null o '') NUNCA cuenta como 0.
 
-import { getExerciseUnit } from './exerciseUnit.js'
 import { finiteFatigue, round1, percentagesSummingTo100 } from './progressStats.js'
 import { computeDelta, deltaText } from './delta.js'
 import { diffKg, formatNumber, formatKm, formatScore } from './format.js'
-import { addDays, daysBetween, mondayOf, monthOf } from './weeks.js'
+import { addDays, mondayOf, monthOf } from './weeks.js'
 import {
   MONTH_NAMES, MONTH_SHORT, realWorkouts, VIEW_PERIODS, DEFAULT_VIEW_PERIOD, normalizeViewPeriod, monthStretch,
   resolveViewPeriod, workoutsInRange, weekStartsOf, completeWeeksOf, isMonthlyPeriod,
@@ -20,8 +19,6 @@ import { runsInWindow, paceOf, comparePace, firstLastPace, SUMMARY_MIN_RUNS, val
 // El período seleccionado vive en viewPeriod.js; se reexporta desde acá para no cambiar a los consumidores.
 export { VIEW_PERIODS, DEFAULT_VIEW_PERIOD, normalizeViewPeriod, monthStretch, resolveViewPeriod, workoutsInRange, MONTH_NAMES }
 
-export const STABLE_AFTER_DAYS = 28      // más de 4 semanas sin mejorar el peso → "estable"
-export const RANKING_LIMIT = 5
 export const BODY_MIN_RECORDS = 3        // registros de esfuerzo mínimos en el período para mostrar el promedio
 export const FATIGUE_LIGHT_BELOW = 5     // promedio < 5 → liviano
 export const FATIGUE_HIGH_FROM = 7       // promedio ≥ 7 → alto (misma regla que getFatigueStatus)
@@ -216,18 +213,7 @@ export function computeConstanciaBars(workouts, periodKey, today, goal = null) {
   return { kind: 'week', bars, goal }
 }
 
-// ─── Más fuerte que antes ────────────────────────────────────────────────────
-
-// Texto relativo corto para fechas pasadas: "hoy" · "hace 3 días" · "hace 5 sem." · "hace 4 meses".
-export function timeAgoText(dateStr, today) {
-  const days = Math.max(0, daysBetween(dateStr, today))
-  if (days === 0) return 'hoy'
-  if (days === 1) return 'hace 1 día'
-  if (days < 7) return `hace ${days} días`
-  if (days >= 90) return `hace ${Math.round(days / 30)} meses`
-  const weeks = Math.round(days / 7)
-  return weeks === 1 ? 'hace 1 sem.' : `hace ${weeks} sem.`
-}
+// ─── Fuerza: pesos por ejercicio ─────────────────────────────────────────────
 
 // Sesiones de fuerza por ejercicio (clave = exerciseId, la misma que usa ExerciseProgress), en orden cronológico.
 // Cada sesión: { date, weight (máximo de la sesión), reps (máximo de repeticiones con ese peso) }.
@@ -252,9 +238,7 @@ export function strengthSessions(workouts, today) {
           cur = { date: w.date, weight: 0, reps: 0 }
           inWorkout.set(e.exerciseId, cur)
           let g = byEx.get(e.exerciseId)
-          if (!g) { g = { id: e.exerciseId, name: e.name || e.exerciseId, unit: 'reps', sessions: [] }; byEx.set(e.exerciseId, g) }
-          g.name = e.name || g.name
-          g.unit = getExerciseUnit(e)
+          if (!g) { g = { id: e.exerciseId, sessions: [] }; byEx.set(e.exerciseId, g) }
           g.sessions.push(cur)
         }
         if (kg > cur.weight) { cur.weight = kg; cur.reps = reps }
@@ -265,37 +249,17 @@ export function strengthSessions(workouts, today) {
   return byEx
 }
 
-// Ranking de progreso de peso del período: por ejercicio, delta = mejor peso − primer peso registrado DENTRO del
-// período (se necesitan al menos 2 sesiones con peso en el período y delta > 0). Orden: mayor delta en kg, luego
-// mayor % y luego nombre. Hasta `limit` filas. Cada fila:
-//   { id, name, unit, firstWeight, bestWeight, bestReps, delta, pct, lastImprovementDate, stable }
-//   · bestReps = máximo de repeticiones (o segundos) hechas con el mejor peso en el período
-//   · lastImprovementDate = fecha de la última sesión del período que superó el máximo anterior del período
-//   · stable = esa fecha quedó a más de STABLE_AFTER_DAYS (28) días de hoy → chip neutral "estable"
-export function computeStrengthRanking(workouts, periodKey, today, { limit = RANKING_LIMIT } = {}) {
+// Ejercicios que subieron de peso DENTRO del período: el mejor peso supera el de la primera sesión del período (hacen
+// falta al menos 2 sesiones con peso). Lo usa el "Resumen del período".
+export function countWeightImprovements(workouts, periodKey, today) {
   const range = resolveViewPeriod(periodKey, today, workouts)
-  const rows = []
+  let n = 0
   for (const g of strengthSessions(workouts, today).values()) {
     const inPeriod = g.sessions.filter(s => s.date >= range.start && s.date <= range.end)
     if (inPeriod.length < 2) continue
-    const first = inPeriod[0]
-    let best = first.weight, bestReps = first.reps, lastImprovementDate = null
-    for (const s of inPeriod.slice(1)) {
-      if (s.weight > best) { best = s.weight; bestReps = s.reps; lastImprovementDate = s.date }
-      else if (s.weight === best && s.reps > bestReps) bestReps = s.reps
-    }
-    const delta = diffKg(best, first.weight)
-    if (!(delta > 0)) continue
-    rows.push({
-      id: g.id, name: g.name, unit: g.unit,
-      firstWeight: first.weight, bestWeight: best, bestReps, delta,
-      pct: Math.round((delta / first.weight) * 100),
-      lastImprovementDate,
-      stable: daysBetween(lastImprovementDate, today) > STABLE_AFTER_DAYS,
-    })
+    if (diffKg(Math.max(...inPeriod.map(s => s.weight)), inPeriod[0].weight) > 0) n++
   }
-  rows.sort((a, b) => b.delta - a.delta || b.pct - a.pct || a.name.localeCompare(b.name))
-  return { rows: rows.slice(0, limit), total: rows.length }
+  return n
 }
 
 // ─── Cómo está tu cuerpo (esfuerzo percibido) ────────────────────────────────
@@ -438,7 +402,7 @@ export function computePeriodSummary(workouts, periodKey, today, goal) {
   const pcts = percentagesSummingTo100(entries)
   const mix = entries.map(e => ({ type: e.key, count: e.count, pct: pcts[e.key] })).sort((a, b) => b.count - a.count)
 
-  const strengthImproved = computeStrengthRanking(workouts, periodKey, today).total
+  const strengthImproved = countWeightImprovements(workouts, periodKey, today)
   const cardio = summarizeCardio(workouts, periodKey, range, today)
 
   // Mejor mes (solo "Todo"): el mes con más días distintos entrenados; ante empate, el más reciente.

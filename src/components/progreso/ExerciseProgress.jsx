@@ -4,24 +4,33 @@ import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { getExerciseUnit } from '../../utils/exerciseUnit'
 import { formatKg, formatNumber } from '../../utils/format'
+import { exerciseRef } from '../../utils/progressStats'
 
-const CustomTooltip = ({ active, payload }) => {
+const keyOf = (e) => (e ? exerciseRef(e)?.key ?? null : null)
+// Todas las series del ejercicio en un workout (o null si no lo tiene).
+const entryOf = (w, key) => {
+  const entries = (w.exercises ?? []).filter(e => keyOf(e) === key)
+  return entries.length ? { ...entries[0], sets: entries.flatMap(e => e.sets ?? []) } : null
+}
+const maxOf = (sets, field) => Math.max(0, ...(sets ?? []).map(s => Number(s[field]) || 0))
+
+const CustomTooltip = ({ active, payload, formatValue }) => {
   if (!active || !payload?.length) return null
   return (
     <div className="bg-app-elevated border border-white/10 rounded-xl px-3 py-2 text-xs">
       <p className="text-app-muted">{payload[0]?.payload.label}</p>
-      <p className="text-app-text font-medium">{formatKg(payload[0]?.value)}</p>
+      <p className="text-app-text font-medium">{formatValue(payload[0]?.value)}</p>
     </div>
   )
 }
 
-// `initialExerciseId`: abre directo la progresión de ese ejercicio (desde "Más fuerte que antes").
+// `initialExerciseId`: abre directo la progresión de ese ejercicio (desde la tarjeta Fuerza de Progreso).
 export default function ExerciseProgress({ workouts, initialExerciseId = '' }) {
   const [selected, setSelected]       = useState(initialExerciseId)
   const [query, setQuery]             = useState(() => {
     if (!initialExerciseId) return ''
     for (const w of workouts) {
-      const e = w.exercises?.find(x => x.exerciseId === initialExerciseId)
+      const e = entryOf(w, initialExerciseId)
       if (e) return e.name || initialExerciseId
     }
     return ''
@@ -32,7 +41,8 @@ export default function ExerciseProgress({ workouts, initialExerciseId = '' }) {
     const seen = new Map()
     workouts.forEach(w => {
       w.exercises?.forEach(e => {
-        if (e.exerciseId && !seen.has(e.exerciseId)) seen.set(e.exerciseId, e.name || e.exerciseId)
+        const key = keyOf(e)
+        if (key && !seen.has(key)) seen.set(key, e.name || key)
       })
     })
     return Array.from(seen.entries())
@@ -58,38 +68,37 @@ export default function ExerciseProgress({ workouts, initialExerciseId = '' }) {
     setShowResults(false)
   }
 
-  const chartData = useMemo(() => {
+  // Sesiones del ejercicio, de la más nueva a la más vieja (el orden de la lista).
+  const sessions = useMemo(() => {
     if (!selected) return []
     return workouts
-      .filter(w => w.type === 'fuerza' && w.exercises?.some(e => e.exerciseId === selected))
-      .map(w => {
-        const ex = w.exercises.find(e => e.exerciseId === selected)
-        const maxWeight = Math.max(0, ...(ex?.sets?.map(s => Number(s.weight) || 0) ?? []))
-        return { label: w.date, weight: maxWeight }
-      })
-      .reverse()
+      .filter(w => w.type === 'fuerza')
+      .map(w => ({ date: w.date, entry: entryOf(w, selected) }))
+      .filter(s => s.entry)
   }, [selected, workouts])
 
-  const pr = chartData.length ? Math.max(...chartData.map(d => d.weight)) : 0
+  // Con peso se grafica el máximo en kg; si nunca tuvo, el máximo de repeticiones o segundos.
+  const weighted = sessions.some(s => maxOf(s.entry.sets, 'weight') > 0)
+  const unit = sessions.length ? getExerciseUnit(sessions[0].entry) : 'reps'
+  const formatValue = (v) => (weighted ? formatKg(v) : `${formatNumber(v)} ${unit === 'secs' ? 'seg' : 'reps'}`)
 
-  // Most recent date the PR weight was achieved
+  const chartData = sessions
+    .map(s => ({ label: s.date, value: maxOf(s.entry.sets, weighted ? 'weight' : 'reps') }))
+    .reverse()
+
+  const pr = chartData.length ? Math.max(...chartData.map(d => d.value)) : 0
+
+  // Most recent date the PR was achieved
   let prDate = ''
   for (let i = chartData.length - 1; i >= 0; i--) {
-    if (chartData[i].weight === pr) { prDate = chartData[i].label; break }
+    if (chartData[i].value === pr) { prDate = chartData[i].label; break }
   }
 
   // Last session's sets summary for the selected exercise
-  const lastSession = useMemo(() => {
-    if (!selected) return null
-    const w = workouts.find(wk => wk.type === 'fuerza' && wk.exercises?.some(e => e.exerciseId === selected))
-    if (!w) return null
-    const ex   = w.exercises.find(e => e.exerciseId === selected)
-    const sets = ex?.sets ?? []
-    if (!sets.length) return null
-    const maxW   = Math.max(0, ...sets.map(s => Number(s.weight) || 0))
-    const topSet = sets.find(s => Number(s.weight) === maxW) ?? sets[sets.length - 1]
-    return { count: sets.length, reps: topSet?.reps ?? 0, weight: maxW, unit: getExerciseUnit(ex) }
-  }, [selected, workouts])
+  const lastSets = sessions[0]?.entry.sets ?? []
+  const lastWeight = maxOf(lastSets, 'weight')
+  const topSet = lastSets.find(s => Number(s.weight) === lastWeight) ?? lastSets[lastSets.length - 1]
+  const lastSession = lastSets.length ? { count: lastSets.length, reps: topSet?.reps ?? 0, weight: lastWeight, unit } : null
 
   return (
     <div>
@@ -158,7 +167,7 @@ export default function ExerciseProgress({ workouts, initialExerciseId = '' }) {
             <div>
               <p className="text-app-muted text-[10px]">PR histórico</p>
               <p className="font-bold text-sm" style={{ color: '#D4AF37' }}>
-                🏆 {formatKg(pr)}
+                🏆 {formatValue(pr)}
                 {prDate && (
                   <span className="font-normal text-[10px] ml-1" style={{ color: '#6B7280' }}>
                     ({format(new Date(prDate + 'T12:00:00'), 'd MMM', { locale: es })})
@@ -181,10 +190,10 @@ export default function ExerciseProgress({ workouts, initialExerciseId = '' }) {
                   }}
                 />
                 <YAxis tick={{ fill: '#9090A8', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={formatNumber} />
-                <Tooltip content={<CustomTooltip />} />
+                <Tooltip content={<CustomTooltip formatValue={formatValue} />} />
                 <ReferenceLine y={pr} stroke="#D4AF37" strokeDasharray="3 3" strokeOpacity={0.6} />
                 <Line
-                  type="monotone" dataKey="weight" stroke="#40916C" strokeWidth={2}
+                  type="monotone" dataKey="value" stroke="#40916C" strokeWidth={2}
                   dot={{ fill: '#40916C', r: 3 }} activeDot={{ r: 5 }}
                 />
               </LineChart>

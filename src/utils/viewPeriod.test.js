@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { VIEW_PERIODS, resolveViewPeriod, normalizeViewPeriod, completeWeeksOf } from './viewPeriod.js'
-import { computeConstanciaBars, computeStrengthRanking, computeBodySummary, computePeriodSummary } from './progressView.js'
+import { computeConstanciaBars, countWeightImprovements, computeBodySummary, computePeriodSummary } from './progressView.js'
+import { computeStrengthProgress } from './strengthProgress.js'
 import { computeRunningSummary, computeRunningDetail } from './running.js'
 import { addDays, daysBetween } from './weeks.js'
 
@@ -110,7 +111,8 @@ describe('todos los cálculos funcionan con todos los períodos', () => {
     const chart = computeConstanciaBars(WORKOUTS, key, TODAY, 4)
     expect(chart.bars.length).toBeGreaterThan(0)
     expect(chart.kind).toBe(key === '52w' || key === 'all' ? 'month' : 'week')
-    expect(computeStrengthRanking(WORKOUTS, key, TODAY).rows).toEqual([])
+    expect(countWeightImprovements(WORKOUTS, key, TODAY)).toBe(0)
+    expect(computeStrengthProgress(WORKOUTS, key, TODAY).exercises).toEqual([])
     expect(computeBodySummary(WORKOUTS, key, TODAY).weekly.length).toBeGreaterThan(0)
     expect(computePeriodSummary(WORKOUTS, key, TODAY, 4).headline.text).toBeTruthy()
     expect(computeRunningSummary(WORKOUTS, key, TODAY).bars.bars).toBeDefined()

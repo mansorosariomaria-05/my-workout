@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   resolveViewPeriod, workoutsInRange, computeHistorySummary, computeMonthReport, computeConstanciaBars, monthStretch, normalizeViewPeriod,
-  computeStrengthRanking, timeAgoText, getFatigueLevel, computeBodySummary, STABLE_AFTER_DAYS, computePeriodSummary, pickPeriodHeadline,
+  countWeightImprovements, getFatigueLevel, computeBodySummary, computePeriodSummary, pickPeriodHeadline,
 } from './progressView.js'
 import { addDays, mondayOf } from './weeks.js'
 
@@ -335,60 +335,23 @@ describe('barras de constancia (días distintos)', () => {
   })
 })
 
-describe('ranking de progreso por período', () => {
-  it('delta = mejor peso − primer peso DEL PERÍODO, ordenado por delta, con mejor marca y reps', () => {
+describe('ejercicios que subieron de peso en el período (Resumen del período)', () => {
+  it('cuenta los que superan el peso de su primera sesión del período', () => {
     const ws = desc([
-      hip('2026-10-20', 40, 10), hip('2026-10-28', 42.5, 8), hip('2026-11-05', 46.5, 14), hip('2026-11-10', 46.5, 12),
+      hip('2026-10-20', 40), hip('2026-11-05', 46.5),
       F('2026-10-21', [ex('press_01', 'Press de Banca', [[8, 20]])]), F('2026-11-04', [ex('press_01', 'Press de Banca', [[8, 21.25]])]),
     ])
-    const { rows } = computeStrengthRanking(ws, '13w', TODAY)
-    expect(rows.map(r => r.name)).toEqual(['Hip Thrust', 'Press de Banca'])
-    expect(rows[0]).toMatchObject({ firstWeight: 40, bestWeight: 46.5, bestReps: 14, delta: 6.5, lastImprovementDate: '2026-11-05', stable: false })
-    expect(rows[1].delta).toBe(1.25)
+    expect(countWeightImprovements(ws, '13w', TODAY)).toBe(2)
   })
-  it('"Este mes" solo mira las sesiones del 1 al día de hoy', () => {
-    const ws = desc([hip('2026-10-22', 40), hip('2026-11-03', 44), hip('2026-11-10', 48)])
-    expect(computeStrengthRanking(ws, 'month', TODAY).rows[0]).toMatchObject({ firstWeight: 44, bestWeight: 48, delta: 4 })
-    expect(computeStrengthRanking(desc([hip('2026-10-22', 40), hip('2026-11-10', 48)]), 'month', TODAY).rows).toEqual([])   // una sola sesión en el mes
+  it('lo anterior al inicio no cuenta como base, y con una sola sesión no entra', () => {
+    const ws = desc([hip('2026-10-22', 20), hip('2026-11-10', 48)])
+    expect(countWeightImprovements(ws, '13w', TODAY)).toBe(1)
+    expect(countWeightImprovements(ws, 'month', TODAY)).toBe(0)
   })
-  it('el período recorta: lo anterior al inicio no cuenta como base', () => {
-    const ws = desc([hip('2026-08-01', 20), hip('2026-10-22', 40), hip('2026-11-05', 45)])
-    expect(computeStrengthRanking(ws, '13w', TODAY).rows[0]).toMatchObject({ firstWeight: 40, delta: 5 })
-    expect(computeStrengthRanking(ws, 'all', TODAY).rows[0]).toMatchObject({ firstWeight: 20, delta: 25 })
-  })
-  it('sin mejora, con una sola sesión o con peso 0 no entra (estado vacío)', () => {
-    expect(computeStrengthRanking(desc([hip('2026-11-05', 40), hip('2026-11-10', 40)]), '13w', TODAY).rows).toEqual([])
-    expect(computeStrengthRanking([hip('2026-11-05', 40)], '13w', TODAY).rows).toEqual([])
-    expect(computeStrengthRanking(desc([hip('2026-11-05', 0), hip('2026-11-10', 0)]), '13w', TODAY).rows).toEqual([])
-    expect(computeStrengthRanking(desc([hip('2026-11-05', 40), hip('2026-11-10', 30)]), '13w', TODAY).rows).toEqual([])
-  })
-  it('máximo 5 filas y total real', () => {
-    const ws = []
-    for (let i = 1; i <= 7; i++) ws.push(F('2026-11-03', [ex(`e${i}`, `Ejercicio ${i}`, [[10, 10]])]), F('2026-11-10', [ex(`e${i}`, `Ejercicio ${i}`, [[10, 10 + i]])]))
-    const r = computeStrengthRanking(desc(ws), '13w', TODAY)
-    expect(r.rows).toHaveLength(5)
-    expect(r.total).toBe(7)
-    expect(r.rows[0].name).toBe('Ejercicio 7')
-  })
-  it('estable: la última mejora quedó a más de 4 semanas (28 días); justo 28 todavía no', () => {
-    expect(STABLE_AFTER_DAYS).toBe(28)
-    // período 3 meses: mejora el 2026-09-20 (53 días antes de hoy) y después se estanca
-    const viejo = desc([hip('2026-09-01', 30), hip('2026-09-20', 35), hip('2026-10-25', 35), hip('2026-11-10', 35)])
-    expect(computeStrengthRanking(viejo, '13w', TODAY).rows[0]).toMatchObject({ delta: 5, lastImprovementDate: '2026-09-20', stable: true })
-    const justo = desc([hip('2026-09-01', 30), hip('2026-10-15', 35)])             // 28 días antes de hoy
-    expect(computeStrengthRanking(justo, '13w', TODAY).rows[0].stable).toBe(false)
-    const pasado = desc([hip('2026-09-01', 30), hip('2026-10-14', 35)])            // 29 días
-    expect(computeStrengthRanking(pasado, '13w', TODAY).rows[0].stable).toBe(true)
-  })
-  it('los segundos se rotulan con su unidad y los delta de punto flotante se limpian', () => {
-    const ws = desc([
-      F('2026-11-03', [{ exerciseId: 'p1', name: 'Plancha lastrada', unit: 'secs', sets: [{ reps: 30, weight: 22.2 }] }]),
-      F('2026-11-10', [{ exerciseId: 'p1', name: 'Plancha lastrada', unit: 'secs', sets: [{ reps: 45, weight: 24.4 }] }]),
-    ])
-    const r = computeStrengthRanking(ws, '13w', TODAY).rows[0]
-    expect(r.unit).toBe('secs')
-    expect(r.bestReps).toBe(45)
-    expect(r.delta).toBe(2.2)
+  it('sin subida, con peso 0 o bajando no cuenta', () => {
+    expect(countWeightImprovements(desc([hip('2026-11-05', 40), hip('2026-11-10', 40)]), '13w', TODAY)).toBe(0)
+    expect(countWeightImprovements(desc([hip('2026-11-05', 0), hip('2026-11-10', 0)]), '13w', TODAY)).toBe(0)
+    expect(countWeightImprovements(desc([hip('2026-11-05', 40), hip('2026-11-10', 30)]), '13w', TODAY)).toBe(0)
   })
 })
 
@@ -451,17 +414,6 @@ describe('esfuerzo percibido: resumen y tendencia', () => {
     const { weekly } = computeBodySummary(ws, 'month', TODAY)
     expect(weekly.map(w => w.weekStart)).toEqual([M(2), M(1), M(0)])
     expect(weekly.map(w => w.avg)).toEqual([null, 5, 7])
-  })
-})
-
-describe('texto relativo', () => {
-  it('hoy / días / semanas / meses', () => {
-    expect(timeAgoText('2026-11-12', TODAY)).toBe('hoy')
-    expect(timeAgoText('2026-11-11', TODAY)).toBe('hace 1 día')
-    expect(timeAgoText('2026-11-08', TODAY)).toBe('hace 4 días')
-    expect(timeAgoText('2026-11-05', TODAY)).toBe('hace 1 sem.')
-    expect(timeAgoText('2026-10-08', TODAY)).toBe('hace 5 sem.')
-    expect(timeAgoText('2026-06-12', TODAY)).toBe('hace 5 meses')
   })
 })
 

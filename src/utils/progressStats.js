@@ -78,6 +78,9 @@ function groupRef(entry, idx) {
   return id != null ? { key: 'id:' + id, cat: null } : null
 }
 
+// Clave y ficha de catálogo de un ejercicio guardado (la agrupación de groupExercises): { key, cat } o null.
+export const exerciseRef = (entry, catalog = DEFAULT_CATALOG) => groupRef(entry, getCatalogIndex(catalog))
+
 const validUnit = (u) => (u === 'secs' ? 'secs' : 'reps')
 
 // Agrupa el historial de fuerza por ejercicio. Cada grupo tiene sus sesiones en orden cronológico

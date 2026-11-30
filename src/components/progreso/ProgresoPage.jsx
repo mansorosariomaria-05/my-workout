@@ -8,9 +8,10 @@ import { getTodayLocal } from '../../utils/dates'
 import { getWeeklyGoal } from '../../utils/progressStats'
 import {
   normalizeViewPeriod, computeHistorySummary, computeMonthReport, computeConstanciaBars,
-  computeStrengthRanking, computeBodySummary, computePeriodSummary,
+  computeBodySummary, computePeriodSummary,
 } from '../../utils/progressView'
 import { computePeriodOverview, computeSeries, computeSinceStart, weekDots } from '../../utils/progressOverview'
+import { computeStrengthProgress } from '../../utils/strengthProgress'
 import { textoGenero } from '../../utils/genero'
 import { formatNumber } from '../../utils/format'
 import PeriodSelector from './PeriodSelector'
@@ -49,7 +50,7 @@ export default function ProgresoPage() {
   const series   = useMemo(() => computeSeries(workouts, period, today),              [workouts, period, today])
   const chart    = useMemo(() => computeConstanciaBars(workouts, period, today, goal), [workouts, period, today, goal])
   const summary  = useMemo(() => computePeriodSummary(workouts, period, today, goal), [workouts, period, today, goal])
-  const ranking  = useMemo(() => computeStrengthRanking(workouts, period, today),     [workouts, period, today])
+  const strength = useMemo(() => computeStrengthProgress(workouts, period, today),    [workouts, period, today])
   const body     = useMemo(() => computeBodySummary(workouts, period, today),         [workouts, period, today])
   const since    = useMemo(() => computeSinceStart(workouts, streak, today),          [workouts, streak, today])
 
@@ -81,8 +82,8 @@ export default function ProgresoPage() {
 
         <ConstanciaSection workouts={workouts} week={week} goal={goal} chart={chart} />
 
-        <EvolutionCards overview={overview} series={series} body={body} ranking={ranking.rows} workouts={workouts}
-          today={today} period={period} suggestDeload={shouldSuggestDeload() && !settings?.deloadActive}
+        <EvolutionCards overview={overview} series={series} body={body} strength={strength} workouts={workouts}
+          period={period} suggestDeload={shouldSuggestDeload() && !settings?.deloadActive}
           onOpenRunning={() => navigate('/progreso/running', { state: { period } })} />
 
         <SinceStart data={since} />

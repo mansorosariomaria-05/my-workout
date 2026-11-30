@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { ChevronRight, ChevronDown } from 'lucide-react'
 import { ProgressCard, SectionTitle, Delta, Sparkline } from './ProgressUI'
-import StrengthBlock from './StrengthBlock'
+import StrengthCard from './StrengthCard'
 import BodyBlock, { EFFORT_LEVELS } from './BodyBlock'
 import { computeDelta } from '../../utils/delta'
-import { formatKg, formatKm, formatNumber, formatScore } from '../../utils/format'
+import { formatKm, formatNumber, formatScore } from '../../utils/format'
 import { formatPace } from '../../utils/cardio'
 import { TYPE_COLORS } from '../../utils/workoutTypes'
 
@@ -46,11 +46,10 @@ function Line({ label, value, delta, format, note }) {
 }
 
 // "Evolución del rendimiento": Fuerza, Cardio y Bienestar del período, apiladas. Cada una abre su detalle.
-// overview: computePeriodOverview() · series: computeSeries() · body: computeBodySummary() · ranking: computeStrengthRanking().rows
-export default function EvolutionCards({ overview, series, body, ranking, workouts, today, period, suggestDeload, onOpenRunning }) {
-  const [open, setOpen] = useState({ strength: false, body: false })
-  const toggle = (key) => setOpen(o => ({ ...o, [key]: !o[key] }))
-  const { strength, cardio, comparable } = overview
+// overview: computePeriodOverview() · series: computeSeries() · body: computeBodySummary() · strength: computeStrengthProgress()
+export default function EvolutionCards({ overview, series, body, strength, workouts, period, suggestDeload, onOpenRunning }) {
+  const [bodyOpen, setBodyOpen] = useState(false)
+  const { cardio, comparable } = overview
   const compare = (m, options) => (comparable ? computeDelta(m.current, m.previous, options) : null)
   const level = body.level ? EFFORT_LEVELS[body.level] : null
 
@@ -59,15 +58,7 @@ export default function EvolutionCards({ overview, series, body, ranking, workou
       <SectionTitle>Evolución del rendimiento</SectionTitle>
       <div className="space-y-3">
 
-        <EvolutionCard title="💪 Fuerza" empty={!strength.sessions}
-          emptyText="Sin sesiones de fuerza en este período. Cuando cargues una, vas a ver acá tu volumen y tus récords."
-          action={open.strength ? 'Ocultar fuerza' : 'Ver fuerza'} onAction={() => toggle('strength')} expanded={open.strength}>
-          <p className="mt-2 text-[11px] uppercase tracking-wide text-app-muted">Volumen total</p>
-          <Main value={formatKg(strength.volume.current)} delta={compare(strength.volume)} format={formatKg} />
-          <Line label="Récords de peso" value={formatNumber(strength.records.current)} delta={compare(strength.records)} format={formatNumber} />
-          <Sparkline points={series.volume} type="bars" color={TYPE_COLORS.fuerza} label="Volumen de fuerza a lo largo del período" />
-        </EvolutionCard>
-        {open.strength && <StrengthBlock rows={ranking} workouts={workouts} today={today} />}
+        <StrengthCard strength={strength} workouts={workouts} />
 
         <EvolutionCard title="🏃 Cardio" empty={!cardio.runs}
           emptyText="Sin carreras en este período. ¡Cuando salgas a correr, vas a ver tu progreso acá!"
@@ -85,7 +76,7 @@ export default function EvolutionCards({ overview, series, body, ranking, workou
 
         <EvolutionCard title="🌿 Bienestar" empty={!level}
           emptyText="Todavía no hay suficientes registros de esfuerzo en este período. Es opcional: marcalo al terminar un entrenamiento."
-          action={open.body ? 'Ocultar bienestar' : 'Ver bienestar'} onAction={() => toggle('body')} expanded={open.body}>
+          action={bodyOpen ? 'Ocultar bienestar' : 'Ver bienestar'} onAction={() => setBodyOpen(v => !v)} expanded={bodyOpen}>
           {level && (
             <>
               <p className="mt-2 text-[11px] uppercase tracking-wide text-app-muted">Esfuerzo promedio</p>
@@ -101,7 +92,7 @@ export default function EvolutionCards({ overview, series, body, ranking, workou
             </>
           )}
         </EvolutionCard>
-        {open.body && <BodyBlock body={body} period={period} suggestDeload={suggestDeload} />}
+        {bodyOpen && <BodyBlock body={body} period={period} suggestDeload={suggestDeload} />}
       </div>
     </div>
   )

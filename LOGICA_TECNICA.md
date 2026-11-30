@@ -50,17 +50,17 @@ En `utils/achievements.js`, con el helper local `computeMaxStreak(workouts, 3)`:
 - `rachaElite` ("Racha élite"): se desbloquea con un máximo ≥ **12**.
 - Cualquier semana con menos de 3 días (de 0, 1 o 2) **corta** la secuencia. No hay semanas neutras, comodines ni semanas justificadas.
 - La semana en curso cuenta si ya llegó a 3 días. Una vez desbloqueado, el logro queda guardado en `data/achievements` y no se vuelve a evaluar.
-- **No usan** la nueva `computeStreak()` ni `profile.semanasJustificadas`.
+- **No usan** la nueva `computeStreak()` ni `profile.semanasJustificadas` (que Inicio ya guarda, ver más abajo).
 
 Antes de `e4a0acf` leían `computeStreak(workouts).record` de la función eliminada; `computeMaxStreak` da el mismo resultado (verificado con 3000 historiales al azar). Los demás logros de racha (`semanaActiva`, `dosSemanas`, `piernasAcero`, `balancePerfecto`, `semanaPerfecta`, `hamburguesaMerecida`) y la medalla `w_racha_viva` ya eran independientes.
 
 ### `computeStreak()` con semanas justificadas — creada, todavía sin uso en la UI
 
-> **Estado:** está en `src/utils/streak.js` con pruebas en `streak.test.js`, pero **ningún componente, hook ni logro la llama**. Lo que se ve en pantalla sigue siendo `computeWeeklyStreak3Plus` y los logros siguen con `computeMaxStreak`. No confundir con la `computeStreak()` eliminada en `e4a0acf`.
+> **Estado:** está en `src/utils/streak.js` con pruebas en `streak.test.js`, pero **ningún componente, hook ni logro la llama**. Las respuestas de `profile.semanasJustificadas` ya se guardan desde Inicio, pero todavía no cambian nada de lo que se ve. Lo que se ve en pantalla sigue siendo `computeWeeklyStreak3Plus` y los logros siguen con `computeMaxStreak`. No confundir con la `computeStreak()` eliminada en `e4a0acf`.
 
 **Firma:** `computeStreak(workouts, semanasJustificadas = {}, today = getTodayLocal())`. `today` solo se pasa en las pruebas.
 
-**`semanasJustificadas`:** objeto `{ 'YYYY-MM-DD' (lunes de la semana): 'viaje' | 'enfermedad' }`. Va a vivir en `profile.semanasJustificadas`; **ese campo todavía no existe** (nada lo escribe ni lo lee). Quien llame a la función debe pasar `profile.semanasJustificadas ?? {}`. Cualquier otro valor no justifica.
+**`semanasJustificadas`:** objeto `{ 'YYYY-MM-DD' (lunes de la semana): 'viaje' | 'enfermedad' | 'lesion' | 'otro' }`, guardado en `profile.semanasJustificadas` (lo escribe la pregunta de Inicio, ver "Semanas sin entrenar"). Quien llame a la función debe pasar `profile.semanasJustificadas ?? {}`. **Justifican `viaje`, `enfermedad` y `lesion`**; `otro` (y cualquier otro valor) cuenta como sin justificar.
 
 **Regla**, recorriendo las semanas (lunes a domingo) en orden cronológico desde el primer entrenamiento real:
 
@@ -86,9 +86,35 @@ Antes de `e4a0acf` leían `computeStreak(workouts).record` de la función elimin
 | 3 semanas de 3+ días, 1 vacía, 1 de 3+ | `current` 4 |
 | 3 de 3+, 2 vacías sin justificar | `current` 0, `history` con una racha de 3 |
 | 3 de 3+, 2 vacías, la 2ª justificada como viaje | `current` 3 |
+| Lo mismo con la 2ª justificada como lesión | `current` 3 |
+| Lo mismo con la 2ª respondida como "otro" | `current` 0 |
 | 3 de 3+, 4 vacías todas justificadas | `current` 3; con una 5ª vacía → 0 |
 | Vacía, semana de 1 día, vacía | No corta |
 | Semana en curso sin entrenar tras 1 semana vacía | No corta |
+
+### Semanas sin entrenar: detección y pregunta en Inicio
+
+**Dato:** `profile.semanasJustificadas` (sección 7). `updateProfile` hace merge superficial, así que al guardar una respuesta se manda el objeto completo: `{ ...profile.semanasJustificadas, [lunes]: motivo }`.
+
+**Detección** (`utils/pendingWeeks.js` → `getPendingWeeks(workouts, semanasJustificadas = {}, today)`, pura, con pruebas en `pendingWeeks.test.js`). Devuelve los lunes pendientes de responder, del más viejo al más nuevo. Una semana está pendiente si cumple todo:
+
+- es una semana completa (nunca la semana en curso) entre las **últimas 4** (`PENDING_WEEKS_LOOKBACK`);
+- tiene **0 días** de `REAL_WORKOUT_TYPES` (con 1 día ya no se pregunta);
+- no tiene entrada en `semanasJustificadas` (cualquier motivo, incluido `otro`, cuenta como respondida);
+- es posterior a la semana del primer entrenamiento real (sin entrenamientos reales no se pregunta nada).
+
+Una semana que sale de la ventana de 4 sin respuesta no se vuelve a preguntar.
+
+**Pregunta** (`MissedWeekModal` en `pages/Inicio.jsx`, sobre `Modal.jsx`): título "Semana sin entrenar" y texto "La semana del {lunes dd/mm} al {domingo dd/mm} no registraste entrenamientos. ¿Qué pasó?". Botones **Viaje** (`viaje`), **Enfermedad** (`enfermedad`), **Lesión** (`lesion`) y **Otro motivo** (`otro`): cada uno guarda y pasa a la siguiente pendiente. **Ahora no** (igual que la X o tocar afuera) cierra sin guardar y vuelve a preguntar la próxima vez que se abra la app.
+
+**Prioridad entre avisos** (`utils/homeNotices.js`, pruebas en `homeNotices.test.js`): nunca hay dos a la vez. Orden: borrador en curso > pregunta de semana > aviso de inactividad (sección 14) > resumen semanal.
+
+- Si en una apertura toca la pregunta, el aviso de inactividad y el resumen semanal **quedan para la próxima apertura**, tanto si se responde como si se toca "Ahora no".
+- Mientras queden semanas pendientes, cada apertura empieza por la pregunta: si siempre se toca "Ahora no", el aviso de inactividad no llega a mostrarse hasta que esas semanas se respondan o salgan de la ventana.
+- El resumen semanal solo se abre los lunes: si se difiere un lunes, aparece si la app se vuelve a abrir ese mismo lunes; si no, el de esa semana no se muestra.
+- Si otro aviso ya se mostró en la apertura, la pregunta espera a la siguiente.
+- "Apertura" = carga de la app. El estado vive en memoria (`getNoticeSession(uid)`), así que cambiar de pestaña y volver a Inicio no repite la pregunta; recargar la app sí.
+- La lógica del aviso de inactividad y de `profile.inactividad` no cambió; solo se condiciona cuándo se muestra.
 
 ### Casos de ejemplo (verificados en `progressStats.test.js`)
 
@@ -623,6 +649,9 @@ Reescrito en noviembre 2026: ver **sección 22** (IDs fijos con `setDoc`, guarda
     days: number,                // días de inactividad en ese momento
     answeredAt: string,          // 'YYYY-MM-DD' en que se respondió (o se cerró sin responder)
   } | undefined,                 // ausente hasta que se muestra el aviso por primera vez
+  semanasJustificadas: {         // respuestas a "semana sin entrenar" — ver sección 1
+    [lunes: string]: 'viaje' | 'enfermedad' | 'lesion' | 'otro',  // clave 'YYYY-MM-DD'
+  } | undefined,                 // ausente hasta la primera respuesta
   lesiones: string,             // texto libre de lesiones (solo relevante si lesionesYes === true)
   lesionesYes: boolean,
   equipamiento: 'Gym completo' | 'Casa' | string,
@@ -828,7 +857,7 @@ Estos mismos valores hex se repiten (no están centralizados en un único archiv
 **Por qué es crítico**: cualquier cambio en la lógica de carga o guardado pasa por acá. Desde noviembre 2026 es un lector del **estado compartido** de `WorkoutsProvider` (`src/context/WorkoutsContext.jsx`, sección 22): ya no hay una carga/estado/listener por instancia (esa era la causa raíz del bug de race condition de entonces); acá viven solo los cálculos derivados (`getLastWeightsForExercise`, `getPRForExercise`, `getLearnedWeights`, `getWeeklyStreak3Plus`, etc.).
 
 ### `src/utils/streak.js`
-**Qué hace**: define las constantes `REAL_WORKOUT_TYPES` (los 4 tipos que cuentan como entrenamiento real: `fuerza`, `cardio`, `clase`, `tabata`) y `STREAK_MIN_DAYS` (3), y la función `computeStreak()` con semanas justificadas (**creada, todavía sin uso en la UI**, sección 1). La "Racha semanal 3+" que se ve en pantalla se calcula en `progressStats.js` (`computeWeeklyStreak3Plus`).
+**Qué hace**: define las constantes `REAL_WORKOUT_TYPES` (los 4 tipos que cuentan como entrenamiento real: `fuerza`, `cardio`, `clase`, `tabata`) y `STREAK_MIN_DAYS` (3), y la función `computeStreak()` con semanas justificadas (**creada, todavía sin uso en la UI**; justifican `viaje`, `enfermedad` y `lesion`, sección 1). La "Racha semanal 3+" que se ve en pantalla se calcula en `progressStats.js` (`computeWeeklyStreak3Plus`).
 **Por qué es crítico**: lógica pura, sin dependencias de React/Firestore (solo `dates.js` y `weeks.js`), testeable de forma aislada. Varios módulos importan de acá las constantes. `achievements.js` mantiene su propio helper de semanas seguidas (`computeMaxStreak`) para sus logros.
 
 ### `src/context/AuthContext.jsx`
@@ -836,7 +865,7 @@ Estos mismos valores hex se repiten (no están centralizados en un único archiv
 **Por qué es crítico**: modificarlo sin entender la distinción `undefined`/`null` puede mostrar la pantalla de login a usuarios offline que en realidad tienen una sesión válida. `updateProfile` actualiza el estado local con un merge superficial (`{ ...prev, ...data }`) y escribe en Firestore solo `data` con `setDoc(..., { merge: true })` — Firestore sí mergea mapas anidados (como `inactividad`) campo a campo, mientras que el estado local reemplaza ese campo entero.
 
 ### `src/pages/Inicio.jsx`
-**Qué hace**: home de la app. Llama `getWeeklyStreak3Plus()` y `getMonthSummary()` y pasa el total y el resumen del mes a `StatsCards` (que usa `WeeklyStreakCard`). Ya no le pasa nada de racha a `Logros` — `Logros` calcula `w_racha_viva` de forma independiente (sección 3). Contiene `computeWeeklyStats()` (resumen semanal), `getDailySuggestion()` y `computeInactivityInfo()` (aviso de inactividad, sección 14).
+**Qué hace**: home de la app. Llama `getWeeklyStreak3Plus()` y `getMonthSummary()` y pasa el total y el resumen del mes a `StatsCards` (que usa `WeeklyStreakCard`). Ya no le pasa nada de racha a `Logros` — `Logros` calcula `w_racha_viva` de forma independiente (sección 3). Contiene `computeWeeklyStats()` (resumen semanal), `getDailySuggestion()` `computeInactivityInfo()` (aviso de inactividad, sección 14) y `MissedWeekModal` (pregunta de semana sin entrenar, sección 1; la prioridad entre avisos vive en `utils/homeNotices.js`).
 **Por qué es crítico**: `ProgresoPage.jsx` usa la misma función del hook (`getWeeklyStreak3Plus()`), así que ambas pantallas muestran el mismo número de "Racha semanal 3+". La tarjeta `WeeklyStreakCard` y `getMonthSummary()` son solo de Inicio.
 
 ### `src/utils/inactivity.js`
@@ -1281,6 +1310,10 @@ useEffect(() => {
 ```
 Importante: el `useEffect` del resumen semanal simplemente **no llega a ejecutar** su lógica esa vez — no marca la clave de `localStorage` (`weekly_summary_{mondayStr}`) como "ya mostrado". Eso significa que el resumen semanal todavía puede aparecer más tarde esa misma semana (por ejemplo, si el usuario vuelve a abrir la app un rato después, una vez que ya respondió el aviso de inactividad y `inactivityInfo` volvió a `null`) — la prioridad es solo "en esa apertura puntual", no una supresión permanente del resumen de esa semana.
 
+### Prioridad de la pregunta de semana sin entrenar
+
+La pregunta por una semana sin entrenar (sección 1, "Semanas sin entrenar") tiene prioridad sobre este aviso y sobre el resumen semanal: si toca mostrarla, los dos quedan para la próxima apertura. Este aviso se muestra con `showInactivity = !!inactivityInfo && allowOthers` (`utils/homeNotices.js`).
+
 ### No afecta la racha
 
 El aviso de inactividad es exclusivamente informativo/UX — no crea ningún workout, no crea ningún documento de pausa, y no toca la "Racha semanal 3+" (sección 1) de ninguna manera. `daysSince`/`lastRealDate` se calculan de forma completamente independiente al `weekMap` que usa la racha, aunque ambos parten del mismo array `workouts` filtrado por `REAL_WORKOUT_TYPES`.
@@ -1662,7 +1695,7 @@ Flujo en `Inicio.jsx`:
   - **Continuar** → navega a `/registro` (el draft ya está cargado en el contexto; `WorkoutWizard.jsx` lo lee vía `useWorkoutDraft()` en su `useState` inicial, exactamente igual que ya hacía con el draft de sesión).
   - **Descartar** → borra local + nube, cierra el modal.
   - Cerrar el modal tocando afuera o la X → NO descarta nada, solo lo oculta esta vez (el draft sigue ahí y se vuelve a ofrecer en la próxima apertura).
-- **Prioridad**: mientras la resolución está pendiente o hay un draft para retomar, se difieren el aviso de inactividad y el resumen semanal a otra apertura (no se pierden — el resumen semanal no llega a marcarse como "visto" esta vez, así que su `useEffect` reintenta la próxima vez que se cumplan sus condiciones).
+- **Prioridad**: mientras la resolución está pendiente o hay un draft para retomar, se difieren la pregunta de semana sin entrenar (sección 1), el aviso de inactividad y el resumen semanal a otra apertura (no se pierden — el resumen semanal no llega a marcarse como "visto" esta vez, así que su `useEffect` reintenta la próxima vez que se cumplan sus condiciones).
 - El modal solo se renderiza dentro de `Inicio.jsx` (ruta `/`), así que nunca puede aparecer estando ya en `/registro` con ese mismo draft cargado.
 
 ### Fecha del workout restaurado

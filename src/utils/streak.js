@@ -11,7 +11,8 @@ export const REAL_WORKOUT_TYPES = ['fuerza', 'cardio', 'clase', 'tabata']
 export const STREAK_MIN_DAYS = 3
 
 // Motivos que justifican una semana vacía, y cuántas semanas justificadas perdona cada bloque vacío.
-const MOTIVOS_JUSTIFICADOS = ['viaje', 'enfermedad']
+// 'otro' también se puede responder (pregunta de Inicio), pero no justifica.
+const MOTIVOS_JUSTIFICADOS = ['viaje', 'enfermedad', 'lesion']
 const MAX_JUSTIFICADAS_POR_BLOQUE = 3
 // Semanas sin justificar de un mismo bloque vacío que cortan la racha.
 const SIN_JUSTIFICAR_PARA_CORTAR = 2
@@ -22,7 +23,8 @@ const SIN_JUSTIFICAR_PARA_CORTAR = 2
 //   · 0 días: parte de un "bloque vacío" (semanas vacías seguidas). Las justificadas son neutras, hasta 3 por bloque;
 //     las demás (sin justificar, o justificadas desde la 4ª) cuentan como sin justificar, y la 2ª corta la racha.
 //   · La semana en curso nunca cuenta como vacía. Las fechas posteriores a `today` se ignoran.
-// semanasJustificadas: { 'YYYY-MM-DD' (lunes): 'viaje' | 'enfermedad' } (profile.semanasJustificadas).
+// semanasJustificadas: { 'YYYY-MM-DD' (lunes): 'viaje' | 'enfermedad' | 'lesion' | 'otro' } (profile.semanasJustificadas).
+// 'viaje', 'enfermedad' y 'lesion' justifican; 'otro' cuenta como sin justificar.
 // Devuelve:
 //   current       semanas que suma la racha en curso
 //   record        máximo histórico, incluida la racha en curso

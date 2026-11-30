@@ -68,8 +68,18 @@ describe('computeStreak', () => {
     expect(run([3, 2, 3, 1, 0, 0]).history).toEqual([{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 2 }])
   })
 
+  it('una lesión justifica la semana', () => {
+    expect(run([3, 3, 3, 0, 0], justify([4], 'lesion')).current).toBe(3)
+  })
+
+  it("'otro' cuenta como sin justificar", () => {
+    const r = run([3, 3, 3, 0, 0], justify([4], 'otro'))
+    expect(r.current).toBe(0)
+    expect(r.history).toHaveLength(1)
+  })
+
   it('un motivo desconocido no justifica', () => {
-    expect(run([3, 0, 0], { [monday(2)]: 'otro' }).current).toBe(0)
+    expect(run([3, 0, 0], { [monday(2)]: 'pereza' }).current).toBe(0)
   })
 
   it('ignora tipos no reales, fechas futuras y días repetidos', () => {

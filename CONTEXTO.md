@@ -110,6 +110,8 @@ src/
     dailySuggestion.js         # computeDailySuggestion(): sugerencia diaria (pura, sin fetch)
     cardio.js                  # Tiempo/ritmo de cardio: toSeconds, formatDuration, computePace, etc.
     streak.js                  # REAL_WORKOUT_TYPES, STREAK_MIN_DAYS y computeStreak (semanas justificadas; todavía sin uso en la UI)
+    pendingWeeks.js            # getPendingWeeks: semanas sin entrenar pendientes de justificar. Puro; con pruebas
+    homeNotices.js             # Prioridad de los avisos de Inicio (nunca dos a la vez). Puro; con pruebas
     weeks.js                   # Aritmética pura de fechas YYYY-MM-DD y semanas lunes-domingo (addDays, mondayOf, ...)
     historyView.js             # Cálculos de la pestaña Historial: lista de sesiones, agrupación por mes y marca de PR. Puro; con pruebas en historyView.test.js
     viewPeriod.js              # Período de Progreso (month / 13w / all): VIEW_PERIODS, resolveViewPeriod, workoutsInRange, weekStartsOf. Lo comparten progressView.js y running.js
@@ -137,7 +139,7 @@ src/
 
 ```
 users/{uid}/
-  data/profile        → perfil del usuario (name, genero, objectives, nivel, etc.)
+  data/profile        → perfil del usuario (name, genero, objectives, nivel, inactividad, semanasJustificadas, etc.)
   data/settings       → { deloadActive, restTimerSeconds, coverUrl, deloadsCompleted }
   data/achievements   → { [key]: { unlocked, at, detail } }
   data/favorites      → { ids: [exerciseId, ...] }
@@ -395,6 +397,7 @@ Compara las dos últimas sesiones reales de cada ejercicio:
 ## Aviso de inactividad y modo regreso
 
 - **Aviso de inactividad** (`Inicio.jsx` + `utils/inactivity.js`): si pasaron 14+ días desde el último entrenamiento real, al abrir la app se pregunta el motivo (enfermedad, lesión, estrés, descanso) y se guarda en `profile.inactividad`. Es puramente informativo: no crea workouts, no crea documentos de pausa, no afecta la racha.
+- **Semana sin entrenar** (`utils/pendingWeeks.js` + `Inicio.jsx`): por cada semana completa sin entrenamientos entre las últimas 4 (posterior al primer entrenamiento y sin respuesta), al abrir la app se pregunta, de la más vieja a la más nueva, "¿Qué pasó?": Viaje, Enfermedad, Lesión, Otro motivo o "Ahora no". Se guarda en `profile.semanasJustificadas` (`{ lunes: motivo }`). Prioridad: borrador en curso > esta pregunta > aviso de inactividad > resumen semanal; nunca dos a la vez, y los que esperan quedan para la próxima apertura (`utils/homeNotices.js`).
 - **Modo regreso** (`utils/reentry.js` → `getReturnState`, integrado en `getProgressionAdvice`): reemplaza la vieja "vuelta suave", que reducía peso/series solo en la precarga. Ahora **no toca la precarga** — es un detector: si hubo un parate de 14+ días en un ejercicio y ya volvió, pero el peso de la última sesión todavía no alcanza el que manejaba antes (`preGapLevel`), la sugerencia de progresión se relaja (alcanza con 1 sesión en vez de 2, sin bono de salto, techo en `preGapLevel`) y la tarjeta de sugerencia muestra "🔁 Volviendo a tu nivel". Se autoexpira solo al alcanzar `preGapLevel`. Con motivo enfermedad/lesión guardado para ese parate, se exige la regla normal de 2 sesiones por precaución.
 - **Rutina de regreso** (`utils/returnRoutine.js`, tarjeta en `Inicio.jsx`, precarga en `FuerzaFlow.jsx`): si pasaron **15+ días desde el último workout de type `'fuerza'`** (cardio/clase/tabata no cuentan), la sugerencia del día se reemplaza por la tarjeta "🔁 Rutina de regreso" con "Empezar" / "Hoy no" (oculta solo por ese día). Es un full body de 5 ejercicios armado con `generateRoutine` (rodilla, cadera posterior, empuje superior, tracción y core; el `historyScore` se cuenta desde la fecha del último fuerza, no desde hoy; respeta la lista `never`). **La precarga normal no cambia**: solo si el usuario toca "Empezar", los pesos de la última sesión real de cada ejercicio se reducen −10 % (15–28 días), −15 % (29–56) o −20 % (57+), +5 si `profile.nivel` es principiante, +5 si el motivo de inactividad de este mismo parate es enfermedad/lesión, redondeado con `floorWeight`; series y reps no cambian. La pantalla muestra "🔁 Regreso: pesos −X %" y el workout se guarda con `regreso: true` (cuenta como sesión real normal). No reemplaza ni modifica el aviso de 14 días ni el modo regreso: ese sigue encargándose de volver al nivel previo.
 - Ver `LOGICA_TECNICA.md` secciones 13, 15 y 20 para el detalle completo (fórmulas, casos borde, justificación).
@@ -434,7 +437,7 @@ Display: modo `compact` (4 más recientes en home) y modo vitrina (modal con gri
 
 **Logros "Racha de fuego" y "Racha élite"** (`achievements.js` → `computeMaxStreak(workouts, 3)`): 4 y 12 semanas **estrictamente seguidas** con 3+ días distintos. Cualquier semana con menos de 3 días corta; no hay semanas neutras ni justificadas.
 
-**Nueva `computeStreak()`** (`utils/streak.js`): **creada, todavía sin uso en la UI** ni en los logros. Semanas de 3+ días suman; de 1-2 días son neutras; en un bloque de semanas vacías seguidas, las justificadas como `viaje` o `enfermedad` son neutras (máximo 3 por bloque) y la 2ª semana sin justificar vuelve la racha a 0; la semana en curso nunca cuenta como vacía. Firma: `computeStreak(workouts, semanasJustificadas = {})`, donde `semanasJustificadas` va a venir de `profile.semanasJustificadas` (`{ lunes: motivo }`, **todavía no existe**). Devuelve `{ current, record, history, currentInicio }`. Reemplaza, para esta función, a la regla vieja de "reinicio tras 4 semanas vacías". Ver `LOGICA_TECNICA.md` secciones 1 y 26.
+**Nueva `computeStreak()`** (`utils/streak.js`): **creada, todavía sin uso en la UI** ni en los logros. Semanas de 3+ días suman; de 1-2 días son neutras; en un bloque de semanas vacías seguidas, las justificadas como `viaje`, `enfermedad` o `lesion` son neutras (máximo 3 por bloque), `otro` cuenta como sin justificar, y la 2ª semana sin justificar vuelve la racha a 0; la semana en curso nunca cuenta como vacía. Firma: `computeStreak(workouts, semanasJustificadas = {}, today)`, donde `semanasJustificadas` es `profile.semanasJustificadas` (`{ lunes: motivo }`, ya se guarda desde la pregunta de Inicio). Devuelve `{ current, record, history, currentInicio }`. Reemplaza, para esta función, a la regla vieja de "reinicio tras 4 semanas vacías". Ver `LOGICA_TECNICA.md` secciones 1 y 26.
 
 **Módulo de cálculos de Progreso** (`utils/progressStats.js`, `LOGICA_TECNICA.md` sección 26): fuente única de la racha, de los **récords** (métrica principal por ejercicio: kg, seg o reps; los usa el logro "Superaste 3 PRs") y del **estado de cansancio** (`getFatigueStatus`: promedio de las últimas 2 semanas completas ≥ 7 con ≥ 3 registros; lo usa la sugerencia de descarga). Los ejercicios se agrupan por id del catálogo o por nombre normalizado (las alternativas `alt-…` no fragmentan el historial). Las pruebas automáticas (`npm test`, vitest) cubren el módulo.
 

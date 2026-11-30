@@ -10,6 +10,9 @@ import { dateToLocal, getTodayLocal, getWeekStartLocal } from '../utils/dates'
 import { REAL_WORKOUT_TYPES } from '../utils/streak'
 import { getWeeklyGoal } from '../utils/progressStats'
 import { getInactivityInfo } from '../utils/inactivity'
+import { getPendingWeeks } from '../utils/pendingWeeks'
+import { getNoticeSession, resolveHomeNotices } from '../utils/homeNotices'
+import { sundayOf } from '../utils/weeks'
 import { formatKg, formatScore } from '../utils/format'
 import { computeDailySuggestion, getCachedStrengthAlternative, canOfferStrengthAlternative } from '../utils/dailySuggestion'
 import { getNeverList } from '../services/db'
@@ -272,6 +275,42 @@ function InactivityModal({ daysSince, onSave }) {
           </button>
         ))}
       </div>
+    </div>
+  )
+}
+
+// ─── Pregunta por una semana sin entrenar ────────────────────────────────────
+// Las claves son las de profile.semanasJustificadas.
+const SEMANA_OPTIONS = [
+  { key: 'viaje',      icon: '✈️', label: 'Viaje' },
+  { key: 'enfermedad', icon: '🤒', label: 'Enfermedad' },
+  { key: 'lesion',     icon: '🤕', label: 'Lesión' },
+  { key: 'otro',       icon: '💬', label: 'Otro motivo' },
+]
+
+const formatDayMonth = (dateStr) => `${dateStr.slice(8, 10)}/${dateStr.slice(5, 7)}`
+
+function MissedWeekModal({ monday, onSave, onSkip }) {
+  return (
+    <div className="space-y-4">
+      <p className="text-app-muted text-sm leading-relaxed">
+        La semana del {formatDayMonth(monday)} al {formatDayMonth(sundayOf(monday))} no registraste entrenamientos. ¿Qué pasó?
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        {SEMANA_OPTIONS.map(({ key, icon, label }) => (
+          <button
+            key={key}
+            onClick={() => onSave(key)}
+            className="flex flex-col items-center gap-1.5 py-4 px-2 rounded-2xl border border-white/10 bg-app-bg text-app-muted hover:border-app-purple/40 active:scale-95 transition-all"
+          >
+            <span className="text-2xl">{icon}</span>
+            <span className="text-xs font-medium text-app-text text-center leading-tight">{label}</span>
+          </button>
+        ))}
+      </div>
+      <button onClick={onSkip} className="w-full py-2.5 rounded-xl bg-app-elevated text-app-muted text-sm border border-white/8">
+        Ahora no
+      </button>
     </div>
   )
 }
@@ -737,6 +776,35 @@ export default function Inicio() {
   const weeklyGoal = getWeeklyGoal(profile)
   const inactivityInfo = computeInactivityInfo(workouts, profile)
 
+  // Avisos al abrir: nunca dos a la vez (prioridad en utils/homeNotices.js).
+  const [, setNoticeTick] = useState(0)
+  const noticeSession = getNoticeSession(user?.uid)
+  const pendingWeeks = getPendingWeeks(workouts, profile?.semanasJustificadas)
+  const { showWeekQuestion, allowOthers } = resolveHomeNotices({
+    ready: !loading && resumeChecked,
+    hasDraft: !!resumeDraft,
+    pendingCount: pendingWeeks.length,
+    session: noticeSession,
+  })
+  const showInactivity = !!inactivityInfo && allowOthers
+
+  useEffect(() => {
+    if (showWeekQuestion) noticeSession.weekQuestionShown = true
+    if (showInactivity || showWeeklySummary) noticeSession.otherNoticeShown = true
+  }, [noticeSession, showWeekQuestion, showInactivity, showWeeklySummary])
+
+  // updateProfile hace merge superficial: se manda el objeto completo para no perder respuestas anteriores.
+  const saveSemanaJustificada = (motivo) => {
+    updateProfile({
+      semanasJustificadas: { ...(profile?.semanasJustificadas ?? {}), [pendingWeeks[0]]: motivo },
+    })
+  }
+
+  const skipWeekQuestion = () => {
+    noticeSession.weekQuestionDismissed = true
+    setNoticeTick(t => t + 1)
+  }
+
   const saveInactividad = (motivo) => {
     if (!inactivityInfo) return
     updateProfile({
@@ -769,6 +837,7 @@ export default function Inicio() {
   useEffect(() => {
     if (loading || !workouts.length) return
     if (!resumeChecked || resumeDraft) return // el borrador en curso tiene prioridad esta apertura
+    if (!allowOthers) return // la pregunta de semana sin entrenar tiene prioridad esta apertura
     if (inactivityInfo) return // el aviso de inactividad tiene prioridad esta apertura
     if (new Date().getDay() !== 1) return
     const key = WEEKLY_SUMMARY_KEY + getWeekStartLocal()
@@ -900,7 +969,11 @@ export default function Inicio() {
         )}
       </Modal>
 
-      <Modal isOpen={!!inactivityInfo && resumeChecked && !resumeDraft} onClose={() => saveInactividad('sin_respuesta')} title="¡Qué bueno verte de vuelta! 💜">
+      <Modal isOpen={showWeekQuestion} onClose={skipWeekQuestion} title="Semana sin entrenar">
+        {showWeekQuestion && <MissedWeekModal monday={pendingWeeks[0]} onSave={saveSemanaJustificada} onSkip={skipWeekQuestion} />}
+      </Modal>
+
+      <Modal isOpen={showInactivity} onClose={() => saveInactividad('sin_respuesta')} title="¡Qué bueno verte de vuelta! 💜">
         {inactivityInfo && <InactivityModal daysSince={inactivityInfo.daysSince} onSave={saveInactividad} />}
       </Modal>
 

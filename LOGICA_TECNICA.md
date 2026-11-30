@@ -60,17 +60,17 @@ Antes de `e4a0acf` leían `computeStreak(workouts).record` de la función elimin
 
 **Firma:** `computeStreak(workouts, semanasJustificadas = {}, today = getTodayLocal())`. `today` solo se pasa en las pruebas.
 
-**`semanasJustificadas`:** objeto `{ 'YYYY-MM-DD' (lunes de la semana): 'viaje' | 'enfermedad' | 'lesion' | 'otro' }`, guardado en `profile.semanasJustificadas` (lo escribe la pregunta de Inicio, ver "Semanas sin entrenar"). Quien llame a la función debe pasar `profile.semanasJustificadas ?? {}`. **Justifican `viaje`, `enfermedad` y `lesion`**; `otro` (y cualquier otro valor) cuenta como sin justificar.
+**`semanasJustificadas`:** objeto `{ 'YYYY-MM-DD' (lunes de la semana): 'viaje' | 'enfermedad' | 'lesion' | 'otro' }`, guardado en `profile.semanasJustificadas` (lo escribe la pregunta de Inicio, ver "Semanas sin entrenar"). Quien llame a la función debe pasar `profile.semanasJustificadas ?? {}`. **Justifican `viaje`, `enfermedad` y `lesion`**; `otro` (y cualquier otro valor) no justifica.
 
-**Regla**, recorriendo las semanas (lunes a domingo) en orden cronológico desde el primer entrenamiento real:
+**Regla (estricta, sin comodín)**, recorriendo las semanas (lunes a domingo) en orden cronológico desde el primer entrenamiento real:
 
 - **3 o más días distintos** de `REAL_WORKOUT_TYPES`: suma +1 a `current`.
 - **1 o 2 días**: neutra (no suma ni corta) y cierra el bloque de semanas vacías.
-- **0 días**: forma parte de un bloque vacío (semanas vacías consecutivas). En cada bloque:
-  - las semanas justificadas son neutras, hasta **3 por bloque** (se cuentan semanas justificadas, no la posición dentro del bloque);
-  - cualquier otra semana vacía (sin justificar, o justificada a partir de la 4ª justificada) cuenta como "sin justificar";
-  - en la **2ª semana sin justificar** del bloque, `current` vuelve a 0. Las dos no necesitan ser seguidas dentro del bloque.
+- **0 días, justificada** (`viaje`, `enfermedad` o `lesion`): neutra, hasta un máximo de **3 justificadas por bloque** de semanas vacías consecutivas.
+- **0 días, sin justificar, respondida como `otro`, o la 4ª justificada del bloque**: **corta** la racha (`current` = 0; si era ≥ 1 se guarda en `history`). La **1ª** semana vacía sin justificar ya corta.
 - La semana en curso nunca cuenta como vacía; si ya tiene 3 días, suma. Las fechas futuras se ignoran.
+
+Como `history` y `current` se recalculan desde los workouts y las respuestas, justificar una semana después de cortada la recupera. Las semanas vacías sin respuesta cortan, incluidas las anteriores a la pregunta de Inicio y las que salieron de su ventana de 4 semanas.
 
 **Devuelve** `{ current, record, history, currentInicio }`:
 
@@ -83,14 +83,14 @@ Antes de `e4a0acf` leían `computeStreak(workouts).record` de la función elimin
 
 | Escenario (verificado en `streak.test.js`) | Resultado |
 |---|---|
-| 3 semanas de 3+ días, 1 vacía, 1 de 3+ | `current` 4 |
-| 3 de 3+, 2 vacías sin justificar | `current` 0, `history` con una racha de 3 |
-| 3 de 3+, 2 vacías, la 2ª justificada como viaje | `current` 3 |
-| Lo mismo con la 2ª justificada como lesión | `current` 3 |
-| Lo mismo con la 2ª respondida como "otro" | `current` 0 |
-| 3 de 3+, 4 vacías todas justificadas | `current` 3; con una 5ª vacía → 0 |
-| Vacía, semana de 1 día, vacía | No corta |
-| Semana en curso sin entrenar tras 1 semana vacía | No corta |
+| 3 semanas de 3+ días, 1 vacía sin justificar, 1 de 3+ | `current` 1, `history` con una racha de 3 |
+| 3 de 3+, 1 vacía justificada como viaje, 1 de 3+ | `current` 4 |
+| 3 de 3+, 3 vacías justificadas (viaje, enfermedad, lesión), 1 de 3+ | `current` 4 |
+| 3 de 3+, 4 vacías justificadas | `current` 0 |
+| 3 de 3+, 1 vacía respondida como "otro" | `current` 0 |
+| 3 de 3+, semana de 1 día, 1 de 3+ | `current` 4 |
+| 3 de 3+, semana en curso sin entrenar | `current` 3 |
+| Racha nueva después de un corte | `record` conserva el máximo histórico |
 
 ### Semanas sin entrenar: detección y pregunta en Inicio
 
@@ -857,7 +857,7 @@ Estos mismos valores hex se repiten (no están centralizados en un único archiv
 **Por qué es crítico**: cualquier cambio en la lógica de carga o guardado pasa por acá. Desde noviembre 2026 es un lector del **estado compartido** de `WorkoutsProvider` (`src/context/WorkoutsContext.jsx`, sección 22): ya no hay una carga/estado/listener por instancia (esa era la causa raíz del bug de race condition de entonces); acá viven solo los cálculos derivados (`getLastWeightsForExercise`, `getPRForExercise`, `getLearnedWeights`, `getWeeklyStreak3Plus`, etc.).
 
 ### `src/utils/streak.js`
-**Qué hace**: define las constantes `REAL_WORKOUT_TYPES` (los 4 tipos que cuentan como entrenamiento real: `fuerza`, `cardio`, `clase`, `tabata`) y `STREAK_MIN_DAYS` (3), y la función `computeStreak()` con semanas justificadas (**creada, todavía sin uso en la UI**; justifican `viaje`, `enfermedad` y `lesion`, sección 1). La "Racha semanal 3+" que se ve en pantalla se calcula en `progressStats.js` (`computeWeeklyStreak3Plus`).
+**Qué hace**: define las constantes `REAL_WORKOUT_TYPES` (los 4 tipos que cuentan como entrenamiento real: `fuerza`, `cardio`, `clase`, `tabata`) y `STREAK_MIN_DAYS` (3), y la función `computeStreak()` con semanas justificadas (**creada, todavía sin uso en la UI**; regla estricta: la 1ª semana vacía sin justificar corta; justifican `viaje`, `enfermedad` y `lesion`, sección 1). La "Racha semanal 3+" que se ve en pantalla se calcula en `progressStats.js` (`computeWeeklyStreak3Plus`).
 **Por qué es crítico**: lógica pura, sin dependencias de React/Firestore (solo `dates.js` y `weeks.js`), testeable de forma aislada. Varios módulos importan de acá las constantes. `achievements.js` mantiene su propio helper de semanas seguidas (`computeMaxStreak`) para sus logros.
 
 ### `src/context/AuthContext.jsx`

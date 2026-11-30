@@ -10,21 +10,19 @@ export const REAL_WORKOUT_TYPES = ['fuerza', 'cardio', 'clase', 'tabata']
 // Cantidad mínima de días distintos de entrenamiento real para que una semana cuente (suma).
 export const STREAK_MIN_DAYS = 3
 
-// Motivos que justifican una semana vacía, y cuántas semanas justificadas perdona cada bloque vacío.
+// Motivos que justifican una semana vacía, y cuántas justificadas admite cada bloque de semanas vacías seguidas.
 // 'otro' también se puede responder (pregunta de Inicio), pero no justifica.
 const MOTIVOS_JUSTIFICADOS = ['viaje', 'enfermedad', 'lesion']
 const MAX_JUSTIFICADAS_POR_BLOQUE = 3
-// Semanas sin justificar de un mismo bloque vacío que cortan la racha.
-const SIN_JUSTIFICAR_PARA_CORTAR = 2
 
 // Racha de semanas (lunes a domingo), recorridas en orden cronológico desde el primer entrenamiento real:
 //   · 3+ días distintos: suma 1.
 //   · 1 o 2 días: neutra (no suma ni corta) y cierra el bloque vacío.
-//   · 0 días: parte de un "bloque vacío" (semanas vacías seguidas). Las justificadas son neutras, hasta 3 por bloque;
-//     las demás (sin justificar, o justificadas desde la 4ª) cuentan como sin justificar, y la 2ª corta la racha.
+//   · 0 días justificada: neutra, hasta 3 justificadas por bloque de semanas vacías seguidas.
+//   · 0 días sin justificar, o la 4ª justificada del bloque: corta la racha.
 //   · La semana en curso nunca cuenta como vacía. Las fechas posteriores a `today` se ignoran.
 // semanasJustificadas: { 'YYYY-MM-DD' (lunes): 'viaje' | 'enfermedad' | 'lesion' | 'otro' } (profile.semanasJustificadas).
-// 'viaje', 'enfermedad' y 'lesion' justifican; 'otro' cuenta como sin justificar.
+// 'viaje', 'enfermedad' y 'lesion' justifican; 'otro' no.
 // Devuelve:
 //   current       semanas que suma la racha en curso
 //   record        máximo histórico, incluida la racha en curso
@@ -43,7 +41,7 @@ export function computeStreak(workouts, semanasJustificadas = {}, today = getTod
 
   const history = []
   let current = 0, record = 0, currentInicio = null, currentFin = null
-  let justificadasEnBloque = 0, sinJustificarEnBloque = 0
+  let justificadasEnBloque = 0
 
   const thisMonday = mondayOf(today)
   const firstMonday = [...weekMap.keys()].sort()[0]
@@ -53,7 +51,6 @@ export function computeStreak(workouts, semanasJustificadas = {}, today = getTod
 
     if (days > 0) {
       justificadasEnBloque = 0
-      sinJustificarEnBloque = 0
       if (days >= STREAK_MIN_DAYS) {
         if (current === 0) currentInicio = mon
         current += 1
@@ -70,8 +67,7 @@ export function computeStreak(workouts, semanasJustificadas = {}, today = getTod
       continue
     }
 
-    sinJustificarEnBloque += 1
-    if (sinJustificarEnBloque >= SIN_JUSTIFICAR_PARA_CORTAR && current > 0) {
+    if (current > 0) {
       history.push({ inicio: currentInicio, fin: currentFin, semanas: current })
       current = 0
       currentInicio = null

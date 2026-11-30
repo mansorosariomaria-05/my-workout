@@ -99,7 +99,6 @@ export function useWorkouts() {
     return workouts.filter(w => w.date >= weekStartStr && w.date <= endStr)
   }
 
-  // Returns { current, record } — ver src/utils/streak.js para la regla completa.
   // "Racha semanal 3+" (total de semanas con 3+ días) y resumen del mes en curso (dorso de la tarjeta): la misma
   // fuente para Inicio y Progreso (utils/progressStats.js). Se memoizan por workouts y por día.
   const today = getTodayLocal()

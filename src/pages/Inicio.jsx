@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { isToday, isYesterday, differenceInDays, format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
@@ -11,7 +11,8 @@ import { REAL_WORKOUT_TYPES } from '../utils/streak'
 import { getWeeklyGoal } from '../utils/progressStats'
 import { getInactivityInfo } from '../utils/inactivity'
 import { getPendingWeeks } from '../utils/pendingWeeks'
-import { getNoticeSession, resolveHomeNotices } from '../utils/homeNotices'
+import { getNoticeSession, currentNotice, showNotice, closeNotice } from '../utils/homeNotices'
+import { createWeekAnswerer } from '../utils/weekAnswer'
 import { sundayOf } from '../utils/weeks'
 import { formatKg, formatScore } from '../utils/format'
 import { computeDailySuggestion, getCachedStrengthAlternative, canOfferStrengthAlternative } from '../utils/dailySuggestion'
@@ -49,6 +50,7 @@ function writeRegresoDismissed(uid, dateStr) {
 }
 
 const WEEKLY_SUMMARY_KEY = 'weekly_summary_'
+const NOTICE_GAP_MS = 350 // pausa entre dos avisos de la cola
 const TYPE_LABELS = { fuerza: 'Fuerza', cardio: 'Cardio', clase: 'Clase', tabata: 'Tabata' }
 
 // ─── Modal "¿Continuás donde lo dejaste?" ─────────────────────────────────────
@@ -290,25 +292,28 @@ const SEMANA_OPTIONS = [
 
 const formatDayMonth = (dateStr) => `${dateStr.slice(8, 10)}/${dateStr.slice(5, 7)}`
 
-function MissedWeekModal({ monday, onSave, onSkip }) {
+// disabled: hay una respuesta guardándose. El texto se vuelve a montar al cambiar de semana (key) para que se note.
+function MissedWeekModal({ monday, disabled, failed, onSave, onSkip }) {
   return (
     <div className="space-y-4">
-      <p className="text-app-muted text-sm leading-relaxed">
-        La semana del {formatDayMonth(monday)} al {formatDayMonth(sundayOf(monday))} no registraste entrenamientos. ¿Qué pasó?
+      <p key={monday} className="text-app-muted text-sm leading-relaxed animate-fadeIn">
+        La semana del <span className="text-app-text font-semibold">{formatDayMonth(monday)} al {formatDayMonth(sundayOf(monday))}</span> no registraste entrenamientos. ¿Qué pasó?
       </p>
       <div className="grid grid-cols-2 gap-3">
         {SEMANA_OPTIONS.map(({ key, icon, label }) => (
           <button
             key={key}
             onClick={() => onSave(key)}
-            className="flex flex-col items-center gap-1.5 py-4 px-2 rounded-2xl border border-white/10 bg-app-bg text-app-muted hover:border-app-purple/40 active:scale-95 transition-all"
+            disabled={disabled}
+            className="flex flex-col items-center gap-1.5 py-4 px-2 rounded-2xl border border-white/10 bg-app-bg text-app-muted hover:border-app-purple/40 active:scale-95 transition-all disabled:opacity-40"
           >
             <span className="text-2xl">{icon}</span>
             <span className="text-xs font-medium text-app-text text-center leading-tight">{label}</span>
           </button>
         ))}
       </div>
-      <button onClick={onSkip} className="w-full py-2.5 rounded-xl bg-app-elevated text-app-muted text-sm border border-white/8">
+      {failed && <p className="text-app-amber text-xs text-center">No se pudo guardar. Probá de nuevo.</p>}
+      <button onClick={onSkip} disabled={disabled} className="w-full py-2.5 rounded-xl bg-app-elevated text-app-muted text-sm border border-white/8 disabled:opacity-40">
         Ahora no
       </button>
     </div>
@@ -761,8 +766,6 @@ export default function Inicio() {
   const navigate = useNavigate()
   const { workouts, loading, reload, getWeeklyStreak3Plus, getMonthSummary } = useWorkouts()
   const { resolveDraft, clearDraft: clearWorkoutInProgress } = useWorkoutDraft()
-  const [showWeeklySummary, setShowWeeklySummary] = useState(false)
-  const [weeklySummaryStats, setWeeklySummaryStats] = useState(null)
   const [suggestion, setSuggestion] = useState(null)
   const [neverIds, setNeverIds] = useState(null)
   const [regresoDismissTick, setRegresoDismissTick] = useState(0)
@@ -776,35 +779,6 @@ export default function Inicio() {
   const weeklyGoal = getWeeklyGoal(profile)
   const inactivityInfo = computeInactivityInfo(workouts, profile)
 
-  // Avisos al abrir: nunca dos a la vez (prioridad en utils/homeNotices.js).
-  const [, setNoticeTick] = useState(0)
-  const noticeSession = getNoticeSession(user?.uid)
-  const pendingWeeks = getPendingWeeks(workouts, profile?.semanasJustificadas)
-  const { showWeekQuestion, allowOthers } = resolveHomeNotices({
-    ready: !loading && resumeChecked,
-    hasDraft: !!resumeDraft,
-    pendingCount: pendingWeeks.length,
-    session: noticeSession,
-  })
-  const showInactivity = !!inactivityInfo && allowOthers
-
-  useEffect(() => {
-    if (showWeekQuestion) noticeSession.weekQuestionShown = true
-    if (showInactivity || showWeeklySummary) noticeSession.otherNoticeShown = true
-  }, [noticeSession, showWeekQuestion, showInactivity, showWeeklySummary])
-
-  // updateProfile hace merge superficial: se manda el objeto completo para no perder respuestas anteriores.
-  const saveSemanaJustificada = (motivo) => {
-    updateProfile({
-      semanasJustificadas: { ...(profile?.semanasJustificadas ?? {}), [pendingWeeks[0]]: motivo },
-    })
-  }
-
-  const skipWeekQuestion = () => {
-    noticeSession.weekQuestionDismissed = true
-    setNoticeTick(t => t + 1)
-  }
-
   const saveInactividad = (motivo) => {
     if (!inactivityInfo) return
     updateProfile({
@@ -815,11 +789,11 @@ export default function Inicio() {
         answeredAt: getTodayLocal(),
       },
     })
+    dismissNotice()
   }
 
-  // Se resuelve una vez por apertura: local vs. nube, descarta si tiene 7+ días, y solo ofrece
-  // continuar si el borrador ganador tiene contenido real. Tiene prioridad sobre inactividad y
-  // resumen semanal — mientras no se resuelva (o si hay borrador para retomar), esos se difieren.
+  // Se resuelve en cada montaje: local vs. nube, descarta si tiene 7+ días, y solo ofrece continuar si el
+  // borrador ganador tiene contenido real. Mientras no se resuelve, la cola de avisos espera.
   useEffect(() => {
     if (!user?.uid) return
     let active = true
@@ -831,23 +805,78 @@ export default function Inicio() {
     return () => { active = false }
   }, [user?.uid]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const continueDraft = () => { setResumeDraft(null); navigate('/registro') }
-  const discardDraft = () => { clearWorkoutInProgress(); setResumeDraft(null) }
+  // ─── Cola de avisos (orden y reglas en utils/homeNotices.js) ───────────────
+  const noticeSession = getNoticeSession(user?.uid)
+  const [noticeGap, setNoticeGap] = useState(false)
+
+  // Pregunta de semana sin entrenar: la respuesta en curso bloquea los botones (utils/weekAnswer.js).
+  const [answering, setAnswering] = useState(null)
+  const pendingWeeks = getPendingWeeks(workouts, profile?.semanasJustificadas)
+  // La semana a la vista no cambia hasta que su respuesta se guardó.
+  const askedWeek = answering && answering.status !== 'settling' ? answering.week : (pendingWeeks[0] ?? answering?.week)
+
+  // Resumen semanal: solo los lunes y una vez por semana.
+  const summaryKey = WEEKLY_SUMMARY_KEY + getWeekStartLocal()
+  const summaryDue = noticeSession.active === 'summary' || (new Date().getDay() === 1 && !localStorage.getItem(summaryKey))
+  const weeklySummaryStats = summaryDue ? computeWeeklyStats(workouts) : null
+
+  const noticeReady = !loading && resumeChecked && !noticeGap
+  const notice = currentNotice({
+    ready: noticeReady,
+    candidates: {
+      draft: !!resumeDraft,
+      week: pendingWeeks.length > 0 || !!answering,
+      inactivity: !!inactivityInfo,
+      summary: !!weeklySummaryStats,
+    },
+    session: noticeSession,
+  })
+
+  // Cierra el aviso abierto y deja una pausa antes del siguiente, para que un doble toque no lo conteste.
+  const dismissNotice = () => {
+    closeNotice(noticeSession)
+    setNoticeGap(true)
+  }
 
   useEffect(() => {
-    if (loading || !workouts.length) return
-    if (!resumeChecked || resumeDraft) return // el borrador en curso tiene prioridad esta apertura
-    if (!allowOthers) return // la pregunta de semana sin entrenar tiene prioridad esta apertura
-    if (inactivityInfo) return // el aviso de inactividad tiene prioridad esta apertura
-    if (new Date().getDay() !== 1) return
-    const key = WEEKLY_SUMMARY_KEY + getWeekStartLocal()
-    if (localStorage.getItem(key)) return
-    const stats = computeWeeklyStats(workouts)
-    if (!stats) return
-    setWeeklySummaryStats(stats)
-    setShowWeeklySummary(true)
-    localStorage.setItem(key, '1')
-  }, [workouts, loading, resumeChecked, resumeDraft]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!noticeReady) return
+    if (!notice) {
+      if (noticeSession.active) dismissNotice() // dejó de corresponder (p. ej. ya no quedan semanas)
+      return
+    }
+    showNotice(noticeSession, notice)
+    if (notice === 'summary') localStorage.setItem(summaryKey, '1')
+  }, [noticeReady, notice]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!noticeGap) return
+    const timer = setTimeout(() => setNoticeGap(false), NOTICE_GAP_MS)
+    return () => clearTimeout(timer)
+  }, [noticeGap])
+
+  // Salir de Inicio con un aviso abierto cuenta como cerrarlo.
+  useEffect(() => () => closeNotice(noticeSession), [noticeSession])
+
+  // El guardado va por ref para mergear siempre sobre el perfil más reciente.
+  // updateProfile hace merge superficial: se manda el objeto completo para no perder respuestas anteriores.
+  const saveWeekRef = useRef(null)
+  saveWeekRef.current = (week, motivo) => updateProfile({
+    semanasJustificadas: { ...(profile?.semanasJustificadas ?? {}), [week]: motivo },
+  })
+  const [answerWeek] = useState(() => createWeekAnswerer({
+    save: (week, motivo) => saveWeekRef.current(week, motivo),
+    onChange: setAnswering,
+  }))
+
+  const skipWeekQuestion = () => {
+    if (answering && answering.status !== 'error') return // se está guardando
+    setAnswering(null)
+    dismissNotice()
+  }
+
+  // Continuar no cierra a mano: al salir de Inicio se da por visto, sin mostrar el siguiente en el medio.
+  const continueDraft = () => navigate('/registro')
+  const discardDraft = () => { clearWorkoutInProgress(); dismissNotice() }
 
   useEffect(() => {
     let lastDate = getTodayLocal()
@@ -959,27 +988,38 @@ export default function Inicio() {
         <div className="mb-2"><Logros workouts={workouts} compact /></div>
       </div>
 
-      <Modal isOpen={showWeeklySummary} onClose={() => setShowWeeklySummary(false)} title="Resumen de la semana 📊">
+      <Modal isOpen={notice === 'summary'} onClose={dismissNotice} title="Resumen de la semana 📊">
         {weeklySummaryStats && (
           <WeeklySummaryModal
             stats={weeklySummaryStats}
-            onClose={() => setShowWeeklySummary(false)}
-            onViewProgress={() => { setShowWeeklySummary(false); navigate('/progreso') }}
+            onClose={dismissNotice}
+            onViewProgress={() => navigate('/progreso')}
           />
         )}
       </Modal>
 
-      <Modal isOpen={showWeekQuestion} onClose={skipWeekQuestion} title="Semana sin entrenar">
-        {showWeekQuestion && <MissedWeekModal monday={pendingWeeks[0]} onSave={saveSemanaJustificada} onSkip={skipWeekQuestion} />}
+      <Modal isOpen={notice === 'week'} onClose={skipWeekQuestion} title="Semana sin entrenar">
+        {notice === 'week' && (
+          <MissedWeekModal
+            monday={askedWeek}
+            disabled={!!answering && answering.status !== 'error'}
+            failed={answering?.status === 'error'}
+            onSave={motivo => answerWeek(askedWeek, motivo)}
+            onSkip={skipWeekQuestion}
+          />
+        )}
       </Modal>
 
-      <Modal isOpen={showInactivity} onClose={() => saveInactividad('sin_respuesta')} title="¡Qué bueno verte de vuelta! 💜">
+      <Modal isOpen={notice === 'inactivity'} onClose={() => saveInactividad('sin_respuesta')} title="¡Qué bueno verte de vuelta! 💜">
         {inactivityInfo && <InactivityModal daysSince={inactivityInfo.daysSince} onSave={saveInactividad} />}
       </Modal>
 
-      <Modal isOpen={!!resumeDraft} onClose={() => setResumeDraft(null)} title="¿Continuás donde lo dejaste?">
+      <Modal isOpen={notice === 'draft'} onClose={dismissNotice} title="¿Continuás donde lo dejaste?">
         <ResumeDraftModal draft={resumeDraft} onContinue={continueDraft} onDiscard={discardDraft} />
       </Modal>
+
+      {/* Pausa entre dos avisos: un segundo toque no cae en lo que hay detrás. */}
+      {noticeGap && <div className="fixed inset-0 z-50" aria-hidden="true" />}
     </div>
   )
 }

@@ -105,15 +105,25 @@ Como `history` y `current` se recalculan desde los workouts y las respuestas, ju
 
 Una semana que sale de la ventana de 4 sin respuesta no se vuelve a preguntar.
 
-**Pregunta** (`MissedWeekModal` en `pages/Inicio.jsx`, sobre `Modal.jsx`): título "Semana sin entrenar" y texto "La semana del {lunes dd/mm} al {domingo dd/mm} no registraste entrenamientos. ¿Qué pasó?". Botones **Viaje** (`viaje`), **Enfermedad** (`enfermedad`), **Lesión** (`lesion`) y **Otro motivo** (`otro`): cada uno guarda y pasa a la siguiente pendiente. **Ahora no** (igual que la X o tocar afuera) cierra sin guardar y vuelve a preguntar la próxima vez que se abra la app.
+**Pregunta** (`MissedWeekModal` en `pages/Inicio.jsx`, sobre `Modal.jsx`): título "Semana sin entrenar" y texto "La semana del {lunes dd/mm} al {domingo dd/mm} no registraste entrenamientos. ¿Qué pasó?". Botones **Viaje** (`viaje`), **Enfermedad** (`enfermedad`), **Lesión** (`lesion`) y **Otro motivo** (`otro`): cada uno guarda y pasa a la siguiente pendiente (ver "Bloqueo de doble toque"). **Ahora no** (igual que la X o tocar afuera) cierra sin guardar; vuelve a preguntar la próxima vez que se abra la app.
 
-**Prioridad entre avisos** (`utils/homeNotices.js`, pruebas en `homeNotices.test.js`): nunca hay dos a la vez. Orden: borrador en curso > pregunta de semana > aviso de inactividad (sección 14) > resumen semanal.
+**Bloqueo de doble toque** (`utils/weekAnswer.js` → `createWeekAnswerer`, pruebas en `weekAnswer.test.js`): un toque repetido nunca responde dos semanas.
 
-- Si en una apertura toca la pregunta, el aviso de inactividad y el resumen semanal **quedan para la próxima apertura**, tanto si se responde como si se toca "Ahora no".
-- Mientras queden semanas pendientes, cada apertura empieza por la pregunta: si siempre se toca "Ahora no", el aviso de inactividad no llega a mostrarse hasta que esas semanas se respondan o salgan de la ventana.
-- El resumen semanal solo se abre los lunes: si se difiere un lunes, aparece si la app se vuelve a abrir ese mismo lunes; si no, el de esa semana no se muestra.
-- Si otro aviso ya se mostró en la apertura, la pregunta espera a la siguiente.
-- "Apertura" = carga de la app. El estado vive en memoria (`getNoticeSession(uid)`), así que cambiar de pestaña y volver a Inicio no repite la pregunta; recargar la app sí.
+- Al tocar un motivo se deshabilitan los cuatro botones y "Ahora no" (la X y tocar afuera tampoco hacen nada) y la semana a la vista no cambia, aunque `updateProfile` ya haya actualizado el perfil en memoria.
+- La respuesta se da por guardada cuando `updateProfile` se resuelve (confirmación del servidor), nunca antes de 500 ms (`ANSWER_MIN_LOCK_MS`). Sin conexión, o si no confirma en 4 s (`ANSWER_SAVE_TIMEOUT_MS`), se sigue igual: la escritura queda en el caché persistente de Firestore y se envía sola.
+- Recién entonces aparece la semana siguiente, con un fundido del texto (las fechas van destacadas); los botones siguen bloqueados 300 ms más (`ANSWER_SETTLE_MS`).
+- Si el guardado falla, queda la misma semana con "No se pudo guardar. Probá de nuevo." y los botones habilitados.
+
+### Avisos de Inicio: cola por sesión
+
+`utils/homeNotices.js` (pruebas en `homeNotices.test.js`). Orden: **borrador en curso** (sección 19) > **semana sin entrenar** > **aviso de inactividad de 14 días** (sección 14) > **resumen semanal** (solo lunes).
+
+- Nunca hay dos a la vez. El aviso abierto no se reemplaza aunque aparezca otro de más prioridad.
+- Al cerrar uno (respondiendo, "Ahora no", la X o tocando afuera) se muestra el siguiente que corresponda **en la misma sesión**, tras una pausa de 350 ms (`NOTICE_GAP_MS`) con una capa invisible, para que un doble toque no conteste el aviso siguiente.
+- **Cada aviso se muestra como máximo una vez por sesión.** La pregunta de semanas cuenta como un solo aviso, aunque recorra varias semanas.
+- Salir de Inicio con un aviso abierto (por ejemplo "Continuar" o "Ver en Progreso") cuenta como cerrarlo; la cola sigue al volver a Inicio.
+- "Sesión" = carga de la app. El estado vive en memoria (`getNoticeSession(uid)`): cambiar de pestaña y volver a Inicio no repite avisos; recargar la app sí.
+- El resumen semanal marca `weekly_summary_{lunes}` en `localStorage` recién cuando se muestra.
 - La lógica del aviso de inactividad y de `profile.inactividad` no cambió; solo se condiciona cuándo se muestra.
 
 ### Casos de ejemplo (verificados en `progressStats.test.js`)
@@ -865,7 +875,7 @@ Estos mismos valores hex se repiten (no están centralizados en un único archiv
 **Por qué es crítico**: modificarlo sin entender la distinción `undefined`/`null` puede mostrar la pantalla de login a usuarios offline que en realidad tienen una sesión válida. `updateProfile` actualiza el estado local con un merge superficial (`{ ...prev, ...data }`) y escribe en Firestore solo `data` con `setDoc(..., { merge: true })` — Firestore sí mergea mapas anidados (como `inactividad`) campo a campo, mientras que el estado local reemplaza ese campo entero.
 
 ### `src/pages/Inicio.jsx`
-**Qué hace**: home de la app. Llama `getWeeklyStreak3Plus()` y `getMonthSummary()` y pasa el total y el resumen del mes a `StatsCards` (que usa `WeeklyStreakCard`). Ya no le pasa nada de racha a `Logros` — `Logros` calcula `w_racha_viva` de forma independiente (sección 3). Contiene `computeWeeklyStats()` (resumen semanal), `getDailySuggestion()` `computeInactivityInfo()` (aviso de inactividad, sección 14) y `MissedWeekModal` (pregunta de semana sin entrenar, sección 1; la prioridad entre avisos vive en `utils/homeNotices.js`).
+**Qué hace**: home de la app. Llama `getWeeklyStreak3Plus()` y `getMonthSummary()` y pasa el total y el resumen del mes a `StatsCards` (que usa `WeeklyStreakCard`). Ya no le pasa nada de racha a `Logros` — `Logros` calcula `w_racha_viva` de forma independiente (sección 3). Contiene `computeWeeklyStats()` (resumen semanal), `getDailySuggestion()` `computeInactivityInfo()` (aviso de inactividad, sección 14) y `MissedWeekModal` (pregunta de semana sin entrenar, sección 1; la cola de avisos vive en `utils/homeNotices.js` y el bloqueo de doble toque en `utils/weekAnswer.js`).
 **Por qué es crítico**: `ProgresoPage.jsx` usa la misma función del hook (`getWeeklyStreak3Plus()`), así que ambas pantallas muestran el mismo número de "Racha semanal 3+". La tarjeta `WeeklyStreakCard` y `getMonthSummary()` son solo de Inicio.
 
 ### `src/utils/inactivity.js`
@@ -1297,22 +1307,9 @@ const handlePick = (motivo) => {
 
 **Cierre sin elegir** (backdrop o botón X del `Modal`): el `onClose` del `Modal` llama `saveInactividad('sin_respuesta')` — el mismo guardado que cualquier otro botón, con `motivo: 'sin_respuesta'`. Esto es lo que evita que el aviso reaparezca en la próxima apertura para el mismo parate (`lastWorkoutDate` ya queda seteado en `profile.inactividad` sin importar qué haya elegido el usuario).
 
-### Prioridad sobre el resumen semanal
+### Lugar en la cola de avisos
 
-Si el mismo día en que corresponde mostrar el aviso de inactividad también es lunes (día en que `WeeklySummaryModal` querría abrirse — sección de "Resumen semanal" en `Inicio.jsx`), el aviso de inactividad **gana** y el resumen semanal no se muestra en esa apertura:
-```js
-useEffect(() => {
-  if (loading || !workouts.length) return
-  if (inactivityInfo) return // el aviso de inactividad tiene prioridad esta apertura
-  if (new Date().getDay() !== 1) return
-  ...
-}, [workouts, loading])
-```
-Importante: el `useEffect` del resumen semanal simplemente **no llega a ejecutar** su lógica esa vez — no marca la clave de `localStorage` (`weekly_summary_{mondayStr}`) como "ya mostrado". Eso significa que el resumen semanal todavía puede aparecer más tarde esa misma semana (por ejemplo, si el usuario vuelve a abrir la app un rato después, una vez que ya respondió el aviso de inactividad y `inactivityInfo` volvió a `null`) — la prioridad es solo "en esa apertura puntual", no una supresión permanente del resumen de esa semana.
-
-### Prioridad de la pregunta de semana sin entrenar
-
-La pregunta por una semana sin entrenar (sección 1, "Semanas sin entrenar") tiene prioridad sobre este aviso y sobre el resumen semanal: si toca mostrarla, los dos quedan para la próxima apertura. Este aviso se muestra con `showInactivity = !!inactivityInfo && allowOthers` (`utils/homeNotices.js`).
+Este aviso es el tercero de la cola de avisos de Inicio (sección 1, "Avisos de Inicio"): va después del borrador en curso y de la pregunta de semana sin entrenar, y antes del resumen semanal. Cuando se cierra, sigue el resumen semanal si corresponde. En la práctica no coinciden: con 14+ días sin entrenar, la semana pasada no tiene entrenamientos y no hay resumen.
 
 ### No afecta la racha
 
@@ -1678,7 +1675,7 @@ El guardado en la nube está debounced a ~5 segundos después del último cambio
 
 ### Reglas de restauración al abrir la app
 
-`resolveDraft()` (llamado una sola vez por apertura, desde `Inicio.jsx`) hace la reconciliación local-vs-nube:
+`resolveDraft()` (llamado en cada montaje de `Inicio.jsx`) hace la reconciliación local-vs-nube:
 
 ```js
 pickNewerDraft(local, cloud)  // usa el que tenga updatedAt más reciente; si solo hay uno, ese
@@ -1694,8 +1691,8 @@ Flujo en `Inicio.jsx`:
 - Si tiene contenido real y menos de 7 días → modal "¿Continuás donde lo dejaste?" (`Modal.jsx`), con resumen en una línea: `Tipo · detalle (cantidad de ejercicios o actividad/clase) · empezado hoy/ayer/el {fecha} a las HH:MM` (usa `startedAt`, no `updatedAt`).
   - **Continuar** → navega a `/registro` (el draft ya está cargado en el contexto; `WorkoutWizard.jsx` lo lee vía `useWorkoutDraft()` en su `useState` inicial, exactamente igual que ya hacía con el draft de sesión).
   - **Descartar** → borra local + nube, cierra el modal.
-  - Cerrar el modal tocando afuera o la X → NO descarta nada, solo lo oculta esta vez (el draft sigue ahí y se vuelve a ofrecer en la próxima apertura).
-- **Prioridad**: mientras la resolución está pendiente o hay un draft para retomar, se difieren la pregunta de semana sin entrenar (sección 1), el aviso de inactividad y el resumen semanal a otra apertura (no se pierden — el resumen semanal no llega a marcarse como "visto" esta vez, así que su `useEffect` reintenta la próxima vez que se cumplan sus condiciones).
+  - Cerrar el modal tocando afuera o la X → NO descarta nada, solo lo oculta (el draft sigue ahí y se vuelve a ofrecer en la próxima apertura de la app, no en la misma sesión).
+- **Prioridad**: es el primer aviso de la cola (sección 1, "Avisos de Inicio"). Mientras la resolución está pendiente no se muestra ninguno; al cerrar el modal sigue el que corresponda en la misma sesión.
 - El modal solo se renderiza dentro de `Inicio.jsx` (ruta `/`), así que nunca puede aparecer estando ya en `/registro` con ese mismo draft cargado.
 
 ### Fecha del workout restaurado

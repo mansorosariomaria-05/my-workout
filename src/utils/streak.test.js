@@ -19,7 +19,7 @@ describe('computeStreak', () => {
     expect(run([3, 3, 3, 0, 3])).toEqual({
       current: 1,
       record: 3,
-      history: [{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 3, corte: monday(3) }],
+      history: [{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 3, corte: monday(3), motivo: 'sin_responder' }],
       currentInicio: monday(4),
       currentFin: addDays(monday(4), 6),
     })
@@ -40,7 +40,7 @@ describe('computeStreak', () => {
     expect(run([3, 3, 3, 0, 0, 0, 0], justify([3, 4, 5, 6]))).toEqual({
       current: 0,
       record: 3,
-      history: [{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 3, corte: monday(6) }],
+      history: [{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 3, corte: monday(6), motivo: 'cuarta_justificada' }],
       currentInicio: null,
       currentFin: null,
     })
@@ -50,7 +50,7 @@ describe('computeStreak', () => {
     expect(run([3, 3, 3, 0], justify([3], 'otro'))).toEqual({
       current: 0,
       record: 3,
-      history: [{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 3, corte: monday(3) }],
+      history: [{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 3, corte: monday(3), motivo: 'otro' }],
       currentInicio: null,
       currentFin: null,
     })
@@ -84,7 +84,7 @@ describe('computeStreak', () => {
   })
 
   it('el fin de una racha cortada es el domingo de la última semana que sumó, no de la neutra', () => {
-    expect(run([3, 2, 3, 1, 0]).history).toEqual([{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 2, corte: monday(4) }])
+    expect(run([3, 2, 3, 1, 0]).history).toEqual([{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 2, corte: monday(4), motivo: 'sin_responder' }])
   })
 
   it('un motivo desconocido no justifica', () => {

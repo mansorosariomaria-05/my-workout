@@ -6,9 +6,9 @@ Documentación técnica permanente para que cualquier instancia de Claude pueda 
 
 ## 1. RACHA SEMANAL 3+ (`computeWeeklyStreak3Plus()`)
 
-> **Hoy conviven dos métricas.** **Inicio** muestra la **"Racha semanal"** (semanas seguidas, `computeStreak()`; ver "La tarjeta de Inicio"). **Progreso todavía muestra la "Racha semanal 3+"** (total acumulado, `computeWeeklyStreak3Plus()`), y se actualiza en el próximo cambio.
+> **Qué se ve hoy.** Inicio y Progreso muestran la misma **"Racha semanal"** (semanas seguidas, `computeStreak()`; ver "La tarjeta de racha"). El total **"semanas con 3+ días"** (`computeWeeklyStreak3Plus()`, definido acá abajo) solo se ve en el dorso de la tarjeta de Inicio.
 
-> **Historial.** Hasta septiembre 2026 la racha tenía 4 estados (`active`/`frozen`/`paused`/`broken`) acoplados a las pausas (sección 2); se reemplazó por una regla sin estados (semanas de 1-2 días neutras, reinicio tras 4 semanas vacías). A comienzos de noviembre 2026 pasó a una "racha estricta" de semanas consecutivas y el **9 de noviembre de 2026 (commit `e4a0acf`)** a la métrica que hoy se ve en pantalla: **"Racha semanal 3+"**, un total acumulado. En ese commit se eliminaron `computeStreak()`, `computeStreakStats()` y `getCurrentStreak()` (ver "Eliminación de la racha consecutiva"). Después se creó una **nueva** `computeStreak()` con otra regla, **todavía sin uso en la UI** (ver más abajo).
+> **Historial.** Hasta septiembre 2026 la racha tenía 4 estados (`active`/`frozen`/`paused`/`broken`) acoplados a las pausas (sección 2); se reemplazó por una regla sin estados (semanas de 1-2 días neutras, reinicio tras 4 semanas vacías). A comienzos de noviembre 2026 pasó a una "racha estricta" de semanas consecutivas y el **9 de noviembre de 2026 (commit `e4a0acf`)** a la métrica: **"Racha semanal 3+"**, un total acumulado. En ese commit se eliminaron `computeStreak()`, `computeStreakStats()` y `getCurrentStreak()` (ver "Eliminación de la racha consecutiva"). Después se creó una **nueva** `computeStreak()` con otra regla, **todavía sin uso en la UI** (ver más abajo).
 
 ### Definición
 
@@ -22,22 +22,30 @@ Documentación técnica permanente para que cualquier instancia de Claude pueda 
 
 `src/utils/progressStats.js` → `computeWeeklyStreak3Plus(workouts, today)` devuelve `{ total, minDays, currentWeekStart, currentWeekDays, currentWeekCounts }`. El cálculo es: agrupar los días distintos de workouts reales por lunes y contar los lunes con `días ≥ 3`.
 
-- [useWorkouts.js](src/hooks/useWorkouts.js): `getWeeklyStreak3Plus()` y `getMonthSummary()` (memoizados con `useMemo` por `workouts` y por día). `getWeeklyStreak3Plus()` la usan Progreso e Inicio (que la muestra como total en el dorso de su tarjeta); `getMonthSummary()` quedó sin uso en la UI.
-- [WeeklyStreakCard.jsx](src/components/progreso/WeeklyStreakCard.jsx): la tarjeta de racha de Inicio (ya no muestra esta métrica en el frente; ver "La tarjeta de Inicio").
-- Progreso: muestra el mismo total como un chip dentro del bloque Constancia (`ConstanciaBlock`, sección 29).
+- [useWorkouts.js](src/hooks/useWorkouts.js): `getWeeklyStreak3Plus()` y `getMonthSummary()` (memoizados con `useMemo` por `workouts` y por día). El primero da el total del dorso de Inicio (y los días de la semana en curso que muestra Constancia); el segundo, el dorso "Este mes" de Progreso.
 
-### La tarjeta de Inicio
+### La tarjeta de racha (Inicio y Progreso)
 
-`Inicio.jsx` calcula `computeStreak(workouts, profile.semanasJustificadas ?? {}, today)` con `useMemo` (dependencias: `workouts`, `semanasJustificadas` y `today`, para que cambie con el día) y arma el ranking con `rankStreaks` (`utils/streakView.js`).
+Las dos pantallas calculan con el mismo hook, [useStreak.js](src/hooks/useStreak.js): `computeStreak(workouts, profile.semanasJustificadas ?? {}, today)` con `useMemo` (dependencias: `workouts`, `semanasJustificadas` y `today`, para que cambie con el día). El componente compartido es [WeeklyStreakCard.jsx](src/components/progreso/WeeklyStreakCard.jsx) (con `FlipCard`; pruebas en `WeeklyStreakCard.test.js`): **el frente es idéntico** y cada pantalla elige el dorso.
 
 - **Frente**: título "Racha semanal", `🔥 {current}` y "semanas seguidas con 3+ días" ("semana seguida" con 1). Debajo, chico: **"Esta semana podés empezar una nueva"** si `current` es 0; **"¡Es tu récord!"** si `current` es igual a `record`; si no, **"Récord: {record}"**.
-- **Dorso** (se toca para darla vuelta; `FlipCard.jsx`): "Tus mejores rachas", las **3 más largas** de `history` más la racha en curso (si `current ≥ 1`), de mayor a menor y, ante un empate, la más reciente primero. Cada fila: "{N} semanas · {mes inicio}–{mes fin} {año}" ("mar–may 2026"; "mar 2026" si es un solo mes; "nov 2025–feb 2026" si cruza de año). La racha en curso lleva la etiqueta **"en curso"** y su fin nunca pasa de hoy. Abajo, separado: "{total} semanas con 3+ días en total" (`computeWeeklyStreak3Plus`).
-- Sin rachas: "Todavía no tenés rachas. Entrená 3 días en una semana para empezar la primera."
-- Alto de las dos tarjetas de arriba: 140 px (`STATS_CARD_HEIGHT`), para que el dorso entre en pantallas de 320 px.
+- **Dorso en Inicio** (`BestStreaksBack`): "Tus mejores rachas", las **3 más largas** de `history` más la racha en curso (si `current ≥ 1`), de mayor a menor y, ante un empate, la más reciente primero (`rankStreaks`, `utils/streakView.js`). Cada fila: "{N} semanas · {mes inicio}–{mes fin} {año}" ("mar–may 2026"; "mar 2026" si es un solo mes; "nov 2025–feb 2026" si cruza de año). La racha en curso lleva la etiqueta **"en curso"** y su fin nunca pasa de hoy. Abajo, separado: "{total} semanas con 3+ días en total" (`computeWeeklyStreak3Plus`). Sin rachas: "Todavía no tenés rachas. Entrená 3 días en una semana para empezar la primera."
+- **Dorso en Progreso** (`MonthSummaryBack`): el resumen "Este mes" (ver abajo): "X,X días por semana", barra segmentada y los porcentajes de fuerza, cardio y clase con `TYPE_COLORS` ("otros" solo si existen). Sin entrenamientos en el mes: "Todavía no entrenaste este mes".
+- Alto: 140 px (`STREAK_CARD_HEIGHT`), para que los dorsos entren en pantallas de 320 px.
+
+### Historial de rachas (Progreso)
+
+[StreakSection.jsx](src/components/progreso/StreakSection.jsx): en Progreso, debajo de Constancia, la sección "Tu racha" (la tarjeta) y "Historial de rachas". No depende del selector de período. Cálculos puros en `utils/streakView.js`.
+
+- **Lista** (`listStreaks`): todas las rachas (`history` más la que está en curso), de la más reciente a la más vieja, "{N} semanas · {fechas}" con el formato del dorso de Inicio. Etiqueta "en curso" en la actual; la del récord (la primera del ranking) se destaca con borde y "🏆 récord".
+- **Causa del corte** (`describeCut`), debajo de cada racha cortada: "Se cortó la semana del {dd/mm/aa} · " + **sin responder**, **otro motivo** o **4ª semana justificada seguida** (según `motivo`). Tocarla abre el selector, salvo en la 4ª justificada.
+- **"Todas las semanas sin entrenar"**: desplegable cerrado por defecto con **todas** las semanas completas con 0 días reales desde el primer entrenamiento (`listEmptyWeeks`), de la más reciente a la más vieja, de a 12 (`EMPTY_WEEKS_PAGE`) con "Ver más". Cada fila muestra su respuesta ("Sin responder", "Viaje", "Enfermedad", "Lesión", "Otro motivo") y se puede cambiar. **No hay límite de antigüedad.**
+- **Selector** (`Modal` con `WeekReasonButtons`, el mismo componente de la pregunta de Inicio): Viaje, Enfermedad, Lesión y Otro motivo, con el mismo bloqueo de doble toque ([useWeekAnswer.js](src/hooks/useWeekAnswer.js) → `utils/weekAnswer.js`). Se guarda mergeando con `profile.semanasJustificadas`; la racha se recalcula al instante y el modal se cierra cuando se confirma el guardado. Una respuesta se puede cambiar, pero no volver a "Sin responder".
+- Corregir la semana de un corte puede unir dos rachas; si la semana siguiente también está vacía y sin justificar, el corte pasa a ella.
 
 ### Dorso: resumen del mes (`computeMonthSummary(workouts, today)`)
 
-> **Ya no se muestra.** Era el dorso "Este mes" de la tarjeta de Inicio, reemplazado por "Tus mejores rachas". La función y sus pruebas siguen en `progressStats.js`.
+Es el dorso "Este mes" de la tarjeta de Progreso (hasta la unificación de la tarjeta lo era de Inicio).
 
 Mes calendario en curso, del día 1 hasta hoy, solo workouts reales:
 
@@ -63,7 +71,7 @@ Antes de `e4a0acf` leían `computeStreak(workouts).record` de la función elimin
 
 ### `computeStreak()` con semanas justificadas (racha de Inicio)
 
-> **Estado:** conectada en Inicio (tarjeta de racha y aviso de racha cortada). **Progreso no la usa todavía** y los logros siguen con `computeMaxStreak`. No confundir con la `computeStreak()` eliminada en `e4a0acf`.
+> **Estado:** la usan la tarjeta de racha (Inicio y Progreso), el historial de rachas y el aviso de racha cortada. Los logros siguen con `computeMaxStreak`. No confundir con la `computeStreak()` eliminada en `e4a0acf`.
 
 **Firma:** `computeStreak(workouts, semanasJustificadas = {}, today = getTodayLocal())`. `today` solo se pasa en las pruebas.
 
@@ -83,7 +91,7 @@ Como `history` y `current` se recalculan desde los workouts y las respuestas, ju
 
 - `current`: semanas que suma la racha en curso.
 - `record`: máximo histórico, incluida la racha en curso.
-- `history`: rachas cortadas con largo ≥ 1, de la más vieja a la más nueva: `{ inicio, fin, semanas, corte }` (`inicio` = lunes de la primera semana que sumó, `fin` = domingo de la última que sumó, `corte` = lunes de la semana vacía que la cortó). La racha en curso no está.
+- `history`: rachas cortadas con largo ≥ 1, de la más vieja a la más nueva: `{ inicio, fin, semanas, corte, motivo }` (`inicio` = lunes de la primera semana que sumó, `fin` = domingo de la última que sumó, `corte` = lunes de la semana vacía que la cortó, `motivo` = `'sin_responder'`, `'otro'` o `'cuarta_justificada'`). La racha en curso no está.
 - `currentInicio`: lunes de la primera semana que sumó en la racha en curso, o `null`.
 - `currentFin`: domingo de la última semana que sumó en la racha en curso, o `null`.
 
@@ -108,22 +116,22 @@ Como `history` y `current` se recalculan desde los workouts y las respuestas, ju
 - Solo si **no quedan semanas pendientes de responder** (justificar una puede deshacer el corte).
 - Solo si el corte (`corte`, no `fin`) fue dentro de las **últimas 4 semanas completas** (`CUT_NOTICE_LOOKBACK`).
 - **Una vez por racha:** al cerrarlo ("Dale", la X o tocar afuera) se guarda `profile.ultimoCorteVisto` = `fin` de esa racha; si coincide, no se muestra.
-- Título "Fin de la racha". Texto: "Tu racha de {N} semanas terminó." + según su puesto entre todas las rachas (mismo orden que el dorso): 1º "¡Fue tu récord!", 2º o 3º "Fue tu {k}ª mejor racha.", si no, nada. Cierre: "Esta semana empezás una nueva 💪" y botón "Dale".
+- Título "Fin de la racha". Texto: "Tu racha de {N} semanas terminó." + según su puesto entre todas las rachas (mismo orden que el dorso): 1º "¡Fue tu récord!", 2º o 3º "Fue tu {k}ª mejor racha.", si no, nada. Cierre: "Esta semana empezás una nueva 💪" o, si al mostrarse ya hay una racha en curso (`current ≥ 1`), "Ya llevás {current} semana(s) en la nueva 💪"; botón "Dale".
 
-Consecuencias de estas reglas: como una semana vacía sin respuesta reciente cuenta como pendiente, en la práctica el aviso aparece cuando el corte viene de responder "Otro motivo" (o de la 4ª justificada). Con "Ahora no" repetido, la semana sale de la ventana y ese corte no se avisa. Y el texto de cierre es el mismo aunque ya haya empezado otra racha.
+Consecuencias de estas reglas: como una semana vacía sin respuesta reciente cuenta como pendiente, en la práctica el aviso aparece cuando el corte viene de responder "Otro motivo" (o de la 4ª justificada). Con "Ahora no" repetido, la semana sale de la ventana y ese corte no se avisa.
 
 ### Semanas sin entrenar: detección y pregunta en Inicio
 
 **Dato:** `profile.semanasJustificadas` (sección 7). `updateProfile` hace merge superficial, así que al guardar una respuesta se manda el objeto completo: `{ ...profile.semanasJustificadas, [lunes]: motivo }`.
 
-**Detección** (`utils/pendingWeeks.js` → `getPendingWeeks(workouts, semanasJustificadas = {}, today)`, pura, con pruebas en `pendingWeeks.test.js`). Devuelve los lunes pendientes de responder, del más viejo al más nuevo. Una semana está pendiente si cumple todo:
+**Detección** (`utils/pendingWeeks.js` → `getPendingWeeks(workouts, semanasJustificadas = {}, today)`, pura, con pruebas en `pendingWeeks.test.js`). Parte de `getEmptyWeeks` (todas las semanas completas vacías, la misma base del historial de Progreso) y devuelve los lunes pendientes de responder, del más viejo al más nuevo. Una semana está pendiente si cumple todo:
 
 - es una semana completa (nunca la semana en curso) entre las **últimas 4** (`PENDING_WEEKS_LOOKBACK`);
 - tiene **0 días** de `REAL_WORKOUT_TYPES` (con 1 día ya no se pregunta);
 - no tiene entrada en `semanasJustificadas` (cualquier motivo, incluido `otro`, cuenta como respondida);
 - es posterior a la semana del primer entrenamiento real (sin entrenamientos reales no se pregunta nada).
 
-Una semana que sale de la ventana de 4 sin respuesta no se vuelve a preguntar.
+Una semana que sale de la ventana de 4 sin respuesta no se vuelve a preguntar, pero se puede responder o corregir desde Progreso (ver "Historial de rachas").
 
 **Pregunta** (`MissedWeekModal` en `pages/Inicio.jsx`, sobre `Modal.jsx`): título "Semana sin entrenar" y texto "La semana del {lunes dd/mm} al {domingo dd/mm} no registraste entrenamientos. ¿Qué pasó?". Botones **Viaje** (`viaje`), **Enfermedad** (`enfermedad`), **Lesión** (`lesion`) y **Otro motivo** (`otro`): cada uno guarda y pasa a la siguiente pendiente (ver "Bloqueo de doble toque"). **Ahora no** (igual que la X o tocar afuera) cierra sin guardar; vuelve a preguntar la próxima vez que se abra la app.
 
@@ -896,8 +904,8 @@ Estos mismos valores hex se repiten (no están centralizados en un único archiv
 **Por qué es crítico**: modificarlo sin entender la distinción `undefined`/`null` puede mostrar la pantalla de login a usuarios offline que en realidad tienen una sesión válida. `updateProfile` actualiza el estado local con un merge superficial (`{ ...prev, ...data }`) y escribe en Firestore solo `data` con `setDoc(..., { merge: true })` — Firestore sí mergea mapas anidados (como `inactividad`) campo a campo, mientras que el estado local reemplaza ese campo entero.
 
 ### `src/pages/Inicio.jsx`
-**Qué hace**: home de la app. Calcula `computeStreak()` y le pasa la racha, el ranking y el total (`getWeeklyStreak3Plus()`) a `StatsCards` (que usa `WeeklyStreakCard`). Ya no le pasa nada de racha a `Logros` — `Logros` calcula `w_racha_viva` de forma independiente (sección 3). Contiene `computeWeeklyStats()` (resumen semanal), `getDailySuggestion()`, `computeInactivityInfo()` (aviso de inactividad, sección 14), `MissedWeekModal` (pregunta de semana sin entrenar) y `CutStreakModal` (aviso de racha cortada), ambos en la sección 1; la cola de avisos vive en `utils/homeNotices.js` y el bloqueo de doble toque en `utils/weekAnswer.js`.
-**Por qué es crítico**: Inicio y Progreso muestran hoy **métricas distintas** (Inicio: semanas seguidas; Progreso: total "Racha semanal 3+") hasta que se actualice Progreso.
+**Qué hace**: home de la app. Usa `useStreak()` y le pasa la racha, el ranking y el total (`getWeeklyStreak3Plus()`) a `StatsCards` (que usa `WeeklyStreakCard`). Ya no le pasa nada de racha a `Logros` — `Logros` calcula `w_racha_viva` de forma independiente (sección 3). Contiene `computeWeeklyStats()` (resumen semanal), `getDailySuggestion()`, `computeInactivityInfo()` (aviso de inactividad, sección 14), `MissedWeekModal` (pregunta de semana sin entrenar) y `CutStreakModal` (aviso de racha cortada), ambos en la sección 1; la cola de avisos vive en `utils/homeNotices.js` y el bloqueo de doble toque en `utils/weekAnswer.js`.
+**Por qué es crítico**: Inicio y Progreso comparten el cálculo (`useStreak`), la tarjeta y el selector de motivos; un cambio en cualquiera afecta a las dos pantallas.
 
 ### `src/utils/inactivity.js`
 **Qué hace**: exporta `getInactivityInfo(profile)` — helper puro de una línea (`profile?.inactividad ?? null`) para leer el aviso de inactividad ya respondido. La detección/guardado en sí vive en `Inicio.jsx` (sección 14).
@@ -921,7 +929,7 @@ Estos mismos valores hex se repiten (no están centralizados en un único archiv
 
 ### `src/components/progreso/ProgresoPage.jsx`
 **Qué hace**: pantalla de análisis con selector de período y los bloques Constancia, "Más fuerte que antes", "Tu running" y "Cómo está tu cuerpo" (sección 29). El calendario y las sesiones viven en Historial.
-**Por qué es crítico**: la racha se muestra como chip dentro de Constancia y sale de `getWeeklyStreak3Plus()`, la misma fuente que Inicio.
+**Por qué es crítico**: la racha y su historial viven en `StreakSection` y comparten cálculo y tarjeta con Inicio (sección 1).
 
 ### `src/utils/prUtils.js`
 **Qué hace**: exporta `detectPRs` (vs. máximo histórico absoluto) y `detectImprovements` (vs. sesión inmediatamente anterior). Archivo pequeño pero crítico para no confundir ambas semánticas.
@@ -1330,7 +1338,7 @@ const handlePick = (motivo) => {
 
 ### Lugar en la cola de avisos
 
-Este aviso es el tercero de la cola de avisos de Inicio (sección 1, "Avisos de Inicio"): va después del borrador en curso y de la pregunta de semana sin entrenar, y antes del resumen semanal. Cuando se cierra, sigue el resumen semanal si corresponde. En la práctica no coinciden: con 14+ días sin entrenar, la semana pasada no tiene entrenamientos y no hay resumen.
+Este aviso es el cuarto de la cola de avisos de Inicio (sección 1, "Avisos de Inicio"): va después del borrador en curso, de la pregunta de semana sin entrenar y del aviso de racha cortada, y antes del resumen semanal. Cuando se cierra, sigue el resumen semanal si corresponde. En la práctica no coinciden: con 14+ días sin entrenar, la semana pasada no tiene entrenamientos y no hay resumen.
 
 ### No afecta la racha
 
@@ -2121,7 +2129,7 @@ Módulo único, de **funciones puras** (sin React ni Firestore), que reúne los 
 
 ### Racha semanal 3+ y resumen del mes (`computeWeeklyStreak3Plus`, `computeMonthSummary`)
 
-Ver la sección 1 (definición completa, fórmulas del promedio mensual y de los porcentajes, y la eliminación de la racha consecutiva). En una línea: **`total` = cantidad TOTAL de semanas (lunes a domingo) del historial con 3 o más días distintos de entrenamiento real; no requiere semanas consecutivas y nunca baja; la semana en curso suma apenas llega a 3 días.** `computeProgressStats` las devuelve como `weeklyStreak` y `monthSummary`; `useWorkouts` las expone memoizadas (`getWeeklyStreak3Plus()`, `getMonthSummary()`). Progreso sigue mostrando esta métrica; Inicio la usa solo como total en el dorso de su tarjeta (sección 1).
+Ver la sección 1 (definición completa, fórmulas del promedio mensual y de los porcentajes, y la eliminación de la racha consecutiva). En una línea: **`total` = cantidad TOTAL de semanas (lunes a domingo) del historial con 3 o más días distintos de entrenamiento real; no requiere semanas consecutivas y nunca baja; la semana en curso suma apenas llega a 3 días.** `computeProgressStats` las devuelve como `weeklyStreak` y `monthSummary`; `useWorkouts` las expone memoizadas (`getWeeklyStreak3Plus()`, `getMonthSummary()`). En pantalla, el total solo se ve en el dorso de la tarjeta de Inicio, y `monthSummary` en el dorso de la de Progreso (sección 1).
 
 ### Agrupación de ejercicios (`groupExercises`)
 
@@ -2257,14 +2265,14 @@ Selector **"Este mes"** (`month`) · "3 meses" (`13w`) · "Todo" (`all`), **por 
 - **"Este mes"**: desde el **día 1 del mes en curso hasta hoy** (`monthStretch`, `resolveViewPeriod`). Su **período anterior es el MISMO tramo del mes anterior**: del día 1 al mismo día del mes. Si el mes anterior tiene menos días, el tramo se corta en su último día (31 de marzo → hasta el 28 de febrero, o el 29 en un año bisiesto; 31 de diciembre → hasta el 30 de noviembre). Enero compara con diciembre del año anterior. También se calcula el **mes anterior completo** (`prevFull`) para la línea de referencia, y `prevIsFull` indica que el tramo ya es el mes completo. Todos los bloques que usan el período (Constancia, "Más fuerte que antes", "Cómo está tu cuerpo", "Tu running") comparan contra ese tramo equivalente, así un día 12 nunca se compara con un mes anterior entero.
 - **"3 meses"**: las 13 semanas lunes-domingo que terminan en la semana en curso (la última es parcial y llega hasta hoy). El **período anterior** empieza 13 semanas antes y dura lo mismo en días.
 - **"Todo"**: desde el lunes del primer entrenamiento real hasta hoy, sin período anterior.
-El período afecta la tarjeta de Constancia (su contenido y el gráfico), "Más fuerte que antes", "Tu running" y "Cómo está tu cuerpo"; **no** el calendario ni la lista de sesiones, que viven en la pestaña Historial (sección 30). (`progressStats.resolvePeriod` con `4w/12w` sigue existiendo para su propio módulo, que la pantalla ya no usa.)
+El período afecta la tarjeta de Constancia (su contenido y el gráfico), "Más fuerte que antes", "Tu running" y "Cómo está tu cuerpo"; **no** el calendario ni la lista de sesiones, que viven en la pestaña Historial (sección 30), ni la racha y su historial (sección 1). (`progressStats.resolvePeriod` con `4w/12w` sigue existiendo para su propio módulo, que la pantalla ya no usa.)
 
 ### Encabezado (`computeHistorySummary`)
 `total` = entrenamientos reales de todo el historial; `months` = meses calendario desde el primero hasta el actual (mínimo 1; 0 sin entrenamientos).
 
 ### Constancia: la tarjeta según el período
-- **"Este mes" (en vivo)**: etiqueta "NOVIEMBRE VS OCTUBRE · DEL 1 AL 15" (si el mes anterior es más corto, se aclara: "MARZO VS FEBRERO · DEL 1 AL 31 (FEBRERO: DEL 1 AL 28)"); número grande = **días distintos entrenados en el mes** (`REAL_WORKOUT_TYPES`; dos workouts el mismo día son 1) y debajo "días entrenados en noviembre" ("día entrenado" con 1); chip de racha y "N de 4 días esta semana"; la **comparación en filas** y la línea de referencia (ver "Constancia: comparación de "Este mes"" más abajo). Reemplaza la frase "N menos/más que en octubre" y el conteo de workouts (`computeMonthComparison` se eliminó).
-- **"3 meses" y "Todo" (resumen de cierre, `computePeriodSummary`)**: reemplaza la etiqueta, el número, el chip de racha, "N de 4 días esta semana" y la comparación (info del presente, solo en la vista en vivo). El gráfico de barras sigue debajo igual en todas las vistas.
+- **"Este mes" (en vivo)**: etiqueta "NOVIEMBRE VS OCTUBRE · DEL 1 AL 15" (si el mes anterior es más corto, se aclara: "MARZO VS FEBRERO · DEL 1 AL 31 (FEBRERO: DEL 1 AL 28)"); número grande = **días distintos entrenados en el mes** (`REAL_WORKOUT_TYPES`; dos workouts el mismo día son 1) y debajo "días entrenados en noviembre" ("día entrenado" con 1); "N de 4 días esta semana"; la **comparación en filas** y la línea de referencia (ver "Constancia: comparación de "Este mes"" más abajo). Reemplaza la frase "N menos/más que en octubre" y el conteo de workouts (`computeMonthComparison` se eliminó).
+- **"3 meses" y "Todo" (resumen de cierre, `computePeriodSummary`)**: reemplaza la etiqueta, el número, "N de 4 días esta semana" y la comparación (info del presente, solo en la vista en vivo). El gráfico de barras sigue debajo igual en todas las vistas.
 
 ### Constancia: resumen por período (`computePeriodSummary`, `pickPeriodHeadline`)
 Devuelve `null` en "Este mes". En las otras vistas calcula (la lógica vive en `progressView.js`, el JSX solo muestra):
@@ -2283,7 +2291,7 @@ Devuelve `null` en "Este mes". En las otras vistas calcula (la lógica vive en `
 
 ### Constancia: comparación mensual, racha y barras
 - **Comparación de "Este mes"**: ver la sección siguiente (`computeMonthReport`).
-- **Racha**: sigue siendo `computeWeeklyStreak3Plus` (progressStats), la misma de Inicio: total de semanas con 3+ días distintos, **no necesariamente consecutivas** y nunca baja. Por eso el chip dice "🔥 N semanas con 3+ días" y no "seguidas". Estado de la semana: días distintos entrenados esta semana de `getWeeklyGoal(profile)` (`profile.diasSemana`).
+- **Racha**: Constancia ya no muestra un chip de racha; la tarjeta está en la sección "Tu racha", debajo (sección 1). Estado de la semana: días distintos entrenados esta semana de `getWeeklyGoal(profile)` (`profile.diasSemana`).
 - **Barras (`computeConstanciaBars`)**: `month` → una barra por semana de **todas las semanas que tocan el mes anterior y el actual** (la primera es la que contiene el día 1 del mes anterior y la última, la semana en curso; hasta 12), `13w` → 13 semanas, `all` → una por mes calendario desde el primer entrenamiento hasta el mes en curso (meses vacíos en cero). **La altura de cada barra es la cantidad de DÍAS DISTINTOS entrenados** (no workouts), la misma unidad que la línea de objetivo (`profile.diasSemana`), el chip "N de 4 días esta semana" y la racha; así una semana de 3 días con un día doble (p. ej. fuerza + cardio) mide 3 y no alcanza una meta de 4. Cada barra cuenta los días de **toda su semana** (lunes a domingo), aunque algunos caigan fuera de los dos meses. Cada día cuenta una sola vez y se pinta con **un único tipo**; si el día tiene más de un workout gana el de mayor prioridad (`DAY_TYPE_PRIORITY`): **fuerza > clase > tabata > cardio** (colores de `TYPE_COLORS`). La semana o el mes en curso (`current`) se dibuja con menor opacidad. Línea punteada en el objetivo semanal en las vistas semanales (en "Todo" no hay línea). El tooltip dice "N días entrenados".
 - **Barras de "Este mes", agrupadas por mes**: cada barra trae `group` (el mes al que se asigna) y el resultado trae `groups` (`{ key, label, start, count }`). Una semana pertenece al mes donde cae su **jueves** (donde tiene la mayoría de sus días); como excepciones, la **primera** semana siempre es del mes anterior y la **semana en curso** siempre del actual, así hay siempre dos grupos (verificado para los 365 días de un año). La UI inserta entre un mes y otro una barra vacía con una línea fina punteada (la separación sutil) y rotula cada mes debajo (el primero al comienzo de su primera barra y el último al final de su última barra, para que el nombre nunca se corte); cada barra se rotula con el número del lunes de su semana ("Semana del 27/10" en el tooltip). Se mantienen la línea de objetivo y la opacidad menor de la semana en curso.
 

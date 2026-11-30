@@ -211,11 +211,11 @@ function CompareRow({ row, prevShort }) {
   )
 }
 
-// En vivo ("Este mes"): días entrenados del mes (número grande), racha, estado de la semana y comparación con el mismo
+// En vivo ("Este mes"): días entrenados del mes (número grande), estado de la semana y comparación con el mismo
 // tramo del mes anterior. report: computeMonthReport()
-function MonthHeader({ report, streak, goal }) {
+function MonthHeader({ report, week, goal }) {
   const { label, days, monthName, prevMonthShort, rows, fullPrev } = report
-  const weekMet = streak.currentWeekDays >= goal
+  const weekMet = week.currentWeekDays >= goal
   return (
     <>
       <p className="text-[11px] font-semibold uppercase tracking-widest text-app-muted">{label}</p>
@@ -223,13 +223,8 @@ function MonthHeader({ report, streak, goal }) {
       <p className="mt-1.5 text-base text-app-text">{days.current === 1 ? 'día entrenado' : 'días entrenados'} en {monthName}</p>
 
       <div className="flex flex-wrap items-center gap-2 mt-4">
-        {streak.total > 0 && (
-          <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold bg-app-purple/15 text-app-purple-light">
-            🔥 {plural(streak.total, 'semana', 'semanas')} con 3+ días
-          </span>
-        )}
         <span className={`text-xs ${weekMet ? 'text-app-green-light' : 'text-app-muted'}`}>
-          {formatNumber(streak.currentWeekDays)} de {formatNumber(goal)} {goal === 1 ? 'día' : 'días'} esta semana
+          {formatNumber(week.currentWeekDays)} de {formatNumber(goal)} {goal === 1 ? 'día' : 'días'} esta semana
         </span>
       </div>
 
@@ -243,18 +238,18 @@ function MonthHeader({ report, streak, goal }) {
   )
 }
 
-// Bloque protagonista. Responde al período: "Este mes" = en vivo (días del mes, racha, semana y comparación con el mismo
+// Bloque protagonista. Responde al período: "Este mes" = en vivo (días del mes, semana y comparación con el mismo
 // tramo del mes anterior); "3 meses" y "Todo" = resumen de cierre (`summary`, computePeriodSummary; null en la vista en
 // vivo). El gráfico va siempre debajo.
-// report: computeMonthReport · streak: computeWeeklyStreak3Plus · chart: computeConstanciaBars.
-export default function ConstanciaBlock({ report, streak, goal, chart, summary }) {
+// report: computeMonthReport · week: computeWeeklyStreak3Plus (días de la semana en curso) · chart: computeConstanciaBars.
+export default function ConstanciaBlock({ report, week, goal, chart, summary }) {
   return (
     <div>
       <SectionTitle>Constancia</SectionTitle>
       <ProgressCard className="p-5">
         {summary
           ? <PeriodSummary summary={summary} />
-          : <MonthHeader report={report} streak={streak} goal={goal} />}
+          : <MonthHeader report={report} week={week} goal={goal} />}
         <ConstanciaChart chart={chart} />
       </ProgressCard>
     </div>

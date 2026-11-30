@@ -1,0 +1,19 @@
+import { useMemo } from 'react'
+import { useAuthContext } from '../context/AuthContext'
+import { useWorkouts } from './useWorkouts'
+import { computeStreak } from '../utils/streak'
+import { getTodayLocal } from '../utils/dates'
+
+// Racha en curso, récord e historial: el mismo cálculo para Inicio y Progreso.
+// `today` está en las dependencias para que cambie con el día.
+export function useStreak() {
+  const { profile } = useAuthContext()
+  const { workouts } = useWorkouts()
+  const today = getTodayLocal()
+  const semanasJustificadas = profile?.semanasJustificadas
+  const streak = useMemo(
+    () => computeStreak(workouts, semanasJustificadas ?? {}, today),
+    [workouts, semanasJustificadas, today],
+  )
+  return { streak, today, semanasJustificadas }
+}

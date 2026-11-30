@@ -1,5 +1,5 @@
 // Colores por tipo de workout (fuente única). Los usan los íconos de "Últimas sesiones" de Progreso y el dorso de
-// la tarjeta "Racha semanal 3+". `otros` agrupa tipos reales poco frecuentes (por ejemplo tabata) cuando existen.
+// la tarjeta de racha de Progreso. `otros` agrupa tipos reales poco frecuentes (por ejemplo tabata) cuando existen.
 export const TYPE_COLORS = {
   fuerza: '#9B7FD4',
   cardio: '#4ade80',

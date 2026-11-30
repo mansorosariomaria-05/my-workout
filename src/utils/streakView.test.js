@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { rankStreaks, formatStreakRange, formatWeeks, cutRankText, getCutNotice } from './streakView.js'
+import {
+  rankStreaks, formatStreakRange, formatWeeks, cutRankText, getCutNotice,
+  listStreaks, describeCut, listEmptyWeeks, paginate, weekReasonLabel, formatDayMonthYear,
+} from './streakView.js'
 import { computeStreak } from './streak.js'
 import { getPendingWeeks } from './pendingWeeks.js'
 import { currentNotice, showNotice, closeNotice, createNoticeSession } from './homeNotices.js'
@@ -31,7 +34,7 @@ describe('rankStreaks', () => {
   })
 
   it('con menos de 3 rachas devuelve las que hay', () => {
-    expect(rank([...good(2), 0])).toEqual([{ inicio: monday(0), fin: addDays(monday(1), 6), semanas: 2, enCurso: false }])
+    expect(rank([...good(2), 0])).toMatchObject([{ inicio: monday(0), fin: addDays(monday(1), 6), semanas: 2, enCurso: false }])
   })
 
   it('sin rachas devuelve una lista vacía', () => {
@@ -77,7 +80,19 @@ describe('getCutNotice', () => {
   })
 
   it('avisa la racha cortada más reciente', () => {
-    expect(notice()).toEqual({ semanas: 3, fin: addDays(monday(2), 6), puesto: 1, rankText: '¡Fue tu récord!' })
+    expect(notice()).toEqual({
+      semanas: 3, fin: addDays(monday(2), 6), puesto: 1, rankText: '¡Fue tu récord!', closing: 'Esta semana empezás una nueva 💪',
+    })
+  })
+
+  it('si ya hay una racha en curso, el cierre cuenta cuántas semanas lleva', () => {
+    const closingAfter = (extra) => {
+      const all = [...good(3), 0, ...good(extra)]
+      return getCutNotice({ streak: streakOf(all), pendingWeeks: [], today: todayAfter(all) }).closing
+    }
+    expect(closingAfter(0)).toBe('Esta semana empezás una nueva 💪')
+    expect(closingAfter(1)).toBe('Ya llevás 1 semana en la nueva 💪')
+    expect(closingAfter(2)).toBe('Ya llevás 2 semanas en la nueva 💪')
   })
 
   it('no aparece con semanas pendientes de responder', () => {
@@ -134,5 +149,90 @@ describe('getCutNotice', () => {
     expect(open(answered)).toBe('cut')
     closeNotice(session)
     expect(open(answered)).toBe('inactivity')
+  })
+})
+
+describe('historial de rachas', () => {
+  const list = (weeks, justificadas = {}) => listStreaks(streakOf(weeks, justificadas), todayAfter(weeks))
+
+  it('va de la más reciente a la más vieja, marca la que está en curso y la del récord', () => {
+    const rows = list([...good(4), 0, ...good(2), 0, ...good(3)])
+    expect(rows.map(r => [r.semanas, r.enCurso, r.esRecord])).toEqual([[3, true, false], [2, false, false], [4, false, true]])
+    expect(describeCut(rows[0])).toBeNull()
+  })
+
+  it('ante un empate marca como récord solo la más reciente', () => {
+    expect(list([...good(2), 0, ...good(2)]).map(r => r.esRecord)).toEqual([true, false])
+  })
+
+  it('causa: sin responder (editable)', () => {
+    const cut = describeCut(list([...good(2), 0])[0])
+    expect(cut).toEqual({
+      week: monday(2), editable: true, text: 'Se cortó la semana del ' + formatDayMonthYear(monday(2)) + ' · sin responder',
+    })
+  })
+
+  it('causa: otro motivo (editable)', () => {
+    const cut = describeCut(list([...good(2), 0], { [monday(2)]: 'otro' })[0])
+    expect(cut.text).toBe('Se cortó la semana del 19/01/26 · otro motivo')
+    expect(cut.editable).toBe(true)
+  })
+
+  it('causa: 4ª semana justificada seguida (no editable)', () => {
+    const justificadas = Object.fromEntries([2, 3, 4, 5].map(i => [monday(i), 'viaje']))
+    const cut = describeCut(list([...good(2), 0, 0, 0, 0], justificadas)[0])
+    expect(cut).toMatchObject({ week: monday(5), editable: false })
+    expect(cut.text).toContain('4ª semana justificada seguida')
+  })
+
+  it('justificar la semana del corte une las dos rachas', () => {
+    const weeks = [...good(3), 0, ...good(2)]
+    const before = list(weeks)
+    expect(before.map(r => r.semanas)).toEqual([2, 3])
+    const after = list(weeks, { [describeCut(before[1]).week]: 'enfermedad' })
+    expect(after).toMatchObject([{ inicio: monday(0), semanas: 5, enCurso: true, esRecord: true }])
+  })
+
+  it('si la semana siguiente también está vacía, el corte pasa a ella', () => {
+    const weeks = [...good(3), 0, 0, ...good(1)]
+    const cut = describeCut(list(weeks, { [monday(3)]: 'viaje' })[1])
+    expect(cut.week).toBe(monday(4))
+  })
+
+  it('sin rachas, lista vacía', () => {
+    expect(list([1, 0])).toEqual([])
+  })
+})
+
+describe('semanas sin entrenar', () => {
+  const weeks = [3, 0, 1, 0, 0]
+  const today = todayAfter(weeks)
+
+  it('lista las semanas completas vacías, de la más reciente a la más vieja, con su respuesta', () => {
+    expect(listEmptyWeeks(build(weeks), { [monday(3)]: 'lesion' }, today)).toEqual([
+      { monday: monday(4), motivo: null },
+      { monday: monday(3), motivo: 'lesion' },
+      { monday: monday(1), motivo: null },
+    ])
+  })
+
+  it('no tiene límite de antigüedad y excluye la semana en curso y las previas al primer entrenamiento', () => {
+    const result = listEmptyWeeks(build([0, 3]), {}, addDays(monday(41), 6))
+    expect(result).toHaveLength(39)
+    expect(result.at(-1).monday).toBe(monday(2))
+    expect(result[0].monday).toBe(monday(40))
+  })
+
+  it('pagina de a 12', () => {
+    const list = Array.from({ length: 30 }, (_, i) => i)
+    expect(paginate(list)).toEqual({ visible: list.slice(0, 12), hasMore: true })
+    expect(paginate(list, 2).visible).toHaveLength(24)
+    expect(paginate(list, 3)).toEqual({ visible: list, hasMore: false })
+    expect(paginate(list.slice(0, 12)).hasMore).toBe(false)
+  })
+
+  it('nombre de cada respuesta', () => {
+    expect([null, 'viaje', 'enfermedad', 'lesion', 'otro'].map(weekReasonLabel))
+      .toEqual(['Sin responder', 'Viaje', 'Enfermedad', 'Lesión', 'Otro motivo'])
   })
 })

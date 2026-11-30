@@ -14,13 +14,14 @@ import { textoGenero } from '../../utils/genero'
 import { formatNumber } from '../../utils/format'
 import PeriodSelector from './PeriodSelector'
 import ConstanciaBlock from './ConstanciaBlock'
+import StreakSection from './StreakSection'
 import StrengthBlock from './StrengthBlock'
 import RunningBlock from './RunningBlock'
 import BodyBlock from './BodyBlock'
 
 // ─── ProgresoPage ─────────────────────────────────────────────────────────────
-// Una sola pantalla con scroll, enfocada en el análisis: encabezado · período · Constancia · Más fuerte que antes ·
-// Tu running · Cómo está tu cuerpo. El período afecta a todos los bloques. El calendario y la lista de sesiones viven
+// Una sola pantalla con scroll, enfocada en el análisis: encabezado · período · Constancia · Tu racha e historial de
+// rachas · Más fuerte que antes · Tu running · Cómo está tu cuerpo. El período afecta a todos menos a la racha. El calendario y la lista de sesiones viven
 // en la pestaña Historial (/historial) y el detalle de running en /progreso/running. Los cálculos viven en
 // utils/progressView.js y utils/running.js.
 
@@ -35,7 +36,7 @@ export default function ProgresoPage() {
 
   const today  = getTodayLocal()
   const goal   = getWeeklyGoal(profile)
-  const streak = getWeeklyStreak3Plus() // racha semanal 3+ (memoizada en useWorkouts, la misma que Inicio)
+  const week   = getWeeklyStreak3Plus() // de acá solo se usan los días de la semana en curso
 
   const history    = useMemo(() => computeHistorySummary(workouts, today),              [workouts, today])
   const report     = useMemo(() => computeMonthReport(workouts, today),                 [workouts, today])
@@ -71,7 +72,9 @@ export default function ProgresoPage() {
 
         <PeriodSelector value={period} onChange={setPeriod} />
 
-        <ConstanciaBlock report={report} streak={streak} goal={goal} chart={chart} summary={summary} />
+        <ConstanciaBlock report={report} week={week} goal={goal} chart={chart} summary={summary} />
+
+        <StreakSection />
 
         <StrengthBlock rows={ranking.rows} workouts={workouts} today={today} />
 

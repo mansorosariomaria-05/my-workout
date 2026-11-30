@@ -17,7 +17,7 @@ const FATIGUE_BADGE = {
   alto:     { label: 'alta',     dot: 'bg-app-amber' },
 }
 
-function SessionCard({ workout: w, hasPR }) {
+export function SessionCard({ workout: w, hasPR }) {
   const iconColor = TYPE_COLORS[w.type] ?? '#94A3B8'
   const relDate   = formatDistanceToNow(parseISO(w.date + 'T12:00:00'), { addSuffix: true, locale: es })
   const fat       = w.fatigue != null ? FATIGUE_BADGE[getFatigueLevel(Number(w.fatigue))] : null

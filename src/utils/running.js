@@ -14,7 +14,7 @@ import { getEffectiveDurationSeconds, computePace } from './cardio.js'
 import { formatNumber, formatKm } from './format.js'
 import { finiteFatigue, round1 } from './progressStats.js'
 import { mondayOf, monthOf } from './weeks.js'
-import { MONTH_NAMES, MONTH_SHORT, resolveViewPeriod, weekStartsOf } from './viewPeriod.js'
+import { MONTH_NAMES, MONTH_SHORT, resolveViewPeriod, weekStartsOf, isMonthlyPeriod } from './viewPeriod.js'
 
 export const PACE_MIN_SECONDS = 180        // 3:00 /km
 export const PACE_MAX_SECONDS = 720        // 12:00 /km
@@ -158,10 +158,10 @@ const shortDay = (date) => { const [, m, d] = date.split('-').map(Number); retur
 // carrera hasta el mes en curso (meses sin correr incluidos, en cero). `current` marca la semana o el mes en curso.
 // Cada barra: { key, label, title, km (1 decimal), current }.
 export function computeKmBars(runs, range, periodKey, today) {
-  if (periodKey === 'all') {
+  if (isMonthlyPeriod(periodKey)) {
     if (!runs.length) return { kind: 'month', bars: [] }
     const last = monthOf(today)
-    let [y, m] = monthOf(runs[0].date).split('-').map(Number)
+    let [y, m] = monthOf(periodKey === 'all' ? runs[0].date : range.start).split('-').map(Number)
     const bars = []
     for (;;) {
       const key = `${y}-${String(m).padStart(2, '0')}`

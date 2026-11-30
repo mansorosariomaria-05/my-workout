@@ -8,11 +8,12 @@
 
 import { getExerciseUnit } from './exerciseUnit.js'
 import { finiteFatigue, round1, percentagesSummingTo100 } from './progressStats.js'
+import { computeDelta, deltaText } from './delta.js'
 import { diffKg, formatNumber, formatKm, formatScore } from './format.js'
 import { addDays, daysBetween, mondayOf, monthOf } from './weeks.js'
 import {
   MONTH_NAMES, MONTH_SHORT, realWorkouts, VIEW_PERIODS, DEFAULT_VIEW_PERIOD, normalizeViewPeriod, monthStretch,
-  resolveViewPeriod, workoutsInRange, weekStartsOf,
+  resolveViewPeriod, workoutsInRange, weekStartsOf, completeWeeksOf, isMonthlyPeriod,
 } from './viewPeriod.js'
 import { runsInWindow, paceOf, comparePace, firstLastPace, SUMMARY_MIN_RUNS, validRuns } from './running.js'
 
@@ -46,7 +47,7 @@ const distinctDayCount = (list) => new Set(list.map(w => w.date)).size
 
 // Récords de peso de un tramo: ejercicios cuyo mejor peso DENTRO del tramo supera su máximo histórico ANTERIOR al tramo.
 // Hace falta que existiera un máximo previo (> 0): la primera vez que se hace un ejercicio no es un récord.
-function countWeightRecords(sessionsByExercise, range) {
+export function countWeightRecords(sessionsByExercise, range) {
   let n = 0
   for (const g of sessionsByExercise.values()) {
     let best = 0, prior = 0
@@ -60,17 +61,13 @@ function countWeightRecords(sessionsByExercise, range) {
 }
 
 // Una fila de la comparación. cur / prev: números (o null si no hay dato). fmt: formateador del valor.
-//   diff = cur − prev (limpio de punto flotante); dir 'up' | 'down' | 'same' | null (falta un dato).
-//   tone: 'better' (verde: mejora) · 'worse' (gris muted: empeora) · 'same' · 'neutral' (siempre muted, sin juicio).
-//   Nunca hay un tono rojo.
-function buildRow(key, label, cur, prev, fmt, { neutral = false } = {}) {
-  const missing = cur == null || prev == null
-  const diff = missing ? null : round1(cur - prev)
-  const dir = diff == null ? null : diff > 0 ? 'up' : diff < 0 ? 'down' : 'same'
-  const tone = neutral || dir == null ? 'neutral' : dir === 'up' ? 'better' : dir === 'down' ? 'worse' : 'same'
-  const diffText = dir === 'up' ? `↑ ${fmt(diff)}` : dir === 'down' ? `↓ ${fmt(-diff)}` : dir === 'same' ? '= igual' : ''
+// La diferencia, su texto y su color salen de utils/delta.js (verde mejora, coral empeora).
+function buildRow(key, label, cur, prev, fmt, { lowerIsBetter = false } = {}) {
+  const delta = computeDelta(cur, prev, { lowerIsBetter })
+  const dir = delta?.diff == null ? null : delta.diff > 0 ? 'up' : delta.diff < 0 ? 'down' : 'same'
   return {
-    key, label, current: cur, previous: prev, diff, dir, tone, diffText,
+    key, label, current: cur, previous: prev,
+    diff: delta?.diff ?? null, dir, tone: delta?.status ?? null, color: delta?.color ?? null, diffText: deltaText(delta, fmt),
     currentText: cur == null ? '—' : fmt(cur), previousText: prev == null ? '—' : fmt(prev),
   }
 }
@@ -86,7 +83,8 @@ function buildRow(key, label, cur, prev, fmt, { neutral = false } = {}) {
 // }
 // Reglas de las filas: días = días distintos; km = suma de las carreras válidas de utils/running.js; récords de peso = ejercicios
 // cuyo mejor peso del tramo supera su máximo histórico anterior al tramo; esfuerzo = promedio del campo fatigue (1 decimal,
-// siempre neutral). Mejor = más (verde), menos = gris. Una fila se oculta si vale 0 en ambos meses (esfuerzo: si falta en ambos).
+// menos es mejor). Sin entrenamientos en el tramo anterior, las filas dicen "sin datos previos". Una fila se oculta si vale
+// 0 o falta en ambos meses.
 export function computeMonthReport(workouts, today) {
   const st = monthStretch(today)
   const real = realWorkouts(workouts, today)
@@ -101,13 +99,14 @@ export function computeMonthReport(workouts, today) {
   const effortOf = (list) => { const v = fatigueValues(list); return v.length ? round1(mean(v)) : null }
 
   const days = { current: distinctDayCount(cur), previous: distinctDayCount(prev) }
+  const before = (value) => (prev.length ? value : null) // sin entrenamientos en el tramo anterior no hay dato
   const all = [
-    buildRow('days', 'Días entrenados', days.current, days.previous, formatNumber),
-    buildRow('km', 'Km corridos', kmIn(curRange), kmIn(st.previous), formatKm),
-    buildRow('records', 'Récords de peso', countWeightRecords(sessions, curRange), countWeightRecords(sessions, st.previous), formatNumber),
-    buildRow('effort', 'Esfuerzo promedio', effortOf(cur), effortOf(prev), formatScore, { neutral: true }),
+    buildRow('days', 'Días entrenados', days.current, before(days.previous), formatNumber),
+    buildRow('km', 'Km corridos', kmIn(curRange), before(kmIn(st.previous)), formatKm),
+    buildRow('records', 'Récords de peso', countWeightRecords(sessions, curRange), before(countWeightRecords(sessions, st.previous)), formatNumber),
+    buildRow('effort', 'Esfuerzo promedio', effortOf(cur), effortOf(prev), formatScore, { lowerIsBetter: true }),
   ]
-  const rows = all.filter(r => !(r.current == null && r.previous == null) && !(r.current === 0 && r.previous === 0))
+  const rows = all.filter(r => !(r.current == null && r.previous == null) && !(!r.current && !r.previous))
 
   const fullDays = distinctDayCount(within(real, st.prevFull))
   const fullKm = kmIn(st.prevFull)
@@ -168,33 +167,39 @@ function computeMonthBars(workouts, today, goal) {
   return { kind: 'week', bars, goal, groups }
 }
 
+// Una barra por mes calendario, del mes `from` al mes `to` (ambos 'YYYY-MM').
+function monthlyBars(from, to, today) {
+  const bars = []
+  let [y, m] = from.split('-').map(Number)
+  for (;;) {
+    const key = `${y}-${String(m).padStart(2, '0')}`
+    bars.push({ key, label: MONTH_SHORT[m - 1], title: `${MONTH_NAMES[m - 1]} ${y}`, ...emptyCounts(), current: key === monthOf(today) })
+    if (key === to) return bars
+    if (++m > 12) { m = 1; y += 1 }
+  }
+}
+
 // Barras de "días entrenados" según el período (días DISTINTOS, no workouts: misma unidad que el objetivo semanal y la racha).
-//   'month'      → una barra por semana (lunes a domingo) de TODAS las semanas que tocan el mes anterior y el actual
-//                  (hasta 12), con `group` (mes al que se asigna cada semana) y `groups` para rotular cada mes. Cada semana va al
-//                  mes donde cae su jueves (la mayoría de sus días); la primera queda en el mes anterior y la semana en
-//                  curso, siempre en el actual. `current` marca la semana en curso.
-//   '13w'        → una barra por semana, `current` marca la semana en curso.
-//   'all'        → una barra por mes calendario, desde el primer entrenamiento hasta el mes en curso (meses sin
-//                  entrenar incluidos, en cero); `current` marca el mes en curso. Sin línea de objetivo.
+//   'month'           → una barra por semana (lunes a domingo) de TODAS las semanas que tocan el mes anterior y el actual
+//                       (hasta 12), con `group` (mes al que se asigna cada semana) y `groups` para rotular cada mes. Cada
+//                       semana va al mes donde cae su jueves; la primera queda en el mes anterior y la semana en curso, en
+//                       el actual.
+//   '52w' y 'all'     → una barra por mes calendario (en 'all', desde el primer entrenamiento; meses sin entrenar en cero),
+//                       sin línea de objetivo.
+//   el resto          → una barra por semana que toca el período; cada barra cuenta los días de toda su semana.
 // Cada día cuenta una sola vez y se pinta con un único tipo (DAY_TYPE_PRIORITY: fuerza > clase > tabata > cardio).
 // Cada barra: { key, label, title, total (días), fuerza, cardio, clase, tabata, current }. `goal` solo en vista semanal.
 export function computeConstanciaBars(workouts, periodKey, today, goal = null) {
   if (periodKey === 'month') return computeMonthBars(workouts, today, goal)
   const range = resolveViewPeriod(periodKey, today, workouts)
-  const real = workoutsInRange(workouts, range, today)
 
-  if (periodKey === 'all') {
+  if (isMonthlyPeriod(periodKey)) {
+    const real = workoutsInRange(workouts, range, today)
     if (!real.length) return { kind: 'month', bars: [], goal: null }
-    const first = monthOf(real.reduce((min, w) => (w.date < min ? w.date : min), real[0].date))
-    const last = monthOf(today)
-    const bars = []
-    let [y, m] = first.split('-').map(Number)
-    for (;;) {
-      const key = `${y}-${String(m).padStart(2, '0')}`
-      bars.push({ key, label: MONTH_SHORT[m - 1], title: `${MONTH_NAMES[m - 1]} ${y}`, ...emptyCounts(), current: key === last })
-      if (key === last) break
-      if (++m > 12) { m = 1; y += 1 }
-    }
+    const first = periodKey === 'all'
+      ? monthOf(real.reduce((min, w) => (w.date < min ? w.date : min), real[0].date))
+      : monthOf(range.start)
+    const bars = monthlyBars(first, monthOf(today), today)
     const byKey = new Map(bars.map(b => [b.key, b]))
     distinctDays(real).forEach(([date, type]) => { const b = byKey.get(monthOf(date)); if (b) addTo(b, type) })
     return { kind: 'month', bars, goal: null }
@@ -207,7 +212,7 @@ export function computeConstanciaBars(workouts, periodKey, today, goal = null) {
     return { key: ws, label: `${Number(dd)}/${Number(mm)}`, title: `Semana del ${Number(dd)}/${Number(mm)}`, ...emptyCounts(), current: ws === thisMonday }
   })
   const byKey = new Map(bars.map(b => [b.key, b]))
-  distinctDays(real).forEach(([date, type]) => { const b = byKey.get(mondayOf(date)); if (b) addTo(b, type) })
+  distinctDays(realWorkouts(workouts, today)).forEach(([date, type]) => { const b = byKey.get(mondayOf(date)); if (b) addTo(b, type) })
   return { kind: 'week', bars, goal }
 }
 
@@ -227,7 +232,7 @@ export function timeAgoText(dateStr, today) {
 // Sesiones de fuerza por ejercicio (clave = exerciseId, la misma que usa ExerciseProgress), en orden cronológico.
 // Cada sesión: { date, weight (máximo de la sesión), reps (máximo de repeticiones con ese peso) }.
 // Los ejercicios sin peso (> 0) en una sesión no generan sesión.
-function strengthSessions(workouts, today) {
+export function strengthSessions(workouts, today) {
   const list = []
   ;(workouts ?? []).forEach((w, i) => { if (w && w.type === 'fuerza' && w.date && w.date <= today && Array.isArray(w.exercises)) list.push({ w, i }) })
   // Orden cronológico; ante empate de fecha se asume la lista en orden descendente (como la entrega el proveedor).
@@ -377,7 +382,7 @@ export function pickPeriodHeadline({ weeks, strengthImproved, cardio }, goal) {
   return { rule: 'start', text: 'Estás arrancando: cada entrenamiento suma' }
 }
 
-// Resumen del período para las vistas "3 meses" ('13w') y "Todo" ('all'); null en 'month' ("Este mes" es la vista "en vivo").
+// Resumen de cierre de cualquier período (en pantalla, "Este mes" usa computeMonthReport, la vista "en vivo").
 // {
 //   periodKey, label ("Últimos 3 meses" / "Desde abril"), empty,
 //   weeks:  { evaluated, met, avgDays, activeWeeks, goal }   solo semanas COMPLETAS (la semana en curso no cuenta)
@@ -388,12 +393,13 @@ export function pickPeriodHeadline({ weeks, strengthImproved, cardio }, goal) {
 //   headline: { rule, text }
 // }
 export function computePeriodSummary(workouts, periodKey, today, goal) {
-  if (periodKey !== '13w' && periodKey !== 'all') return null
   const range = resolveViewPeriod(periodKey, today, workouts)
   const real = workoutsInRange(workouts, range, today)
   const thisYear = Number(today.slice(0, 4))
 
-  let label = 'Últimos 3 meses'
+  const meta = VIEW_PERIODS.find(p => p.key === normalizeViewPeriod(periodKey))
+  let label = capitalize(meta.text.replace(/^(la|el) /, ''))
+  if (periodKey === 'lastMonth') label = capitalize(monthLabel(monthOf(range.start)))
   if (periodKey === 'all') {
     if (real.length) {
       const first = real.reduce((min, w) => (w.date < min ? w.date : min), real[0].date)
@@ -417,7 +423,7 @@ export function computePeriodSummary(workouts, periodKey, today, goal) {
     if (!daysByWeek.has(ws)) daysByWeek.set(ws, new Set())
     daysByWeek.get(ws).add(w.date)
   })
-  const done = weekStartsOf(range).filter(ws => ws < mondayOf(today))
+  const done = completeWeeksOf(range, today)
   const counts = done.map(ws => daysByWeek.get(ws)?.size ?? 0)
   const weeks = {
     evaluated: done.length,

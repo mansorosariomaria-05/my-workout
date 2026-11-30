@@ -15,15 +15,11 @@ import { getExerciseUnit } from './exerciseUnit.js'
 import { getSessionDurationSeconds } from './sessionDuration.js'
 import { getEffectiveDurationSeconds } from './cardio.js'
 import { getTodayLocal } from './dates.js'
-import { formatKg, formatDeltaKg, formatNumber, formatScore, formatPercent, diffKg } from './format.js'
-import { addDays, daysBetween, mondayOf, sundayOf, monthOf } from './weeks.js'
+import { formatScore } from './format.js'
+import { addDays, mondayOf, monthOf } from './weeks.js'
 
 const REAL = new Set(REAL_WORKOUT_TYPES)
 
-export const PERIODS = ['4w', '12w', 'all']
-const PERIOD_WEEKS = { '4w': 4, '12w': 12 }
-
-export const MIN_SESSIONS_DURATION = 3        // menos sesiones con dato → duración promedio null
 export const MIN_SESSIONS_MAYOR_PROGRESO = 3  // un ejercicio necesita al menos 3 sesiones con dato
 export const FATIGUE_HIGH_THRESHOLD = 7       // promedio de las últimas 2 semanas ≥ 7 → "alto"
 export const FATIGUE_MIN_RECORDS = 3          // mínimo de registros en esas 2 semanas
@@ -53,34 +49,6 @@ export const normalizeName = (name) =>
 
 const realWorkouts = (workouts, today) =>
   (workouts ?? []).filter(w => w && w.date && REAL.has(w.type) && (!today || w.date <= today))
-
-// ─── Períodos ────────────────────────────────────────────────────────────────
-
-// Resuelve el período. '4w'/'12w': las N semanas que terminan en la semana en curso (la última es parcial,
-// llega hasta hoy). El período anterior empieza N semanas antes y dura LO MISMO en días (así la comparación
-// es pareja aunque la semana en curso esté a medias). 'all': desde el lunes del primer entrenamiento hasta
-// hoy, sin comparación.
-export function resolvePeriod(period, today = getTodayLocal(), workouts = []) {
-  const n = PERIOD_WEEKS[period]
-  if (!n) {
-    const real = realWorkouts(workouts, today)
-    const first = real.length ? real.reduce((min, w) => (w.date < min ? w.date : min), real[0].date) : today
-    return { key: 'all', weeks: null, start: mondayOf(first), end: today, previous: null }
-  }
-  const start = addDays(mondayOf(today), -7 * (n - 1))
-  const length = daysBetween(start, today) + 1
-  const prevStart = addDays(start, -7 * n)
-  return { key: period, weeks: n, start, end: today, previous: { start: prevStart, end: addDays(prevStart, length - 1) } }
-}
-
-// Semanas (lunes a domingo) que toca una ventana [start, end]. La última es parcial si su domingo supera `end`.
-function weeksOf(start, end) {
-  const out = []
-  for (let ws = mondayOf(start); ws <= end; ws = addDays(ws, 7)) {
-    out.push({ weekStart: ws, weekEnd: sundayOf(ws), partial: sundayOf(ws) > end })
-  }
-  return out
-}
 
 // ─── Catálogo y agrupación de ejercicios ─────────────────────────────────────
 
@@ -354,9 +322,9 @@ export function getFatigueStatus(workouts, today = getTodayLocal()) {
   return { status, high: status === 'alto', avg, count, start, end, threshold: FATIGUE_HIGH_THRESHOLD, minRecords: FATIGUE_MIN_RECORDS }
 }
 
-// ─── Indicadores por período ─────────────────────────────────────────────────
+// ─── Volumen y duración de una sesión ────────────────────────────────────────
 
-function workoutVolume(w) {
+export function workoutVolume(w) {
   if (w.type !== 'fuerza') return 0
   let v = 0
   for (const e of w.exercises ?? []) {
@@ -369,207 +337,12 @@ function workoutVolume(w) {
   return round2(v)
 }
 
-// Minutos de una sesión o null si no hay dato (nunca 0).
-function durationMinutes(w) {
+// Minutos de una sesión o null si no hay dato (nunca 0). Fuerza y cardio: durationSeconds (el cardio viejo lo deriva
+// de `tiempo`, utils/cardio.js); clase: duracion (minutos).
+export function durationMinutes(w) {
   let sec = null
   if (w.type === 'fuerza') sec = getSessionDurationSeconds(w)
   else if (w.type === 'cardio') { const s = getEffectiveDurationSeconds(w); sec = s != null && Number(s) > 0 ? Number(s) : null }
   else if (w.type === 'clase') { const m = Number(w.duracion); sec = Number.isFinite(m) && m > 0 ? m * 60 : null }
   return sec == null ? null : sec / 60
-}
-
-function durationSummary(list, minSessions = MIN_SESSIONS_DURATION) {
-  const withData = list.map(w => ({ type: w.type, min: durationMinutes(w) })).filter(x => x.min != null)
-  const avgOf = (items) => (items.length >= minSessions ? round1(mean(items.map(i => i.min))) : null)
-  const byType = {}
-  for (const t of ['fuerza', 'cardio', 'clase']) {
-    const items = withData.filter(x => x.type === t)
-    byType[t] = { value: avgOf(items), sessions: items.length, sessionsTotal: list.filter(w => w.type === t).length }
-  }
-  return { value: avgOf(withData), sessionsWithData: withData.length, sessionsTotal: list.length, byType }
-}
-
-function cardioSummary(list) {
-  const cardio = list.filter(w => w.type === 'cardio')
-  const mins = cardio.map(w => { const s = getEffectiveDurationSeconds(w); return s != null && Number(s) > 0 ? Number(s) / 60 : null }).filter(m => m != null)
-  return { avgMinutes: mins.length ? round1(mean(mins)) : null, withData: mins.length, withoutData: cardio.length - mins.length, sessions: cardio.length }
-}
-
-function fatigueSummary(list) {
-  const values = list.map(finiteFatigue).filter(v => v != null)
-  return { avg: values.length ? round1(mean(values)) : null, count: values.length }
-}
-
-// Métricas crudas de una ventana [start, end], con el detalle semanal.
-function windowMetrics(real, win, goal) {
-  const inWin = real.filter(w => w.date >= win.start && w.date <= win.end)
-  const weeks = weeksOf(win.start, win.end).map(wk => {
-    const ws = inWin.filter(w => w.date >= wk.weekStart && w.date <= wk.weekEnd)
-    const days = new Set(ws.map(w => w.date)).size
-    return {
-      ...wk, workouts: ws, trainings: ws.length, activeDays: days, volume: round2(ws.reduce((a, w) => a + workoutVolume(w), 0)),
-      met: days >= goal, duration: durationSummary(ws, 1), cardio: cardioSummary(ws), fatigue: fatigueSummary(ws),
-    }
-  })
-  const strengthWithVolume = inWin.filter(w => w.type === 'fuerza' && workoutVolume(w) > 0)
-  return {
-    inWin, weeks,
-    trainings: inWin.length,
-    activeDays: new Set(inWin.map(w => w.date)).size,
-    volume: round2(inWin.reduce((a, w) => a + workoutVolume(w), 0)),
-    strengthSessionsWithVolume: strengthWithVolume.length,
-    weeksMet: weeks.filter(w => w.met).length,
-    // La semana en curso (parcial) solo cuenta si ya se cumplió; las semanas cerradas siempre cuentan.
-    weeksEvaluated: weeks.filter(w => !w.partial || w.met).length,
-    duration: durationSummary(inWin),
-    cardio: cardioSummary(inWin),
-    fatigue: fatigueSummary(inWin),
-  }
-}
-
-function indicator(value, previous, series, extra = {}) {
-  return {
-    value, previous,
-    changePct: pctChange(value, previous),
-    delta: value != null && previous != null ? round2(value - previous) : null,
-    series, ...extra,
-  }
-}
-
-const seriesOf = (weeks, fn) => weeks.map(w => ({ weekStart: w.weekStart, weekEnd: w.weekEnd, partial: w.partial, value: fn(w) }))
-
-// ─── Dato clave ──────────────────────────────────────────────────────────────
-
-function rangeContains(range, date) { return date >= range.start && date <= range.end }
-
-// R2 · récord de peso: eventos de récord en kg dentro del período; el más reciente (empate: mayor mejora relativa).
-function ruleWeightRecord(records, range) {
-  const evs = records.events.filter(e => e.unit === 'kg' && rangeContains(range, e.date))
-  if (!evs.length) return null
-  const pick = evs.reduce((best, e) => {
-    if (!best) return e
-    if (e.date !== best.date) return e.date > best.date ? e : best
-    const rel = (x) => (x.value - x.previous) / x.previous
-    return rel(e) > rel(best) ? e : best
-  }, null)
-  const delta = formatDeltaKg(diffKg(pick.value, pick.previous))
-  return `Récord nuevo en ${pick.name}: ${formatKg(pick.value)}${delta ? ` (${delta} sobre tu marca anterior de ${formatKg(pick.previous)})` : ''}.`
-}
-
-// R3 · mejor tiempo: ejercicio en segundos cuyo máximo por serie en el período supera el de todas las sesiones
-// anteriores al período, comparando series con el mismo peso (o ambas sin peso), con marca anterior > 0.
-function ruleBestTime(groups, range) {
-  let best = null
-  for (const g of groups.values()) {
-    if (g.unit !== 'secs') continue
-    const weights = new Set()
-    g.sessions.forEach(s => s.secsByWeight.forEach((_, w) => weights.add(w)))
-    for (const w of weights) {
-      let prevMax = 0, inMax = 0, inDate = null
-      for (const s of g.sessions) {
-        const v = s.secsByWeight.get(w) ?? 0
-        if (s.date < range.start) prevMax = Math.max(prevMax, v)
-        else if (rangeContains(range, s.date) && v > inMax) { inMax = v; inDate = s.date }
-      }
-      if (prevMax > 0 && inMax > prevMax) {
-        const cand = { name: g.name, n: inMax, m: prevMax, w, date: inDate, rel: (inMax - prevMax) / prevMax }
-        if (!best || cand.date > best.date || (cand.date === best.date && cand.rel > best.rel)) best = cand
-      }
-    }
-  }
-  if (!best) return null
-  return `Aguantaste ${formatNumber(best.n)} seg en ${best.name}${best.w > 0 ? ` con ${formatKg(best.w)}` : ''}, tu mejor marca (antes ${formatNumber(best.m)} seg).`
-}
-
-// Evalúa las 5 reglas y devuelve las que se cumplen, en orden de prioridad: [{ rule, text }].
-//   R1 cansancio alto > R2 récord de peso > R3 mejor tiempo > R4 variación de volumen > R5 constancia
-function evaluateRules({ workouts, groups, records, range, cur, prev, goal, today }) {
-  const out = []
-
-  const fat = getFatigueStatus(workouts, today)
-  if (fat.high) out.push({ rule: 'R1', text: `Tu cansancio promedio de las últimas 2 semanas fue ${formatScore(fat.avg)}/10. Podés considerar una semana de descarga.` })
-
-  const r2 = ruleWeightRecord(records, range)
-  if (r2) out.push({ rule: 'R2', text: r2 })
-
-  const r3 = ruleBestTime(groups, range)
-  if (r3) out.push({ rule: 'R3', text: r3 })
-
-  if (prev && cur.strengthSessionsWithVolume >= 2 && prev.strengthSessionsWithVolume >= 2 && prev.volume > 0) {
-    const delta = pctChange(cur.volume, prev.volume)
-    if (delta != null && Math.abs(delta) >= 10) {
-      const inP = cur.inWin.filter(w => w.type === 'fuerza')
-      const suffix = inP.some(w => w.deload === true) ? ' (incluye semana de descarga)' : inP.some(w => w.regreso === true) ? ' (incluye una sesión de regreso)' : ''
-      const amount = delta > 200 ? `más de un ${formatPercent(200)}` : `un ${formatPercent(Math.abs(delta))}`
-      out.push({ rule: 'R4', text: `Tu volumen de fuerza ${delta > 0 ? 'subió' : 'bajó'} ${amount} frente a las ${range.weeks} semanas anteriores${suffix}.` })
-    }
-  }
-
-  const n = cur.weeksEvaluated, k = cur.weeksMet
-  if (n >= 4 && k >= 1) {
-    out.push({ rule: 'R5', text: k === n ? `¡Cumpliste tu objetivo de ${goal} días las ${n} semanas!` : `Cumpliste tu objetivo de ${goal} días en ${k} de ${n} semanas.` })
-  }
-  return out
-}
-
-// ─── API principal ───────────────────────────────────────────────────────────
-
-// computeProgressStats({ workouts, catalog, profile, period, today }) → todo lo que muestra Progreso.
-// period: '4w' | '12w' | 'all'. Cada indicador: { value, previous, changePct, delta, series } (series = una entrada por
-// semana del período; previous/changePct/delta son null en 'all').
-export function computeProgressStats({ workouts, catalog = DEFAULT_CATALOG, profile = null, period = '4w', today = getTodayLocal() } = {}) {
-  const real = realWorkouts(workouts, today)
-  const range = resolvePeriod(period, today, workouts)
-  const goal = getWeeklyGoal(profile)
-  const cur = windowMetrics(real, range, goal)
-  const prev = range.previous ? windowMetrics(real, range.previous, goal) : null
-  const P = (fn) => (prev ? fn(prev) : null)
-
-  const records = computeRecords(workouts, catalog)
-  const groups = groupExercises(workouts, catalog)
-  const rules = evaluateRules({ workouts, groups, records, range, cur, prev, goal, today })
-
-  return {
-    period: range.key,
-    range: { start: range.start, end: range.end, weeks: range.weeks },
-    previousRange: range.previous,
-    goal,
-
-    trainings: indicator(cur.trainings, P(p => p.trainings), seriesOf(cur.weeks, w => w.trainings)),
-    activeDays: indicator(cur.activeDays, P(p => p.activeDays), seriesOf(cur.weeks, w => w.activeDays)),
-    volume: indicator(cur.volume, P(p => p.volume), seriesOf(cur.weeks, w => w.volume)),
-    weeksMet: indicator(cur.weeksMet, P(p => p.weeksMet),
-      cur.weeks.map(w => ({ weekStart: w.weekStart, weekEnd: w.weekEnd, partial: w.partial, value: w.met ? 1 : 0, days: w.activeDays })),
-      { goal, weeksEvaluated: cur.weeksEvaluated, previousWeeksEvaluated: P(p => p.weeksEvaluated) }),
-
-    duration: indicator(cur.duration.value, P(p => p.duration.value),
-      seriesOf(cur.weeks, w => w.duration.value),
-      { sessionsWithData: cur.duration.sessionsWithData, sessionsTotal: cur.duration.sessionsTotal, byType: cur.duration.byType,
-        previousSessionsWithData: P(p => p.duration.sessionsWithData), minSessions: MIN_SESSIONS_DURATION }),
-
-    cardio: indicator(cur.cardio.avgMinutes, P(p => p.cardio.avgMinutes),
-      seriesOf(cur.weeks, w => w.cardio.avgMinutes),
-      { withData: cur.cardio.withData, withoutData: cur.cardio.withoutData, sessions: cur.cardio.sessions }),
-
-    fatigue: indicator(cur.fatigue.avg, P(p => p.fatigue.avg),
-      seriesOf(cur.weeks, w => w.fatigue.avg),
-      { count: cur.fatigue.count, status: getFatigueStatus(workouts, today) }),
-
-    // Siempre sobre todo el historial (no dependen del período)
-    records,
-    mayorProgreso: computeMayorProgreso(workouts, catalog),
-    masTrabajado: computeMasTrabajado(workouts, catalog),
-    totals: computeTotals(workouts, today),
-    weeklyStreak: computeWeeklyStreak3Plus(workouts, today),
-    monthSummary: computeMonthSummary(workouts, today),
-
-    keyInsight: rules[0]?.text ?? null,
-    keyInsightRule: rules[0]?.rule ?? null,
-    keyInsights: rules,
-  }
-}
-
-// Atajo: solo la frase del dato clave (la de mayor prioridad que se cumpla) o null.
-export function computeKeyInsight(args) {
-  return computeProgressStats(args).keyInsight
 }

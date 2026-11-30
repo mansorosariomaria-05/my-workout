@@ -1,20 +1,22 @@
 import { ProgressCard, SectionTitle } from './ProgressUI'
 import FatigueChart from './FatigueChart'
 import { formatScore } from '../../utils/format'
+import { computeDelta, deltaText } from '../../utils/delta'
+import { periodText } from '../../utils/viewPeriod'
 
 // Etiqueta y color por nivel de esfuerzo. Nunca rojo ni 🔥: el esfuerzo es información, no un logro ni una falla.
-const LEVELS = {
+export const EFFORT_LEVELS = {
   liviano:  { label: 'Liviano',  text: 'text-app-green-light',  chip: 'bg-app-green-light/15 text-app-green-light' },
   moderado: { label: 'Moderado', text: 'text-app-purple-light', chip: 'bg-app-purple/15 text-app-purple-light' },
   alto:     { label: 'Alto',     text: 'text-app-amber',        chip: 'bg-app-amber/15 text-app-amber' },
 }
 
-const PERIOD_TEXT = { month: 'este mes', '13w': 'últimos 3 meses', all: 'todo el historial' }
-
 // "Cómo está tu cuerpo": esfuerzo percibido promedio del período, nivel, tendencia contra el período anterior
 // equivalente y gráfico semanal. body: computeBodySummary() · suggestDeload: useDeload().shouldSuggestDeload() y sin descarga activa.
 export default function BodyBlock({ body, period, suggestDeload }) {
-  const level = body.level ? LEVELS[body.level] : null
+  const level = body.level ? EFFORT_LEVELS[body.level] : null
+  // Menos esfuerzo es mejor. En "Todo" no hay período anterior.
+  const delta = period === 'all' ? null : computeDelta(body.avg, body.previous, { lowerIsBetter: true })
 
   return (
     <div>
@@ -30,13 +32,12 @@ export default function BodyBlock({ body, period, suggestDeload }) {
               <span className={`text-4xl font-bold leading-none ${level.text}`}>{formatScore(body.avg)}</span>
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${level.chip}`}>{level.label}</span>
             </div>
-            <p className="mt-1.5 text-xs text-app-muted">esfuerzo percibido promedio · {PERIOD_TEXT[period]}</p>
+            <p className="mt-1.5 text-xs text-app-muted">esfuerzo percibido promedio · {periodText(period)}</p>
 
-            {body.trend && (
-              <p className="mt-2 text-xs text-app-muted">
-                {body.trend === 'up' && `↑ subió desde ${formatScore(body.previous)}`}
-                {body.trend === 'down' && `↓ bajó desde ${formatScore(body.previous)}`}
-                {body.trend === 'same' && `= igual que antes (${formatScore(body.previous)})`}
+            {delta && (
+              <p className="mt-2 text-xs font-semibold" style={{ color: delta.color }}>
+                {deltaText(delta, formatScore)}
+                {body.previous != null && <span className="font-normal text-app-muted"> · antes {formatScore(body.previous)}</span>}
               </p>
             )}
 

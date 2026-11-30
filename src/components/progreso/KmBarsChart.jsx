@@ -17,20 +17,17 @@ function KmTooltip({ active, payload }) {
 
 // Barras de km por semana (este mes / 3 meses) o por mes (Todo). bars: computeKmBars().bars
 // [{ key, label, title, km, current }]. La semana o el mes en curso va con menos opacidad.
-// compact: versión mini del bloque de Progreso (sin eje Y, más baja).
-export default function KmBarsChart({ bars, compact = false }) {
+export default function KmBarsChart({ bars }) {
   if (!bars.length) return null
   const dense = bars.length > 13
   return (
-    <ResponsiveContainer width="100%" height={compact ? 84 : 150}>
-      <BarChart data={bars} margin={{ top: 6, right: 4, left: compact ? 0 : -24, bottom: 0 }} barCategoryGap={dense ? '12%' : '28%'}>
+    <ResponsiveContainer width="100%" height={150}>
+      <BarChart data={bars} margin={{ top: 6, right: 4, left: -24, bottom: 0 }} barCategoryGap={dense ? '12%' : '28%'}>
         <XAxis dataKey="label" tick={{ fill: '#9090A8', fontSize: 9 }} axisLine={false} tickLine={false}
           interval={dense ? 'preserveStartEnd' : bars.length > 7 ? 1 : 0} />
-        {compact
-          ? <YAxis hide domain={[0, 'auto']} />
-          : <YAxis domain={[0, 'auto']} tick={{ fill: '#9090A8', fontSize: 10 }} axisLine={false} tickLine={false}
-              tickCount={4} tickFormatter={formatNumber} />}
-        {!compact && <Tooltip content={<KmTooltip />} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />}
+        <YAxis domain={[0, 'auto']} tick={{ fill: '#9090A8', fontSize: 10 }} axisLine={false} tickLine={false}
+          tickCount={4} tickFormatter={formatNumber} />
+        <Tooltip content={<KmTooltip />} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />
         <Bar dataKey="km" fill={BAR_COLOR} radius={[3, 3, 0, 0]} isAnimationActive={false}>
           {bars.map(b => <Cell key={b.key} fillOpacity={b.current ? 0.45 : 1} />)}
         </Bar>

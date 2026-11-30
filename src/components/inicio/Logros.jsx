@@ -379,6 +379,15 @@ function VitrinaTrofeos({ achieved, onClose, genero, weeklyMedals }) {
   )
 }
 
+// Todos los trofeos a pantalla completa, para abrirlos desde otra pantalla (Progreso).
+export function TrophyRoom({ achieved, workouts, onClose }) {
+  const { profile } = useAuthContext()
+  return (
+    <VitrinaTrofeos achieved={achieved} onClose={onClose} genero={profile?.genero ?? ''}
+      weeklyMedals={computeWeeklyMedals(workouts, profile)} />
+  )
+}
+
 // ─── Componente principal ─────────────────────────────────────────────────────
 export default function Logros({ workouts, compact }) {
   const { user, settings, profile } = useAuthContext()

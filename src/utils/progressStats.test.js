@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  computeProgressStats, computeKeyInsight, computeRecords, computeMayorProgreso, computeMasTrabajado,
-  computeTotals, getFatigueStatus, resolvePeriod, pctChange, getWeeklyGoal, groupExercises,
-  computeWeeklyStreak3Plus, computeMonthSummary, formatDaysPerWeek,
+  computeRecords, computeMayorProgreso, computeMasTrabajado, computeTotals, getFatigueStatus, pctChange, getWeeklyGoal,
+  groupExercises, computeWeeklyStreak3Plus, computeMonthSummary, formatDaysPerWeek, workoutVolume, durationMinutes,
 } from './progressStats.js'
 import { addDays, mondayOf } from './weeks.js'
 
@@ -19,238 +18,8 @@ const F = (date, exercises, extra = {}) => wk('fuerza', date, { exercises, ...ex
 const desc = (ws) => [...ws].sort((a, b) => b.date.localeCompare(a.date))
 // n días distintos de entrenamiento (clases) en la semana que empieza en `monday`
 const weekDays = (monday, n) => Array.from({ length: n }, (_, i) => wk('clase', addDays(monday, i), { clase: 'HIIT', duracion: 60 }))
-const stats = (workouts, opts = {}) => computeProgressStats({ workouts: desc(workouts), today: TODAY, period: '4w', ...opts })
-
-describe('períodos y comparación', () => {
-  it('4w: semanas de lunes a domingo, período anterior de igual longitud y variación %', () => {
-    const range = resolvePeriod('4w', TODAY)
-    expect(range.start).toBe(M(3))                 // 3 semanas antes del lunes de esta semana
-    expect(range.end).toBe(TODAY)
-    expect(range.previous.start).toBe(M(7))        // 4 semanas antes del inicio
-    // igual longitud en días: 25 días (11-19 → hoy) y 25 días (09-21 → 10-15)
-    expect(range.previous.end).toBe('2026-10-15')
-
-    const ws = [
-      F('2026-11-10', [ex('glut_01', 'Hip Thrust', [[10, 40]])]),  // M0
-      wk('clase', '2026-11-03'),                                    // M-1
-      wk('cardio', '2026-10-27', { tiempo: 30 }),                   // M-2
-      F('2026-10-20', [ex('glut_01', 'Hip Thrust', [[10, 40]])]),  // M-3
-      wk('clase', '2026-10-14'), wk('clase', '2026-10-07'),         // período anterior (2)
-      wk('clase', '2026-10-16'),                                    // fuera de ambos (después del fin del anterior, antes del inicio actual)
-      wk('clase', '2026-11-14'),                                    // futuro: se ignora
-      { type: 'pausa', date: '2026-11-05' }, { type: 'descanso', date: '2026-11-06' }, // no son entrenamientos reales
-    ]
-    const s = stats(ws)
-    expect(s.range).toEqual({ start: M(3), end: TODAY, weeks: 4 })
-    expect(s.trainings.value).toBe(4)
-    expect(s.trainings.previous).toBe(2)
-    expect(s.trainings.changePct).toBe(100)
-    expect(s.activeDays.value).toBe(4)
-    expect(s.activeDays.previous).toBe(2)
-    expect(s.trainings.series).toHaveLength(4)
-    expect(s.trainings.series.map(w => w.value)).toEqual([1, 1, 1, 1])
-    expect(s.trainings.series[3].partial).toBe(true)
-    expect(s.trainings.series[0].partial).toBe(false)
-  })
-
-  it('12w tiene 12 semanas y su propio período anterior', () => {
-    const s = stats([wk('clase', '2026-11-10'), wk('clase', '2026-08-26')], { period: '12w' })
-    expect(s.trainings.series).toHaveLength(12)
-    expect(s.range.start).toBe(M(11))
-    expect(s.previousRange.start).toBe(M(23))
-    expect(s.trainings.value).toBe(2)
-  })
-
-  it("'all' no tiene comparación y va desde el lunes del primer entrenamiento", () => {
-    const s = stats([wk('clase', '2026-09-30'), wk('clase', '2026-11-10')], { period: 'all' })
-    expect(s.range.start).toBe(mondayOf('2026-09-30'))
-    expect(s.previousRange).toBeNull()
-    for (const k of ['trainings', 'activeDays', 'volume', 'weeksMet', 'duration', 'cardio', 'fatigue']) {
-      expect(s[k].previous).toBeNull()
-      expect(s[k].changePct).toBeNull()
-    }
-    expect(s.trainings.value).toBe(2)
-  })
-
-  it('la variación % es null si el período anterior vale 0 o falta', () => {
-    expect(pctChange(5, 0)).toBeNull()
-    expect(pctChange(5, null)).toBeNull()
-    expect(pctChange(null, 5)).toBeNull()
-    expect(pctChange(15, 10)).toBe(50)
-    expect(pctChange(5, 10)).toBe(-50)
-    const s = stats([wk('clase', '2026-11-10')])
-    expect(s.trainings.previous).toBe(0)
-    expect(s.trainings.changePct).toBeNull()
-  })
-
-  it('días activos cuenta días distintos; entrenamientos cuenta registros', () => {
-    const s = stats([wk('clase', '2026-11-10'), wk('cardio', '2026-11-10'), wk('clase', '2026-11-11')])
-    expect(s.trainings.value).toBe(3)
-    expect(s.activeDays.value).toBe(2)
-  })
-})
-
-describe('volumen de fuerza', () => {
-  it("suma peso × reps de series con unit 'reps' y peso > 0; excluye 'secs', peso 0 y vacío; acepta peso como texto", () => {
-    const s = stats([
-      F('2026-11-10', [
-        ex('glut_01', 'Hip Thrust', [[10, 40], [10, 40], [10, 40]]),        // 1200
-        ex('cua_07', 'Sentadilla isométrica', [[40, 10], [40, 10]]),        // 'secs' con peso: no suma
-        ex('abs_02', 'Plancha con flexión', [[12, 0], [12, '']]),           // sin peso: 0
-        ex('glut_02', 'Hip Thrust a una pierna', [[10, '25'], [10, 25]]),    // texto "25" → 500
-      ]),
-    ])
-    expect(s.volume.value).toBe(1700)
-  })
-
-  it('una alternativa alt-… con el nombre de un ejercicio en segundos tampoco suma volumen', () => {
-    const s = stats([F('2026-11-10', [ex('alt-0-111', 'La Plancha', [[60, 10]])])])
-    expect(s.volume.value).toBe(0)
-  })
-
-  it('serie semanal y variación del volumen', () => {
-    const s = stats([
-      F('2026-11-10', [ex('glut_01', 'Hip Thrust', [[10, 50]])]),            // 500 en M0
-      F('2026-10-20', [ex('glut_01', 'Hip Thrust', [[10, 50]])]),            // 500 en M-3
-      F('2026-10-07', [ex('glut_01', 'Hip Thrust', [[10, 50]])]),            // anterior: 500
-    ])
-    expect(s.volume.value).toBe(1000)
-    expect(s.volume.previous).toBe(500)
-    expect(s.volume.changePct).toBe(100)
-    expect(s.volume.series.map(w => w.value)).toEqual([500, 0, 0, 500])
-  })
-})
-
-describe('semanas cumplidas (objetivo semanal) y semana en curso', () => {
-  const profile = { diasSemana: 3 }
-  it('una semana cumple con días entrenados ≥ profile.diasSemana', () => {
-    const s = stats([...weekDays(M(3), 3), ...weekDays(M(2), 2), ...weekDays(M(1), 4)], { profile })
-    expect(s.goal).toBe(3)
-    expect(s.weeksMet.value).toBe(2)
-    expect(s.weeksMet.series.map(w => w.value)).toEqual([1, 0, 1, 0])
-    expect(s.weeksMet.series.map(w => w.days)).toEqual([3, 2, 4, 0])
-    expect(s.weeksMet.weeksEvaluated).toBe(3) // 3 semanas cerradas; la en curso no cumplió, no cuenta
-  })
-
-  it('la semana en curso cuenta solo si ya se cumplió', () => {
-    const base = [...weekDays(M(1), 3)]
-    const incompleta = stats([...base, ...weekDays(M(0), 2)], { profile })
-    expect(incompleta.weeksMet.value).toBe(1)
-    expect(incompleta.weeksMet.weeksEvaluated).toBe(3)
-    const cumplida = stats([...base, ...weekDays(M(0), 3)], { profile })
-    expect(cumplida.weeksMet.value).toBe(2)
-    expect(cumplida.weeksMet.weeksEvaluated).toBe(4)
-  })
-
-  it('el objetivo sale del perfil y tiene respaldo en 3', () => {
-    expect(getWeeklyGoal({ diasSemana: 5 })).toBe(5)
-    expect(getWeeklyGoal({})).toBe(3)
-    expect(getWeeklyGoal(null)).toBe(3)
-    const s = stats(weekDays(M(1), 4), { profile: { diasSemana: 5 } })
-    expect(s.weeksMet.value).toBe(0)
-  })
-
-  it('compara con el período anterior', () => {
-    const s = stats([...weekDays(M(1), 3), ...weekDays(M(2), 3), ...weekDays(M(5), 3)], { profile })
-    expect(s.weeksMet.value).toBe(2)
-    expect(s.weeksMet.previous).toBe(1)
-    expect(s.weeksMet.changePct).toBe(100)
-  })
-})
-
-describe('duración promedio por sesión', () => {
-  it('fuerza sin durationSeconds (ausente, null o 0) no cuenta como 0: sin datos suficientes → null', () => {
-    const s = stats([
-      F('2026-11-10', [], {}), F('2026-11-04', [], { durationSeconds: null }), F('2026-10-28', [], { durationSeconds: 0 }),
-    ])
-    expect(s.duration.value).toBeNull()
-    expect(s.duration.sessionsWithData).toBe(0)
-    expect(s.duration.sessionsTotal).toBe(3)
-    expect(s.duration.byType.fuerza.sessions).toBe(0)
-  })
-
-  it('promedia solo las sesiones con dato (las demás no bajan el promedio)', () => {
-    const s = stats([
-      F('2026-11-10', [], { durationSeconds: 3600 }), F('2026-11-04', [], { durationSeconds: 3600 }), F('2026-10-28', [], { durationSeconds: 3600 }),
-      F('2026-10-27', []), F('2026-10-26', [], { durationSeconds: null }),
-    ])
-    expect(s.duration.value).toBe(60)
-    expect(s.duration.sessionsWithData).toBe(3)
-    expect(s.duration.sessionsTotal).toBe(5)
-    expect(s.duration.byType.fuerza).toEqual({ value: 60, sessions: 3, sessionsTotal: 5 })
-  })
-
-  it('con menos de 3 sesiones con dato devuelve null pero informa la cantidad', () => {
-    const s = stats([F('2026-11-10', [], { durationSeconds: 3000 }), F('2026-11-04', [], { durationSeconds: 3000 })])
-    expect(s.duration.value).toBeNull()
-    expect(s.duration.sessionsWithData).toBe(2)
-  })
-
-  it('clase usa su duración y cardio su tiempo; promedio global y por tipo', () => {
-    const s = stats([
-      ...[0, 1, 2].map(i => wk('clase', addDays('2026-11-10', -i), { duracion: 45 })),
-      ...[3, 4, 5].map(i => wk('cardio', addDays('2026-11-10', -i), { tiempo: 30 })),
-      ...[6, 7, 8].map(i => F(addDays('2026-11-10', -i), [], { durationSeconds: 3600 })),
-    ])
-    expect(s.duration.byType.clase.value).toBe(45)
-    expect(s.duration.byType.cardio.value).toBe(30)
-    expect(s.duration.byType.fuerza.value).toBe(60)
-    expect(s.duration.value).toBe(45)            // (45×3 + 30×3 + 60×3) / 9
-    expect(s.duration.sessionsWithData).toBe(9)
-  })
-
-  it('cardio con durationSeconds nuevo y con "tiempo" viejo', () => {
-    const s = stats([
-      wk('cardio', '2026-11-10', { durationSeconds: 1800 }), wk('cardio', '2026-11-04', { tiempo: 20 }), wk('cardio', '2026-10-28', { durationSeconds: 3000 }),
-    ])
-    expect(s.duration.byType.cardio.value).toBe(33.3) // (30 + 20 + 50) / 3
-  })
-
-  it('compara contra el período anterior solo si ese también tiene datos suficientes', () => {
-    const cur = [0, 1, 2].map(i => F(addDays('2026-11-10', -i), [], { durationSeconds: 3600 }))
-    const prevOk = [30, 31, 32].map(i => F(addDays('2026-11-10', -i), [], { durationSeconds: 1800 }))
-    expect(stats([...cur, ...prevOk]).duration.changePct).toBe(100)
-    expect(stats([...cur, prevOk[0]]).duration.changePct).toBeNull()
-  })
-})
-
-describe('cardio', () => {
-  it('minutos promedio solo con sesiones que tienen tiempo; cuenta las que tienen y no tienen dato', () => {
-    const s = stats([
-      wk('cardio', '2026-11-10', { durationSeconds: 2400 }),      // 40
-      wk('cardio', '2026-11-04', { tiempo: 20 }),                  // 20 (registro viejo)
-      wk('cardio', '2026-10-28'),                                  // sin tiempo
-      wk('cardio', '2026-10-27', { durationSeconds: null, tiempo: null }), // sin tiempo
-    ])
-    expect(s.cardio.value).toBe(30)
-    expect(s.cardio.withData).toBe(2)
-    expect(s.cardio.withoutData).toBe(2)
-    expect(s.cardio.sessions).toBe(4)
-  })
-
-  it('sin ninguna sesión con tiempo el promedio es null (no 0)', () => {
-    const s = stats([wk('cardio', '2026-11-10'), wk('cardio', '2026-11-04')])
-    expect(s.cardio.value).toBeNull()
-    expect(s.cardio.withData).toBe(0)
-    expect(s.cardio.withoutData).toBe(2)
-  })
-
-  it('serie semanal: null en las semanas sin cardio con tiempo', () => {
-    const s = stats([wk('cardio', '2026-11-10', { tiempo: 30 }), wk('cardio', '2026-10-20', { tiempo: 50 })])
-    expect(s.cardio.series.map(w => w.value)).toEqual([50, null, null, 30])
-  })
-})
 
 describe('cansancio', () => {
-  it('promedio del período y por semana (escala 1-10); ignora vacíos', () => {
-    const s = stats([
-      wk('clase', '2026-11-10', { fatigue: 8 }), wk('clase', '2026-11-11', { fatigue: 6 }),
-      wk('clase', '2026-11-03', { fatigue: 4 }), wk('clase', '2026-11-04', { fatigue: null }), wk('clase', '2026-11-05', { fatigue: '' }),
-    ])
-    expect(s.fatigue.value).toBe(6)
-    expect(s.fatigue.count).toBe(3)
-    expect(s.fatigue.series.map(w => w.value)).toEqual([null, null, 4, 7])
-  })
 
   it('getFatigueStatus: pocos registros → sin-datos aunque sean altos', () => {
     const st = getFatigueStatus(desc([wk('clase', '2026-11-03', { fatigue: 9 }), wk('clase', '2026-11-04', { fatigue: 9 })]), TODAY)
@@ -338,12 +107,6 @@ describe('racha semanal 3+ (total de semanas con 3+ días)', () => {
     expect(computeWeeklyStreak3Plus(undefined, TODAY).total).toBe(0)
   })
 
-  it('está en el resultado de computeProgressStats junto con el resumen del mes', () => {
-    const s = stats([...weekDays(M(1), 3), ...weekDays(M(0), 3)])
-    expect(s.weeklyStreak.total).toBe(2)
-    expect(s.monthSummary.empty).toBe(false)
-    expect(s.streak).toBeUndefined()   // la racha de semanas consecutivas ya no existe
-  })
 })
 
 describe('resumen del mes (dorso de la tarjeta)', () => {
@@ -597,102 +360,35 @@ describe('entrenamientos totales (todo el historial)', () => {
   })
 })
 
-describe('dato clave (5 reglas con prioridad)', () => {
-  const hip = (date, kg, reps = 10, sets = 3, extra = {}) => F(date, [ex('glut_01', 'Hip Thrust', Array.from({ length: sets }, () => [reps, kg]))], extra)
 
-  it('R1 cansancio alto: promedio de las últimas 2 semanas ≥ 7 con al menos 3 registros (máxima prioridad)', () => {
-    const ws = [wk('clase', '2026-10-28', { fatigue: 8 }), wk('clase', '2026-11-03', { fatigue: 8 }), wk('clase', '2026-11-04', { fatigue: 9 }),
-      hip('2026-10-05', 20), hip('2026-11-03', 25)] // también hay un récord de peso (R2), pero R1 gana
-    const s = stats(ws)
-    expect(s.keyInsightRule).toBe('R1')
-    expect(s.keyInsight).toBe('Tu cansancio promedio de las últimas 2 semanas fue 7,5/10. Podés considerar una semana de descarga.')
-    expect(s.keyInsights.map(k => k.rule)).toContain('R2')
+describe('volumen, duración y utilidades', () => {
+  it('volumen: peso × reps solo de series con unit reps y peso > 0; acepta peso como texto', () => {
+    const session = F('2026-11-10', [
+      ex('glut_01', 'Hip Thrust', [[10, 40], [8, '50'], [12, 0], ['', 30]]),
+      ex('x', 'Plancha', [[60, 10]], { unit: 'secs' }),
+    ])
+    expect(workoutVolume(session)).toBe(800)
+    expect(workoutVolume(wk('clase', '2026-11-10'))).toBe(0)
   })
 
-  it('R1 no dispara con menos de 3 registros', () => {
-    const s = stats([wk('clase', '2026-11-03', { fatigue: 10 }), wk('clase', '2026-11-04', { fatigue: 10 })])
-    expect(s.keyInsight).toBeNull()
+  it('duración: fuerza y cardio por durationSeconds, clase por duracion', () => {
+    expect(durationMinutes(wk('fuerza', '2026-11-10', { durationSeconds: 3000 }))).toBe(50)
+    expect(durationMinutes(wk('cardio', '2026-11-10', { durationSeconds: 1800 }))).toBe(30)
+    expect(durationMinutes(wk('clase', '2026-11-10', { duracion: 45 }))).toBe(45)
   })
 
-  it('R2 récord de peso dentro del período', () => {
-    const s = stats([hip('2026-10-05', 20), hip('2026-11-03', 25)])
-    expect(s.keyInsightRule).toBe('R2')
-    expect(s.keyInsight).toBe('Récord nuevo en Hip Thrust: 25 kg (+5 kg sobre tu marca anterior de 20 kg).')
+  it('el cardio viejo deriva la duración de "tiempo"', () => {
+    expect(durationMinutes(wk('cardio', '2026-11-10', { tiempo: 25 }))).toBe(25)
   })
 
-  it('R2 no dispara si el récord es anterior al período, y elige el más reciente si hay varios', () => {
-    expect(stats([hip('2026-08-05', 20), hip('2026-08-12', 25)]).keyInsight).toBeNull()
-    const dos = stats([hip('2026-10-05', 20), hip('2026-10-22', 25), F('2026-11-03', [ex('glut_03', 'Kettlebell swing', [[10, 10]])]), F('2026-11-09', [ex('glut_03', 'Kettlebell swing', [[10, 14]])])])
-    expect(dos.keyInsight).toBe('Récord nuevo en Kettlebell swing: 14 kg (+4 kg sobre tu marca anterior de 10 kg).')
+  it('sin dato de duración devuelve null, nunca 0', () => {
+    for (const w of [wk('fuerza', '2026-11-10'), wk('fuerza', '2026-11-10', { durationSeconds: 0 }), wk('cardio', '2026-11-10'), wk('clase', '2026-11-10')]) {
+      expect(durationMinutes(w)).toBeNull()
+    }
   })
 
-  it('R2 usa coma decimal', () => {
-    const s = stats([hip('2026-10-05', 20), hip('2026-11-03', 22.5)])
-    expect(s.keyInsight).toBe('Récord nuevo en Hip Thrust: 22,5 kg (+2,5 kg sobre tu marca anterior de 20 kg).')
-  })
-
-  it('R3 mejor tiempo en un ejercicio en segundos (supera el máximo previo al período)', () => {
-    const plancha = (date, s) => F(date, [ex('cor_01', 'La Plancha', [[s, '']])])
-    const s = stats([plancha('2026-10-05', 60), plancha('2026-11-03', 70)])
-    expect(s.keyInsightRule).toBe('R3')
-    expect(s.keyInsight).toBe('Aguantaste 70 seg en La Plancha, tu mejor marca (antes 60 seg).')
-    expect(stats([plancha('2026-10-05', 60), plancha('2026-11-03', 60)]).keyInsight).toBeNull()
-    expect(stats([plancha('2026-11-03', 70)]).keyInsight).toBeNull() // sin marca previa al período
-  })
-
-  it('R3 compara solo con el mismo peso', () => {
-    const iso = (date, s, kg) => F(date, [ex('cua_07', 'Sentadilla isométrica', [[s, kg]])])
-    const mismoPeso = stats([iso('2026-10-05', 30, 10), iso('2026-11-03', 45, 10)])
-    expect(mismoPeso.keyInsights.map(k => k.rule)).toContain('R3')
-    const otroPeso = stats([iso('2026-10-05', 30, 10), iso('2026-11-03', 45, 15)])
-    expect(otroPeso.keyInsights.map(k => k.rule)).not.toContain('R3')
-  })
-
-  it('R4 variación de volumen (≥ 10 %, al menos 2 sesiones con volumen en cada período)', () => {
-    const prev = [hip('2026-10-01', 50, 8), hip('2026-10-08', 50, 8)]
-    const cur = [hip('2026-10-22', 50, 10), hip('2026-10-29', 50, 10)]
-    const s = stats([...prev, ...cur])
-    expect(s.keyInsightRule).toBe('R4')
-    expect(s.keyInsight).toBe('Tu volumen de fuerza subió un 25 % frente a las 4 semanas anteriores.')
-    const baja = stats([...[hip('2026-10-01', 50, 10), hip('2026-10-08', 50, 10)], ...[hip('2026-10-22', 50, 8), hip('2026-10-29', 50, 8)]])
-    expect(baja.keyInsight).toBe('Tu volumen de fuerza bajó un 20 % frente a las 4 semanas anteriores.')
-  })
-
-  it('R4 menciona la semana de descarga y no dispara con menos de 2 sesiones, con cambio chico o en "all"', () => {
-    const prev = [hip('2026-10-01', 50, 8), hip('2026-10-08', 50, 8)]
-    const conDescarga = stats([...prev, hip('2026-10-22', 50, 10, 3, { deload: true }), hip('2026-10-29', 50, 10)])
-    expect(conDescarga.keyInsight).toBe('Tu volumen de fuerza subió un 25 % frente a las 4 semanas anteriores (incluye semana de descarga).')
-    expect(stats([...prev, hip('2026-10-29', 50, 10)]).keyInsight).toBeNull()
-    expect(stats([...prev, hip('2026-10-22', 50, 8, 3), hip('2026-10-29', 50, 8, 3)]).keyInsight).toBeNull() // 0 %
-    expect(stats([...prev, hip('2026-10-22', 50, 10), hip('2026-10-29', 50, 10)], { period: 'all' }).keyInsights.map(k => k.rule)).not.toContain('R4')
-    const enorme = stats([...prev, hip('2026-10-22', 50, 30), hip('2026-10-29', 50, 30)])
-    expect(enorme.keyInsight).toBe('Tu volumen de fuerza subió más de un 200 % frente a las 4 semanas anteriores.')
-  })
-
-  it('R5 constancia: semanas cumplidas del período (la semana en curso cuenta solo si ya se cumplió), con al menos 4 semanas', () => {
-    const profile = { diasSemana: 3 }
-    const todas = stats([...[3, 2, 1, 0].flatMap(n => weekDays(M(n), 3))], { profile })
-    expect(todas.keyInsightRule).toBe('R5')
-    expect(todas.keyInsight).toBe('¡Cumpliste tu objetivo de 3 días las 4 semanas!')
-    const algunas = stats([...[5, 4, 3, 2, 1].flatMap(n => weekDays(M(n), 3))], { profile, period: '12w' })
-    expect(algunas.keyInsight).toBe('Cumpliste tu objetivo de 3 días en 5 de 11 semanas.')
-    // en 4w con la semana en curso sin cumplir solo hay 3 semanas evaluadas → no dispara
-    expect(stats([...[3, 2, 1].flatMap(n => weekDays(M(n), 3))], { profile }).keyInsight).toBeNull()
-    // ninguna semana cumplida → no dispara
-    expect(stats(weekDays(M(5), 1), { profile, period: '12w' }).keyInsight).toBeNull()
-  })
-
-  it('prioridad: R2 gana a R5 y a R4; sin nada → null', () => {
-    const profile = { diasSemana: 3 }
-    const con = stats([...[3, 2, 1, 0].flatMap(n => weekDays(M(n), 3)), hip('2026-10-05', 20), hip('2026-11-03', 25)], { profile })
-    expect(con.keyInsights.map(k => k.rule)).toEqual(['R2', 'R5'])
-    expect(con.keyInsightRule).toBe('R2')
-    expect(stats([]).keyInsight).toBeNull()
-    expect(computeKeyInsight({ workouts: [], today: TODAY })).toBeNull()
-  })
-
-  it('es determinístico: mismos datos, misma frase', () => {
-    const ws = [hip('2026-10-05', 20), hip('2026-11-03', 25)]
-    expect(stats(ws).keyInsight).toBe(stats(ws).keyInsight)
+  it('variación % y objetivo semanal', () => {
+    expect([pctChange(12, 10), pctChange(5, 0), pctChange(null, 10)]).toEqual([20, null, null])
+    expect([getWeeklyGoal({ diasSemana: 5 }), getWeeklyGoal({}), getWeeklyGoal(null)]).toEqual([5, 3, 3])
   })
 })

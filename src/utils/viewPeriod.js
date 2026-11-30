@@ -1,4 +1,4 @@
-// Período seleccionado en Progreso ("Este mes" · "3 meses" · "Todo") y ventanas de fechas. Funciones PURAS.
+// Período seleccionado en Progreso y en running, y ventanas de fechas. Funciones PURAS.
 // Lo comparten progressView.js (Constancia, fuerza, cuerpo) y running.js. Documentado en LOGICA_TECNICA.md (sección 29).
 //
 // Convenciones: solo cuentan los workouts REAL_WORKOUT_TYPES con fecha, nunca los futuros; semanas de lunes a domingo;
@@ -15,16 +15,27 @@ export const MONTH_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ag
 export const realWorkouts = (workouts, today) =>
   (workouts ?? []).filter(w => w && w.date && REAL.has(w.type) && w.date <= today)
 
+// weeks: períodos de N semanas que terminan en la semana en curso. text: cómo se nombra dentro de una frase.
 export const VIEW_PERIODS = [
-  { key: 'month', label: 'Este mes', weeks: null },
-  { key: '13w',   label: '3 meses',  weeks: 13 },
-  { key: 'all',   label: 'Todo',     weeks: null },
+  { key: 'lastWeek',  label: 'Semana pasada',    text: 'la semana pasada',  weeks: null },
+  { key: '15d',       label: 'Últimos 15 días',  text: 'últimos 15 días',   weeks: null },
+  { key: 'month',     label: 'Este mes',         text: 'este mes',          weeks: null },
+  { key: 'lastMonth', label: 'Mes pasado',       text: 'el mes pasado',     weeks: null },
+  { key: '13w',       label: '3 meses',          text: 'últimos 3 meses',   weeks: 13 },
+  { key: '26w',       label: '6 meses',          text: 'últimos 6 meses',   weeks: 26 },
+  { key: '52w',       label: 'Año',              text: 'último año',        weeks: 52 },
+  { key: 'all',       label: 'Todo',             text: 'todo el historial', weeks: null },
 ]
 
 export const DEFAULT_VIEW_PERIOD = 'month'
 
 // Una clave de período válida o el valor por defecto ("Este mes"): protege contra estados viejos (p. ej. '4w').
 export const normalizeViewPeriod = (key) => (VIEW_PERIODS.some(p => p.key === key) ? key : DEFAULT_VIEW_PERIOD)
+
+export const periodText = (key) => VIEW_PERIODS.find(p => p.key === normalizeViewPeriod(key)).text
+
+// Los gráficos agrupan por mes en los períodos largos y por semana en el resto.
+export const isMonthlyPeriod = (key) => key === '52w' || key === 'all'
 
 const pad2 = (n) => String(n).padStart(2, '0')
 const daysInMonth = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate() // m = 1..12
@@ -52,26 +63,48 @@ export function monthStretch(today) {
   }
 }
 
-// 'month': ver monthStretch (el período anterior es el mismo tramo del mes anterior).
-// '13w': las 13 semanas que terminan en la semana en curso (la última es parcial, llega hasta hoy); el período anterior
-// termina el día anterior al inicio y dura LO MISMO en días (comparación pareja aunque la semana en curso esté a medias).
-// 'all': desde el lunes del primer entrenamiento hasta hoy, sin comparación.
+// Cada período se compara contra el anterior de igual duración:
+//   'lastWeek'   lunes a domingo de la última semana completa, contra la semana previa.
+//   '15d'        hoy y los 14 días previos, contra los 15 días anteriores.
+//   'month'      ver monthStretch (el mismo tramo del mes anterior).
+//   'lastMonth'  el mes calendario anterior completo, contra el mes previo completo.
+//   '13w' | '26w' | '52w'  las N semanas que terminan en la semana en curso (la última es parcial, llega hasta hoy); el
+//                anterior empieza N semanas antes y dura LO MISMO en días (comparación pareja con la semana a medias).
+//   'all'        desde el lunes del primer entrenamiento hasta hoy, sin comparación.
 export function resolveViewPeriod(key, today, workouts = []) {
+  const out = (k, start, end, previous, weeks = null) => ({ key: k, weeks, start, end, previous })
+
   if (key === 'month') {
     const st = monthStretch(today)
-    return { key: 'month', weeks: null, start: st.start, end: st.end, previous: st.previous, prevFull: st.prevFull }
+    return { ...out('month', st.start, st.end, st.previous), prevFull: st.prevFull }
+  }
+  if (key === 'lastWeek') {
+    const start = addDays(mondayOf(today), -7)
+    return out(key, start, addDays(start, 6), { start: addDays(start, -7), end: addDays(start, -1) })
+  }
+  if (key === '15d') {
+    const start = addDays(today, -14)
+    return out(key, start, today, { start: addDays(start, -15), end: addDays(start, -1) })
+  }
+  if (key === 'lastMonth') {
+    const { prevFull } = monthStretch(today)
+    return out(key, prevFull.start, prevFull.end, monthStretch(prevFull.start).prevFull)
   }
   const n = VIEW_PERIODS.find(p => p.key === key)?.weeks
   if (!n) {
     const real = realWorkouts(workouts, today)
     const first = real.length ? real.reduce((min, w) => (w.date < min ? w.date : min), real[0].date) : today
-    return { key: 'all', weeks: null, start: mondayOf(first), end: today, previous: null }
+    return out('all', mondayOf(first), today, null)
   }
   const start = addDays(mondayOf(today), -7 * (n - 1))
   const length = daysBetween(start, today) + 1
   const prevStart = addDays(start, -7 * n)
-  return { key, weeks: n, start, end: today, previous: { start: prevStart, end: addDays(prevStart, length - 1) } }
+  return out(key, start, today, { start: prevStart, end: addDays(prevStart, length - 1) }, n)
 }
+
+// Semanas lunes-domingo enteras dentro de la ventana y ya cerradas (nunca la semana en curso).
+export const completeWeeksOf = (range, today) =>
+  weekStartsOf(range).filter(ws => ws >= range.start && addDays(ws, 6) <= range.end && ws < mondayOf(today))
 
 // Filtra los entrenamientos reales de una ventana [start, end].
 export const workoutsInRange = (workouts, range, today) =>

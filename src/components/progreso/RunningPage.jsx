@@ -7,6 +7,7 @@ import { normalizeViewPeriod } from '../../utils/progressView'
 import { computeRunningDetail, dateLabel, weekLabel } from '../../utils/running'
 import { formatKm, formatNumber } from '../../utils/format'
 import { formatPace, formatDuration } from '../../utils/cardio'
+import { DELTA_COLORS } from '../../utils/delta'
 import { ProgressCard, SectionTitle } from './ProgressUI'
 import PeriodSelector from './PeriodSelector'
 import KmBarsChart from './KmBarsChart'
@@ -130,8 +131,8 @@ export function RunningView({ d, period, onPeriod, onBack, today }) {
                       Ritmo promedio <span className="font-semibold">{formatPace(d.pace)}</span>
                     </p>
                     {d.comparison && (
-                      <p className={`-mt-2 mb-3 text-xs font-medium ${d.comparison.direction === 'better' ? 'text-app-green-light' : 'text-app-muted'}`}>
-                        {d.comparison.direction === 'better' ? '↑ ' : ''}{d.comparison.text}
+                      <p className="-mt-2 mb-3 text-xs font-medium" style={{ color: DELTA_COLORS[d.comparison.direction] }}>
+                        {d.comparison.direction === 'better' ? '↓ ' : d.comparison.direction === 'worse' ? '↑ ' : ''}{d.comparison.text}
                       </p>
                     )}
                     <PaceChart series={d.series} axis={d.paceAxis} />

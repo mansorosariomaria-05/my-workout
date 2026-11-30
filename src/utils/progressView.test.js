@@ -116,7 +116,7 @@ describe('"Este mes": comparación con el mismo tramo del mes anterior', () => {
         wk('clase', '2026-10-08'), wk('clase', '2026-10-13'), wk('clase', '2026-10-20')]          // 13 y 20 de octubre: después del 12
       expect(row(computeMonthReport(ws, TODAY), 'days')).toMatchObject({ current: 3, previous: 1, currentText: '3', previousText: '1', diff: 2, dir: 'up', tone: 'better', diffText: '↑ 2' })
     })
-    it('empeora en gris (nunca rojo) con flecha hacia abajo', () => {
+    it('empeora en coral con flecha hacia abajo', () => {
       const ws = [wk('clase', '2026-11-02'), wk('clase', '2026-10-02'), wk('clase', '2026-10-05'), wk('clase', '2026-10-09')]
       expect(row(computeMonthReport(ws, TODAY), 'days')).toMatchObject({ diff: -2, dir: 'down', tone: 'worse', diffText: '↓ 2' })
     })
@@ -174,11 +174,11 @@ describe('"Este mes": comparación con el mismo tramo del mes anterior', () => {
 
   describe('fila "Esfuerzo promedio"', () => {
     const fat = (date, fatigue) => wk('clase', date, { fatigue })
-    it('siempre neutral (muted), también cuando sube o baja', () => {
+    it('menos es mejor: si sube es peor (coral) y si baja es mejor (verde)', () => {
       const sube = computeMonthReport([fat('2026-11-02', 8), fat('2026-11-05', 6), fat('2026-10-03', 6)], TODAY)
-      expect(row(sube, 'effort')).toMatchObject({ current: 7, previous: 6, currentText: '7,0', previousText: '6,0', dir: 'up', tone: 'neutral', diffText: '↑ 1,0' })
+      expect(row(sube, 'effort')).toMatchObject({ current: 7, previous: 6, currentText: '7,0', previousText: '6,0', dir: 'up', tone: 'worse', color: '#E57373', diffText: '↑ 1,0' })
       const baja = computeMonthReport([fat('2026-11-02', 5), fat('2026-10-03', 8)], TODAY)
-      expect(row(baja, 'effort')).toMatchObject({ dir: 'down', tone: 'neutral', diffText: '↓ 3,0' })
+      expect(row(baja, 'effort')).toMatchObject({ dir: 'down', tone: 'better', color: '#4ade80', diffText: '↓ 3,0' })
     })
     it('promedio con 1 decimal; ignora vacíos y no usa el resto del mes anterior', () => {
       const ws = [fat('2026-11-02', 7), fat('2026-11-05', 8), fat('2026-11-06', null), fat('2026-11-07', ''), fat('2026-10-03', 6), fat('2026-10-20', 10)]
@@ -186,7 +186,7 @@ describe('"Este mes": comparación con el mismo tramo del mes anterior', () => {
     })
     it('con dato en un solo mes se muestra, sin diferencia', () => {
       const r = row(computeMonthReport([fat('2026-11-02', 7)], TODAY), 'effort')
-      expect(r).toMatchObject({ currentText: '7,0', previousText: '—', diff: null, diffText: '', tone: 'neutral' })
+      expect(r).toMatchObject({ currentText: '7,0', previousText: '—', diff: null, diffText: 'sin datos previos', tone: 'no-data' })
     })
   })
 
@@ -206,10 +206,10 @@ describe('"Este mes": comparación con el mismo tramo del mes anterior', () => {
     it('el esfuerzo se oculta si falta en ambos meses', () => {
       expect(row(computeMonthReport([wk('clase', '2026-11-02'), wk('clase', '2026-10-02')], TODAY), 'effort')).toBeUndefined()
     })
-    it('ningún tono es rojo', () => {
+    it('cada fila trae uno de los tonos del helper de comparación', () => {
       const ws = [wk('clase', '2026-11-02', { fatigue: 9 }), wk('clase', '2026-10-02', { fatigue: 3 }), wk('clase', '2026-10-03'), run('2026-10-04', 5, 1600)]
       const tones = computeMonthReport(ws, TODAY).rows.map(r => r.tone)
-      tones.forEach(tone => expect(['better', 'worse', 'same', 'neutral']).toContain(tone))
+      tones.forEach(tone => expect(['better', 'worse', 'same', 'new', 'no-data']).toContain(tone))
     })
   })
 
@@ -473,8 +473,17 @@ describe('resumen por período', () => {
   const press = (date, weight) => F(date, [ex('press_01', 'Press', [[8, weight]]), ex('rem_01', 'Remo', [[8, weight]]), ex('sent_01', 'Sentadilla', [[8, weight]])])
   const GOAL = 4
 
-  it('la vista "Este mes" es en vivo: no tiene resumen', () => {
-    expect(computePeriodSummary([wk('clase', '2026-11-10')], 'month', TODAY, GOAL)).toBeNull()
+  it('hay resumen para todos los períodos, con su etiqueta', () => {
+    const ws = [wk('clase', '2026-11-10'), wk('clase', '2026-11-03'), wk('clase', '2026-10-05')]
+    const labels = ['lastWeek', '15d', 'month', 'lastMonth', '13w', '26w', '52w'].map(k => computePeriodSummary(ws, k, TODAY, GOAL).label)
+    expect(labels).toEqual(['Semana pasada', 'Últimos 15 días', 'Este mes', 'Octubre', 'Últimos 3 meses', 'Últimos 6 meses', 'Último año'])
+  })
+
+  it('las semanas completas son solo las enteras dentro del período', () => {
+    const ws = [wk('clase', '2026-11-03'), wk('clase', '2026-10-05')]
+    expect(computePeriodSummary(ws, 'lastWeek', TODAY, GOAL).weeks).toMatchObject({ evaluated: 1, activeWeeks: 1, avgDays: 1 })
+    // Octubre 2026: semanas enteras del 5, 12 y 19 (la del 28/9 empieza antes y la del 26/10 termina en noviembre).
+    expect(computePeriodSummary(ws, 'lastMonth', TODAY, GOAL).weeks.evaluated).toBe(3)
   })
 
   describe('constancia (semanas completas, días distintos)', () => {

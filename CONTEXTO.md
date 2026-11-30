@@ -52,15 +52,21 @@ src/
       WeekCalendar.jsx         # Calendario semanal — tocar un día con check abre el detalle (solo lectura) de ese día
 
     progreso/                  # Pantalla Progreso: solo análisis (ver sección "Pantalla Progreso")
-      ProgresoPage.jsx         # Una sola pantalla con scroll: encabezado, selector de período y los bloques
-      ProgressUI.jsx           # ProgressCard (Card + borde) y SectionTitle compartidos por todos los bloques (también los usa Historial)
-      ConstanciaBlock.jsx      # Bloque protagonista: mes vs. mes anterior, racha, gráfico de barras por período
+      ProgresoPage.jsx         # Una sola pantalla con scroll: orden de secciones (ver "Pantalla Progreso")
+      ProgressUI.jsx           # ProgressCard, SectionTitle, Delta y Sparkline compartidos por todos los bloques (también los usa Historial)
+      NumbersGrid.jsx          # "Tus números": racha actual y mejor, entrenamientos y tiempo del período
+      ConstanciaSection.jsx    # Semana en curso, "Ver calendario" y barras del período
+      ConstanciaChart.jsx      # Barras de días entrenados
+      EvolutionCards.jsx       # Tarjetas Fuerza, Cardio y Bienestar
+      SinceStart.jsx           # "Desde el inicio"
+      AchievementsCard.jsx     # Último logro y "Ver todos los logros"
+      PeriodResume.jsx         # Resumen del período (mes en vivo o resumen de cierre)
+      RecentSessions.jsx       # Últimas 5 sesiones
       StrengthBlock.jsx        # "Más fuerte que antes": ranking de progreso de peso; abre ExerciseProgress en un Modal
-      RunningBlock.jsx         # "Tu running": km del período, carreras, ritmo, tendencia y mini gráfico; abre /progreso/running
       RunningPage.jsx          # Pantalla de detalle de running (RunningPage = contenedor, RunningView = presentación)
       RunningCharts.jsx        # Gráficos de ritmo (eje Y invertido + media móvil) y de esfuerzo, con el mismo eje X
-      KmBarsChart.jsx          # Barras de km por semana o por mes (versión compacta para el bloque)
-      PeriodSelector.jsx       # Segmented control "Este mes · 3 meses · Todo" (Progreso y running)
+      KmBarsChart.jsx          # Barras de km por semana o por mes
+      PeriodSelector.jsx       # Chips de período con scroll horizontal (Progreso y running)
       BodyBlock.jsx            # "Cómo está tu cuerpo": esfuerzo percibido promedio, nivel y tendencia
       FatigueChart.jsx         # Gráfico de línea del promedio semanal de esfuerzo (lo usa BodyBlock)
       ExerciseProgress.jsx     # Progresión de peso por ejercicio (buscador + gráfico); acepta initialExerciseId
@@ -117,11 +123,13 @@ src/
     homeNotices.js             # Cola de avisos de Inicio (orden, uno por vez, una vez por sesión). Puro; con pruebas
     weeks.js                   # Aritmética pura de fechas YYYY-MM-DD y semanas lunes-domingo (addDays, mondayOf, ...)
     historyView.js             # Cálculos de la pestaña Historial: lista de sesiones, agrupación por mes y marca de PR. Puro; con pruebas en historyView.test.js
-    viewPeriod.js              # Período de Progreso (month / 13w / all): VIEW_PERIODS, resolveViewPeriod, workoutsInRange, weekStartsOf. Lo comparten progressView.js y running.js
+    viewPeriod.js              # Períodos (semana pasada, 15 días, mes, mes pasado, 3/6 meses, año, todo) y sus ventanas. Con pruebas
+    delta.js                   # Comparación contra el período anterior (colores y textos). Con pruebas
+    progressOverview.js        # Métricas de las tarjetas de Progreso y "Desde el inicio". Con pruebas
     running.js                 # Seguimiento de running: carreras válidas, ritmo por total, rangos, comparaciones, media móvil, conclusión, récords, resumen y detalle. Puro; con pruebas en running.test.js
     progressView.js            # Cálculos de la pantalla Progreso: período seleccionado, comparación mensual, barras de constancia, ranking de progreso de peso, esfuerzo percibido. Puro; con pruebas en progressView.test.js
     format.js                  # Formato de números (es-AR): formatKg, formatDeltaKg, formatPct, formatPercent, formatScore, formatNumber, formatKm, diffKg. Todo número visible pasa por acá
-    progressStats.js           # MÓDULO ÚNICO de cálculos de Progreso (períodos 4w/12w/all, indicadores, récords, mayor progreso, más trabajado, totales, cansancio, dato clave). Puro; con pruebas en progressStats.test.js
+    progressStats.js           # Récords, agrupación de ejercicios, volumen y duración de sesión, totales, cansancio, "semanas con 3+ días". Con pruebas
     sessionDuration.js         # Duración real de la sesión de fuerza: precarga del cronómetro, conversión y lectura segura
     progressSet.js             # Serie de progreso (fila verde) del registro: opciones [+ peso | + reps], precarga por cantidad base (isExtra) y limpieza al guardar. Pura, con pruebas
     inactivity.js              # getInactivityInfo(profile) — aviso de inactividad
@@ -444,7 +452,7 @@ Display: modo `compact` (4 más recientes en home) y modo vitrina (modal con gri
 
 **`computeStreak()`** (`utils/streak.js`): **la usan Inicio y Progreso** (tarjeta de racha, historial y aviso de racha cortada); los logros no la usan. Regla **estricta, sin comodín**: semanas de 3+ días suman; de 1-2 días son neutras y cierran el bloque de semanas vacías; las vacías justificadas como `viaje`, `enfermedad` o `lesion` son neutras (máximo 3 por bloque de vacías consecutivas); la **1ª semana vacía sin justificar** (o respondida como `otro`, o la 4ª justificada del bloque) vuelve la racha a 0; la semana en curso nunca cuenta como vacía. Firma: `computeStreak(workouts, semanasJustificadas = {}, today)`, donde `semanasJustificadas` es `profile.semanasJustificadas` (`{ lunes: motivo }`, solo lectura: la app ya no registra motivos). Devuelve `{ current, record, history, currentInicio, currentFin }` (cada racha de `history`: `{ inicio, fin, semanas, corte, motivo }`). Ver `LOGICA_TECNICA.md` secciones 1 y 26.
 
-**Módulo de cálculos de Progreso** (`utils/progressStats.js`, `LOGICA_TECNICA.md` sección 26): fuente única del total "semanas con 3+ días", de los **récords** (métrica principal por ejercicio: kg, seg o reps; los usa el logro "Superaste 3 PRs") y del **estado de cansancio** (`getFatigueStatus`: promedio de las últimas 2 semanas completas ≥ 7 con ≥ 3 registros; lo usa la sugerencia de descarga). Los ejercicios se agrupan por id del catálogo o por nombre normalizado (las alternativas `alt-…` no fragmentan el historial). Las pruebas automáticas (`npm test`, vitest) cubren el módulo.
+**Módulo de cálculos de Progreso** (`utils/progressStats.js`; `resolvePeriod` y `computeProgressStats` se eliminaron, `LOGICA_TECNICA.md` sección 26): fuente única del total "semanas con 3+ días", de los **récords** (métrica principal por ejercicio: kg, seg o reps; los usa el logro "Superaste 3 PRs") y del **estado de cansancio** (`getFatigueStatus`: promedio de las últimas 2 semanas completas ≥ 7 con ≥ 3 registros; lo usa la sugerencia de descarga). Los ejercicios se agrupan por id del catálogo o por nombre normalizado (las alternativas `alt-…` no fragmentan el historial). Las pruebas automáticas (`npm test`, vitest) cubren el módulo.
 
 **Objetivo semanal:** `profile.diasSemana` (2 a 6, valor inicial 4 en el onboarding, respaldo 3). El anillo de Inicio se llena con ese objetivo.
 
@@ -454,29 +462,27 @@ Display: modo `compact` (4 más recientes en home) y modo vitrina (modal con gri
 
 ## Pantalla Progreso
 
-Una sola pantalla con scroll (`pages/Progreso.jsx` → `components/progreso/ProgresoPage.jsx`), sin tabs, enfocada en el **análisis**. El calendario y la lista de sesiones viven en la pestaña **Historial** (`/historial`). Los cálculos viven en `utils/progressView.js` (puro) y todo número pasa por `utils/format.js`. Detalle de cada fórmula en `LOGICA_TECNICA.md`, sección 29.
+Una sola pantalla con scroll (`pages/Progreso.jsx` → `components/progreso/ProgresoPage.jsx`), mobile-first (máx. 430 px). Los cálculos son puros (`utils/progressOverview.js`, `progressView.js`, `running.js`, `delta.js`) y todo número pasa por `utils/format.js`. Fórmulas en `LOGICA_TECNICA.md`, sección 29.
+
+**Selector de período** (chips con scroll horizontal): Semana pasada · Últimos 15 días · **Este mes** (por defecto) · Mes pasado · 3 meses · 6 meses · Año · Todo. Cada uno se compara contra el anterior de igual duración; en "Todo" no hay comparaciones. Colores: verde `#4ade80` mejora, coral `#E57373` empeora (en ritmo y esfuerzo, bajar es mejorar), "sin datos previos" y "= igual" en gris, "nuevo" si antes era 0.
 
 Orden de arriba hacia abajo:
-1. **Encabezado**: "Tu progreso", línea muted con el histórico ("77 entrenamientos · 7 meses entrenando") y la frase motivacional (solo si es corta).
-2. **Selector de período** (segmented control): "Este mes" · "3 meses" · "Todo" (por defecto "Este mes"). "Este mes" va del día 1 del mes en curso hasta hoy y **todas sus comparaciones son contra el mismo tramo del mes anterior** (del 1 al mismo día; si el mes anterior es más corto, hasta su último día). Afecta la tarjeta de Constancia (contenido y gráfico) y los bloques "Más fuerte que antes", "Tu running" y "Cómo está tu cuerpo"; no afecta la racha ni su historial.
-3. **Constancia** (`ConstanciaBlock`, la tarjeta grande) **responde al período**. **Este mes = en vivo**: etiqueta "NOVIEMBRE VS OCTUBRE · DEL 1 AL 15", número grande con los **días entrenados** en el mes (días distintos) y debajo "días entrenados en noviembre", "N de 4 días esta semana"; debajo, la **comparación en filas** contra el mismo tramo del mes anterior (días entrenados, km corridos, récords de peso y esfuerzo promedio; dato actual, dato anterior y diferencia con flecha; mejora en verde, empeora en gris, el esfuerzo siempre neutral, nunca rojo; una fila se oculta si vale 0 en ambos meses) y una línea chica con el mes anterior completo ("Octubre completo: 12 días · 25,3 km"). Cálculo en `computeMonthReport`. **3 meses y Todo = resumen de cierre** (`computePeriodSummary`): etiqueta ("ÚLTIMOS 3 MESES" / "DESDE ABRIL"), titular generado por reglas (objetivo sostenido > subió peso en 3+ ejercicios > mejoró el ritmo > hábito mantenido) y filas de apoyo: constancia (días por semana promedio y semanas que cumplen el objetivo), qué entrenaste (barra segmentada con %), fuerza, cardio (running) y, solo en Todo, mejor mes. Sin estado de la semana (es info del presente). Debajo, en todas las vistas, el gráfico de barras de **días distintos** entrenados apilados por tipo con línea punteada en `profile.diasSemana`; en "Este mes" son las semanas de los dos meses (hasta 12), separadas por una línea fina y con el nombre de cada mes debajo.
-- **Tu racha e Historial de rachas** (`StreakSection`, entre Constancia y "Más fuerte que antes"): la tarjeta de racha con dorso "Este mes" y un **ranking de las mejores rachas**, sin fechas de corte ni motivos. Mensaje motivador según la racha actual ("Estás en tu mejor racha…", "Tu récord es de X semanas. Estás a N de igualarlo.", "Ya lograste X semanas seguidas…"), podio 🥇🥈🥉 (1.º en oro al medio; semanas en grande, rango "mar – jun 2026" y "En curso"), y el resto en "Ver todas las rachas" (plegado). Orden: más semanas primero; empate, la más reciente.
-4. **Más fuerte que antes** (`StrengthBlock`): hasta 5 ejercicios con mayor progreso de peso en el período; tocar una fila abre `ExerciseProgress` en un Modal; "Ver todos los ejercicios" abre el buscador.
-5. **Tu running** (`RunningBlock`, debajo de "Más fuerte que antes", respeta el período): km del período como número protagonista, cantidad de carreras, ritmo promedio y tendencia contra el período anterior (solo con ≥ 3 carreras de ritmo válido en cada uno; verde si mejora, gris si no, nunca rojo) y un mini gráfico de km por semana (por mes en "Todo"). Con menos de 2 carreras en el período muestra un estado vacío amable. **Tocarlo abre `/progreso/running`** (con el período elegido). Reglas en `utils/running.js` (`LOGICA_TECNICA.md`, sección 31).
-6. **Cómo está tu cuerpo** (`BodyBlock` + `FatigueChart`): esfuerzo percibido promedio (campo `fatigue`), nivel (Liviano / Moderado / Alto), tendencia vs. el período anterior y gráfico semanal. Nunca rojo ni 🔥.
+1. **Encabezado** "Tu progreso", subtítulo motivador, histórico y el selector.
+2. **Tus números** (2×2): Racha actual 🔥, Mejor racha 🏆, Entrenamientos y Tiempo entrenado (con comparación).
+3. **Constancia**: la semana en curso (puntos L a D, "N/M" según `profile.diasSemana`), "Ver calendario" y barras del período.
+4. **Evolución del rendimiento** (tarjetas apiladas): **Fuerza** (volumen, récords, mini barras, "Ver fuerza" despliega "Más fuerte que antes" y el detalle por ejercicio), **Cardio** (km, ritmo, mini línea, "Ver cardio" → `/progreso/running`) y **Bienestar** (esfuerzo, nivel, mini línea, "Ver bienestar" despliega "Cómo está tu cuerpo").
+5. **Desde el inicio**: mejora promedio de fuerza, racha actual vs. promedio de las pasadas y ritmo de las últimas 3 carreras vs. las primeras 3.
+6. **Logros**: tarjeta con borde dorado, último logro y "Ver todos los logros".
+7. **Tu racha** (tarjeta con dorso "Este mes") e **Historial de rachas**: ranking sin fechas de corte ni motivos, con mensaje motivador, podio 🥇🥈🥉 y "Ver todas las rachas".
+8. **Resumen del período**: en "Este mes", comparación con el mismo tramo del mes anterior; en el resto, titular y datos de apoyo.
+9. **Últimas sesiones**: las 5 más recientes y "Ver historial completo".
 
-El calendario mensual y la lista de sesiones **ya no están en Progreso**: se movieron a la pestaña Historial. Ningún texto de Progreso apunta a un historial interno.
-
-Reglas visuales de la pantalla: todas las tarjetas son `Card` (`ProgressCard`) con fondo surface, mismo borde y radio (la de Constancia es más grande, `p-5`); títulos de sección en mayúsculas pequeñas muted; un solo número protagonista por bloque; verde-light = mejora, ámbar = alerta, violeta = acento; sin coral; emojis solo 🔥 (racha), 🏆 (récords) y 🥇🥈🥉 (podio de rachas).
-
-Eliminados en este rediseño: las tarjetas "Tu camino" y "Tus victorias" (`CaminoCard`, `VictoriaCard`), "Esta semana" (`WeekRow`), "Principales progresiones", y los indicadores de días únicos, % de mayor progreso, ejercicio más trabajado, PRs históricos y fatiga como "victoria". `WorkoutHistorial.jsx` (calendario + historial) pasó a llamarse `MonthCalendar.jsx` y, junto con la lista de sesiones (antes `UltimasSesiones.jsx`, hoy `SessionList.jsx`), se mudó a `components/historial/`.
-
-
+Reglas visuales: tarjetas `Card` (`ProgressCard`) con fondo surface y borde sutil; títulos de sección en mayúsculas pequeñas muted; acento violeta; emojis 🔥 🏆 🥇🥈🥉 y los de las tres tarjetas de rendimiento (💪 🏃 🌿). Probar a 320 y 430 px.
 
 ### Pantalla de running (`/progreso/running`)
 
 Ruta anidada en el mismo `Layout` (`pages/ProgresoRunning.jsx` → `components/progreso/RunningPage.jsx`); la barra inferior sigue marcando Progreso. Encabezado con botón volver (vuelve a `/progreso` conservando el período), título "Running" y el mismo selector de período, que arranca con el que estaba elegido en Progreso. Todo el cálculo está en `computeRunningDetail` (`utils/running.js`). Secciones de arriba hacia abajo, con las mismas tarjetas y títulos que Progreso y el verde de cardio de `TYPE_COLORS` para running:
-1. **Distancia**: barras de km por semana (Este mes / 3 meses) o por mes (Todo); debajo, total del período y carrera más larga.
+1. **Distancia**: barras de km por semana (por mes en "Año" y "Todo"); debajo, total del período y carrera más larga.
 2. **Ritmo**: un punto por carrera, eje Y invertido (más rápido arriba) con etiquetas mm:ss y una línea suave de media móvil de 3 carreras; leyenda "↑ más rápido".
 3. **Esfuerzo**: línea del campo `fatigue` de cada carrera (1 a 10), con el mismo eje X que el de ritmo y alineado justo debajo; las carreras sin esfuerzo no tienen punto.
 4. **Conclusión**: una frase por reglas (primer tercio vs. último tercio, mínimo 6 carreras; si hay menos no se muestra).

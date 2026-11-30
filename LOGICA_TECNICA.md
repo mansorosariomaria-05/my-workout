@@ -6,7 +6,7 @@ Documentación técnica permanente para que cualquier instancia de Claude pueda 
 
 ## 1. RACHA SEMANAL 3+ (`computeWeeklyStreak3Plus()`)
 
-> **Qué se ve hoy.** Inicio y Progreso muestran la misma **"Racha semanal"** (semanas seguidas, `computeStreak()`; ver "La tarjeta de racha"). El total **"semanas con 3+ días"** (`computeWeeklyStreak3Plus()`, definido acá abajo) solo se ve en el dorso de la tarjeta de Inicio.
+> **Qué se ve hoy.** Inicio y Progreso muestran la misma **"Racha semanal"** (semanas seguidas, `computeStreak()`; ver "La tarjeta de racha"); Progreso además la resume en "Tus números" y la muestra como ranking en el historial. El total **"semanas con 3+ días"** (`computeWeeklyStreak3Plus()`, definido acá abajo) solo se ve en el dorso de la tarjeta de Inicio.
 
 > **Historial.** Hasta septiembre 2026 la racha tenía 4 estados (`active`/`frozen`/`paused`/`broken`) acoplados a las pausas (sección 2); se reemplazó por una regla sin estados (semanas de 1-2 días neutras, reinicio tras 4 semanas vacías). A comienzos de noviembre 2026 pasó a una "racha estricta" de semanas consecutivas y el **9 de noviembre de 2026 (commit `e4a0acf`)** a la métrica: **"Racha semanal 3+"**, un total acumulado. En ese commit se eliminaron `computeStreak()`, `computeStreakStats()` y `getCurrentStreak()` (ver "Eliminación de la racha consecutiva"). Después se creó una **nueva** `computeStreak()` con otra regla, **todavía sin uso en la UI** (ver más abajo).
 
@@ -35,7 +35,7 @@ Las dos pantallas calculan con el mismo hook, [useStreak.js](src/hooks/useStreak
 
 ### Historial de rachas (Progreso): ranking
 
-En Progreso, debajo de Constancia: la sección "Tu racha" (la tarjeta) y "Historial de rachas". No depende del selector de período. El historial es un **ranking para motivar a superarse**: no muestra fechas de corte ni motivos.
+En Progreso, después de la tarjeta de Logros (sección 29): la sección "Tu racha" (la tarjeta) y "Historial de rachas". No depende del selector de período. El historial es un **ranking para motivar a superarse**: no muestra fechas de corte ni motivos.
 
 **De dónde salen los datos** (todo se calcula; no se guarda un historial en Firestore):
 
@@ -601,6 +601,15 @@ Reescrito en noviembre 2026: ver **sección 22** (IDs fijos con `setDoc`, guarda
 }
 ```
 
+### Limitaciones de los datos de workouts
+
+Dos valores por defecto se guardan igual que si se hubieran cargado a mano, así que **no se pueden distinguir** después (`WorkoutWizard.jsx`):
+
+- **Clase sin duración → 60 min.** El campo muestra 60 y, si se deja así, se borra o queda en 0, se guarda `duracion: 60` (`ClaseFlow.jsx`; `detail.duracion ? Number(detail.duracion) : 60`). Puede inflar o achicar "Tiempo entrenado".
+- **Fatiga sin tocar → 5.** El control arranca en 5 y se guarda `fatigue: 5` (`Number(fatigue) || 5`). Pesa en el esfuerzo promedio, el nivel de Bienestar, el resumen del mes y la sugerencia de descarga.
+
+Otros datos pueden faltar y **no cuentan como 0**: `durationSeconds` de fuerza (workouts viejos o campo vacío), tiempo y distancia de cardio.
+
 **Tipo `pausa`** (**legacy — sistema eliminado por completo, ver sección 2**. Ya no se puede crear desde la app. Documentos viejos con esta forma pueden seguir existiendo en Firestore de usuarios que los crearon antes de septiembre 2026 — la app los ignora en todos lados vía `REAL_WORKOUT_TYPES`, no se borraron ni se migraron):
 ```js
 {
@@ -883,11 +892,11 @@ Estos mismos valores hex se repiten (no están centralizados en un único archiv
 ## 10. ARCHIVOS CLAVE DEL PROYECTO
 
 ### `src/hooks/useWorkouts.js`
-**Qué hace**: hook central de la app. Gestiona el array `workouts` con cache en `localStorage`, operaciones de escritura a Firestore, integración con el borrador offline, y expone `getWeeklyStreak3Plus()` y `getMonthSummary()` (sección 1).
+**Qué hace**: hook central de la app. Lee el historial de workouts del estado compartido y expone `saveWorkout`, `getWeeklyStreak3Plus()` y `getMonthSummary()` (sección 1). **La lectura no tiene límite**: trae todos los workouts (no hay tope de 100 ni paginación). El caché de `localStorage` (`workoutCache.js`) guarda el historial completo y solo si no entra lo recorta a los 300 más recientes y, si tampoco, a 100.
 **Por qué es crítico**: cualquier cambio en la lógica de carga o guardado pasa por acá. Desde noviembre 2026 es un lector del **estado compartido** de `WorkoutsProvider` (`src/context/WorkoutsContext.jsx`, sección 22): ya no hay una carga/estado/listener por instancia (esa era la causa raíz del bug de race condition de entonces); acá viven solo los cálculos derivados (`getLastWeightsForExercise`, `getPRForExercise`, `getLearnedWeights`, `getWeeklyStreak3Plus`, etc.).
 
 ### `src/utils/streak.js`
-**Qué hace**: define las constantes `REAL_WORKOUT_TYPES` (los 4 tipos que cuentan como entrenamiento real: `fuerza`, `cardio`, `clase`, `tabata`) y `STREAK_MIN_DAYS` (3), y la función `computeStreak()` con semanas justificadas (usada en Inicio; regla estricta: la 1ª semana vacía sin justificar corta; justifican `viaje`, `enfermedad` y `lesion`, sección 1). La "Racha semanal 3+" que se ve en pantalla se calcula en `progressStats.js` (`computeWeeklyStreak3Plus`).
+**Qué hace**: define `REAL_WORKOUT_TYPES` (`fuerza`, `cardio`, `clase`, `tabata`), `STREAK_MIN_DAYS` (3) y `computeStreak()`, la racha de semanas seguidas que usan Inicio y Progreso (regla estricta: la 1ª semana vacía sin justificar corta; sección 1). El total "semanas con 3+ días" se calcula aparte, en `progressStats.js` (`computeWeeklyStreak3Plus`).
 **Por qué es crítico**: lógica pura, sin dependencias de React/Firestore (solo `dates.js` y `weeks.js`), testeable de forma aislada. Varios módulos importan de acá las constantes. `achievements.js` mantiene su propio helper de semanas seguidas (`computeMaxStreak`) para sus logros.
 
 ### `src/context/AuthContext.jsx`
@@ -904,23 +913,23 @@ Estos mismos valores hex se repiten (no están centralizados en un único archiv
 
 ### `src/components/inicio/WeekCalendar.jsx`
 **Qué hace**: calendario semanal con puntos de color por tipo de workout real. Desde septiembre 2026 ya no tiene tratamiento especial para pausa/descanso (sección 2) — un solo filtro por `REAL_WORKOUT_TYPES`, sin pasadas de prioridad ni leyenda.
-**Por qué es crítico**: es la referencia de cómo debería verse cualquier otro calendario de la app (`WeekRow` de `ProgresoPage.jsx`) — los dos deberían idealmente compartir esta lógica en vez de reimplementarla cada uno por su cuenta (deuda técnica pendiente, no se consolidó en este cambio; `MonthCalendar.jsx` se eliminó en noviembre 2026).
+**Por qué es crítico**: es el calendario de Inicio. El calendario mensual de Historial y de "Ver calendario" en Progreso es `components/historial/MonthCalendar.jsx`; los dos filtran por `REAL_WORKOUT_TYPES`.
 
 ### `src/components/inicio/Logros.jsx`
-**Qué hace**: sistema de logros permanentes (35, `ACHIEVEMENTS_META`) y medallas semanales (4 de un pool de 12, `MEDAL_POOL`). Ya no recibe ninguna prop de racha — `w_racha_viva` calcula "¿esta semana ya tiene 3+ días reales?" de forma independiente, sin llamar ninguna función de racha.
+**Qué hace**: sistema de logros permanentes (35, `ACHIEVEMENTS_META`) y medallas semanales (4 de un pool de 12, `MEDAL_POOL`). Ya no recibe ninguna prop de racha — `w_racha_viva` calcula "¿esta semana ya tiene 3+ días reales?" de forma independiente, sin llamar ninguna función de racha. Exporta `TrophyRoom` (todos los trofeos a pantalla completa), que usa Progreso.
 **Por qué es crítico**: `computeWeeklyMedals` y el algoritmo de selección 1-por-categoría con rotación semanal (`weekNum % pool.length`) es delicado — cambiar criterios de medallas acá requiere entender las reglas de exclusión (sección 3) y la prioridad de completadas sobre no completadas dentro de cada categoría.
 
 ### `src/components/registro/WorkoutWizard.jsx`
 **Qué hace**: flujo de pasos para registrar un workout (tipo → detalle → sensación). Solo ofrece `fuerza`/`cardio`/`clase` como tipos — el flujo de pausa (`PausaFlow` + `InlineRangePicker`) se eliminó por completo (sección 2). Llama `workoutsHook.saveWorkout()` y muestra `WorkoutSummary`. Maneja el draft persistente del formulario (distinto del draft offline de `draftQueue.js`) y el timer de sesión.
-**Por qué es crítico**: el orden de operaciones al guardar (save a Firestore → optimistic update de cache → navegación) afecta directamente lo que ve la tarjeta "Racha semanal 3+" (`getWeeklyStreak3Plus()`) cuando el usuario llega a `Inicio` inmediatamente después de guardar.
+**Por qué es crítico**: el orden de operaciones al guardar (save a Firestore → optimistic update de cache → navegación) afecta lo que muestran la racha y las métricas cuando se vuelve a Inicio. Además fija los valores por defecto que no se distinguen de un dato real (clase 60 min, fatiga 5; sección 7).
 
 ### `src/components/registro/WorkoutSummary.jsx`
 **Qué hace**: pantalla post-guardado con confetti, stats, PRs (`detectPRs`), mejoras vs. sesión anterior (`detectImprovements`, filtrando duplicados con `prs`), logros nuevos y frase del día. Auto-cierra a los 8s.
 **Por qué es crítico**: es el único lugar donde se muestran mejoras incrementales vs. la sesión anterior. Los `workouts` que recibe como prop son los del hook de `WorkoutWizard` capturados antes de que se agregue el workout recién guardado — por eso `detectPRs`/`detectImprovements` comparan correctamente contra el historial previo y no contra sí mismos.
 
 ### `src/components/progreso/ProgresoPage.jsx`
-**Qué hace**: pantalla de análisis con selector de período y los bloques Constancia, "Más fuerte que antes", "Tu running" y "Cómo está tu cuerpo" (sección 29). El calendario y las sesiones viven en Historial.
-**Por qué es crítico**: la racha y su historial viven en `StreakSection` y comparten cálculo y tarjeta con Inicio (sección 1).
+**Qué hace**: pantalla de Progreso: selector de 8 períodos, Tus números, Constancia, Evolución del rendimiento, Desde el inicio, Logros, rachas, resumen del período y últimas sesiones (sección 29).
+**Por qué es crítico**: solo arma la pantalla; los cálculos son puros (`utils/progressOverview.js`, `progressView.js`, `viewPeriod.js`, `delta.js`, `running.js`). La racha comparte cálculo (`useStreak`) y tarjeta con Inicio.
 
 ### `src/utils/prUtils.js`
 **Qué hace**: exporta `detectPRs` (vs. máximo histórico absoluto) y `detectImprovements` (vs. sesión inmediatamente anterior). Archivo pequeño pero crítico para no confundir ambas semánticas.
@@ -936,7 +945,7 @@ Estos mismos valores hex se repiten (no están centralizados en un único archiv
 
 ### `src/services/db.js`
 **Qué hace**: todas las operaciones de lectura/escritura a Firestore — `getWorkouts`, `saveWorkout`, `getCustomExercises`, `saveCustomExercise`, `getUserProfileSnapshot` (perfil + `fromCache`), `getSettings`, `getFavorites`/`toggleFavorite`, `getNeverList`/`toggleNever`, `getCustomRoutines` y CRUD relacionado, etc. (las funciones de `tabataRecords`/`tabataSettings` se eliminaron, sección 30)
-**Por qué es crítico**: `getWorkouts`/`getWorkoutsSnapshot` traen **todos** los workouts del usuario por defecto (`limitN = null`; desde noviembre 2026, antes se llamaba con 100) y **propagan** los errores de lectura; pasar un número limita a los N más recientes (hoy nadie lo usa). Agregar campos nuevos a los documentos puede requerir índices compuestos nuevos en Firestore si se combinan con `where`/`orderBy` adicionales.
+**Por qué es crítico**: `getWorkouts`/`getWorkoutsSnapshot` traen **todos** los workouts del usuario por defecto (`limitN = null`; antes de noviembre 2026 se pedían 100) y **propagan** los errores de lectura; pasar un número limita a los N más recientes (hoy nadie lo usa). El recorte a 300 y a 100 es solo del caché local cuando no entra en `localStorage`, no de la query. Agregar campos nuevos puede requerir índices compuestos si se combinan con `where`/`orderBy`.
 
 ### `src/utils/achievements.js`
 **Qué hace**: `ACHIEVEMENTS_META` (35 logros con `key`, `label`, `desc`), `runAchievementCheck` (función async que evalúa y desbloquea logros nuevos), helpers de cálculo de criterios.
@@ -2070,7 +2079,7 @@ Con el wizard real (jsdom, contextos y subformularios simulados, reloj simulado)
 
 Módulo único, de **funciones puras** (sin React ni Firestore), que reúne los cálculos de la sección Progreso. Recibe `workouts`, el catálogo de ejercicios (`data/exercises.js` por defecto) y el perfil. Pruebas automáticas en `src/utils/progressStats.test.js` (vitest, `npm test`, 72 casos con historiales inventados). Archivos relacionados: `src/utils/weeks.js` (aritmética de fechas y semanas), `src/utils/streak.js` (tipos reales y umbral de 3 días), `src/utils/sessionDuration.js` (duración de fuerza, sección 25).
 
-> **Estado de integración.** El módulo es la fuente única de la **Racha semanal 3+**, los **récords**, el **estado de cansancio**, el **volumen** y la **duración** de una sesión. En diciembre 2026 se **eliminaron `resolvePeriod` (períodos `4w`/`12w`/`all`) y `computeProgressStats`**, con sus indicadores y el "dato clave": ningún componente los llamaba. Los períodos de la pantalla viven en `utils/viewPeriod.js` (sección 29).
+> **Estado de integración.** El módulo es la fuente única de la **Racha semanal 3+**, los **récords**, el **estado de cansancio**, el **volumen** y la **duración** de una sesión. Los períodos de la pantalla viven en `utils/viewPeriod.js` (sección 29).
 
 ### Convenciones
 
@@ -2105,7 +2114,7 @@ Módulo único, de **funciones puras** (sin React ni Firestore), que reúne los 
 
 ### Racha semanal 3+ y resumen del mes (`computeWeeklyStreak3Plus`, `computeMonthSummary`)
 
-Ver la sección 1 (definición completa, fórmulas del promedio mensual y de los porcentajes, y la eliminación de la racha consecutiva). En una línea: **`total` = cantidad TOTAL de semanas (lunes a domingo) del historial con 3 o más días distintos de entrenamiento real; no requiere semanas consecutivas y nunca baja; la semana en curso suma apenas llega a 3 días.** `computeProgressStats` las devuelve como `weeklyStreak` y `monthSummary`; `useWorkouts` las expone memoizadas (`getWeeklyStreak3Plus()`, `getMonthSummary()`). En pantalla, el total solo se ve en el dorso de la tarjeta de Inicio, y `monthSummary` en el dorso de la de Progreso (sección 1).
+Ver la sección 1 (definición completa, fórmulas del promedio mensual y de los porcentajes, y la eliminación de la racha consecutiva). En una línea: **`total` = cantidad TOTAL de semanas (lunes a domingo) del historial con 3 o más días distintos de entrenamiento real; no requiere semanas consecutivas y nunca baja; la semana en curso suma apenas llega a 3 días.** `useWorkouts` las expone memoizadas (`getWeeklyStreak3Plus()`, `getMonthSummary()`). En pantalla, el total solo se ve en el dorso de la tarjeta de Inicio, y `monthSummary` en el dorso de la de Progreso (sección 1).
 
 ### Agrupación de ejercicios (`groupExercises`)
 
@@ -2212,7 +2221,7 @@ Todas las funciones redondean internamente (mitad hacia afuera, absorbiendo el e
 
 Valores nulos o no numéricos devuelven `"—"` (`formatDeltaKg` devuelve `null`). Los formateadores con unidad (`kg`, `%`, `km`) usan U+00A0, por eso no hace falta `whitespace-nowrap`. Al comparar textos en tests hay que escribir ese espacio como `\u00A0`.
 
-Aplicado en: `components/progreso/*` (ProgresoPage, ExerciseProgress, WeeklyStreakCard) y `components/historial/*` (MonthCalendar, SessionList), `WorkoutSummary`, `FuerzaFlow`, `Inicio`, `ConfigPage`, `WeekCalendar`, y los textos de `progressStats.js` (dato clave), `achievements.js` (detalle de logros nuevos), `exerciseUnit.js` (`formatSetText`) y `cardio.js` (`computeSpeedKmh`). Los detalles de logros ya guardados en Firestore no se reescriben.
+Aplicado en: `components/progreso/*` (ProgresoPage, ExerciseProgress, WeeklyStreakCard) y `components/historial/*` (MonthCalendar, SessionList), `WorkoutSummary`, `FuerzaFlow`, `Inicio`, `ConfigPage`, `WeekCalendar`, y `achievements.js` (detalle de logros nuevos), `exerciseUnit.js` (`formatSetText`) y `cardio.js` (`computeSpeedKmh`). Los detalles de logros ya guardados en Firestore no se reescriben.
 
 Pruebas: `src/utils/format.test.js`.
 
@@ -2222,7 +2231,7 @@ Pruebas: `src/utils/format.test.js`.
 
 Cálculos puros en `utils/progressView.js`, `utils/progressOverview.js`, `utils/delta.js` y `utils/viewPeriod.js`, con sus pruebas. Convenciones: solo `REAL_WORKOUT_TYPES`, nunca fechas futuras, semanas de lunes a domingo, fechas `YYYY-MM-DD`, y "sin dato" nunca cuenta como 0.
 
-### Estructura de la página (`ProgresoPage.jsx`, diciembre 2026)
+### Estructura de la página (`ProgresoPage.jsx`, noviembre 2026)
 
 1. **Encabezado**: "Tu progreso", subtítulo motivador y el histórico ("N entrenamientos · M meses entrenando"). Debajo, el **selector** de períodos.
 2. **Tus números** (`NumbersGrid`, 2×2): Racha actual 🔥 y Mejor racha 🏆 (`computeStreak`, no dependen del período), Entrenamientos y Tiempo entrenado del período, con comparación.
@@ -2257,36 +2266,57 @@ Respetan el período: Tus números (entrenamientos y tiempo), las barras, las tr
 
 `computeDelta(actual, anterior, { lowerIsBetter, decimals })` + `deltaText` (el componente es `Delta`, en `ProgressUI.jsx`):
 
-- mejora: verde `#4ade80`; empeora: coral `#E57373`; sin cambio: `#9090A8` ("= igual"). La flecha (↑ o ↓) dice para dónde fue el valor; el color, si eso es bueno.
-- `lowerIsBetter` en **ritmo** (seg/km) y **esfuerzo**: si bajan, verde.
-- anterior sin datos → "sin datos previos" en gris (nunca +∞ % ni NaN). Anterior 0 y actual > 0 → "nuevo". Sin dato actual no se muestra nada.
-- Las diferencias son absolutas, redondeadas a la precisión con que se muestran.
-- "El período anterior no tiene datos" significa sin entrenamientos en esa ventana (en tiempo, además, ninguno con duración; en ritmo y esfuerzo, sin registros suficientes).
+- **Colores:** mejora en verde `#4ade80`; empeora en coral `#E57373`; sin cambio en `#9090A8` ("= igual"). La flecha (↑ o ↓) dice para dónde fue el valor; el color, si eso es bueno.
+- **`lowerIsBetter`:** en **ritmo** (seg/km) y **esfuerzo**, si bajan se muestran en verde.
+- **"sin datos previos"** (gris): el período anterior no tiene datos. Nunca +∞ % ni NaN. "No tiene datos" = sin entrenamientos en esa ventana (en tiempo, además, ninguno con duración; en ritmo y esfuerzo, sin registros suficientes).
+- **"nuevo"**: el valor anterior es 0 y el actual es mayor que 0.
+- Sin dato actual no se muestra nada. En "Todo" no se compara.
+- Las diferencias son absolutas, redondeadas a la precisión con que se muestran (una diferencia que no se ve cuenta como "= igual").
+- **Regla de las 3 carreras (ritmo):** el ritmo se compara solo con **≥ 3 carreras de ritmo válido en cada período** (ritmo válido: entre 3:00 y 12:00 /km). Si no, la tarjeta Cardio dice "pocas carreras para comparar" y running y el resumen muestran solo el ritmo actual. Si el período anterior no tiene ninguna carrera, "sin datos previos".
 
-### Métricas de las tarjetas (`utils/progressOverview.js`)
+### Métricas de la página (`utils/progressOverview.js`)
 
-- **Entrenamientos**: workouts reales de la ventana. **Tiempo entrenado**: suma de `durationMinutes` en horas; los workouts sin duración no suman.
-- **Fuerza**: volumen = Σ `workoutVolume`; récords de peso = ejercicios cuyo mejor peso de la ventana supera su máximo anterior a ella (`countWeightRecords`; en "Todo", ejercicios que alguna vez superaron su marca, según `computeRecords`). Mini barras de volumen. "Ver fuerza" despliega "Más fuerte que antes".
-- **Cardio**: carreras válidas (sección 31): km, cantidad y ritmo (tiempo total / km). El ritmo se compara solo con **≥ 3 carreras de ritmo válido en cada lado** (si no, "pocas carreras para comparar"). Mini línea de km. "Ver cardio" abre `/progreso/running` con el período.
-- **Bienestar**: `computeBodySummary` (esfuerzo promedio con ≥ 3 registros; Liviano, Moderado o Alto), comparación con `lowerIsBetter` y mini línea semanal. "Ver bienestar" despliega "Cómo está tu cuerpo".
-- Mini gráficos (`computeSeries`): por día hasta 15 días, por semana en el resto y por mes en "Año" y "Todo". Una tarjeta sin datos muestra un estado vacío y conserva su botón.
-- **Desde el inicio** (`computeSinceStart`): (a) mejora promedio de fuerza: por ejercicio con ≥ 2 sesiones con peso, `(mejor − primero) / primero`; (b) racha actual contra el promedio de las rachas ya terminadas; (c) ritmo de las últimas 3 carreras válidas contra las primeras 3 (necesita 6; `lowerIsBetter`). Cada una se oculta sin datos suficientes.
-- **Último logro** (`lastAchievement`): el desbloqueado con `at` más reciente.
+**Tus números** (`NumbersGrid`):
+
+- **Racha actual** y **Mejor racha**: `current` y `record` de `computeStreak` (sección 1). No dependen del período ni se comparan.
+- **Entrenamientos**: workouts reales de la ventana (dos el mismo día cuentan 2).
+- **Tiempo entrenado**: Σ `durationMinutes` en horas (fuerza y cardio por `durationSeconds`, cardio viejo derivado de `tiempo`, clase por `duracion`). Los workouts sin duración no suman. Ver las limitaciones de la sección 7.
+
+**Constancia** (`ConstanciaSection`):
+
+- **Semana** (`weekDots`): de lunes a domingo de la semana en curso, punto lleno si ese día tiene un workout real. **"N/M"** = días distintos entrenados / `profile.diasSemana` (3 si falta); en verde al llegar al objetivo.
+- **Calendario**: `MonthCalendar`, a pedido.
+- **Barras** (`computeConstanciaBars`): días distintos por semana o por mes según el período (ver "Resumen del período: comparación mensual y barras").
+
+**Evolución del rendimiento** (`computePeriodOverview`, `computeSeries`):
+
+- **Fuerza**: volumen = Σ `workoutVolume` (peso × reps; no suman los ejercicios en segundos), calculado al vuelo. Récords de peso = ejercicios cuyo mejor peso de la ventana supera su máximo anterior a ella (`countWeightRecords`); en "Todo", ejercicios que alguna vez superaron su marca (`computeRecords`). Mini barras de volumen. "Ver fuerza" despliega "Más fuerte que antes".
+- **Cardio**: solo carreras válidas (sección 31): cantidad, km y ritmo (tiempo total / km de las de ritmo válido), con la regla de las 3 carreras. Mini línea de km. "Ver cardio" abre `/progreso/running` con el período.
+- **Bienestar**: `computeBodySummary`: promedio de `fatigue` con ≥ 3 registros; Liviano (< 5), Moderado (5 a < 7) o Alto (≥ 7). Mini línea semanal. "Ver bienestar" despliega "Cómo está tu cuerpo".
+- Mini gráficos: por día hasta 15 días, por semana en el resto y por mes en "Año" y "Todo". Una tarjeta sin datos muestra un estado vacío y conserva su botón.
+
+**Desde el inicio** (`computeSinceStart`, no depende del período). Cada métrica se oculta sin datos suficientes:
+
+- **Mejora promedio de fuerza**: promedio, entre los ejercicios con ≥ 2 sesiones con peso, de `(mejor peso − primer peso máximo) / primer peso máximo`, en %.
+- **Racha actual vs. pasadas**: `current` contra el promedio de `semanas` de `history` (necesita al menos una racha terminada).
+- **Ritmo de running**: las últimas 3 carreras de ritmo válido contra las primeras 3 (necesita 6; `lowerIsBetter`).
+
+**Logros** (`AchievementsCard`): lee `data/achievements` (no evalúa ni desbloquea). Muestra el desbloqueado con `at` más reciente (`lastAchievement`), con nombre según género, descripción y fecha; "Ver todos los logros" abre `TrophyRoom`.
 
 ### Encabezado (`computeHistorySummary`)
 `total` = entrenamientos reales de todo el historial; `months` = meses calendario desde el primero hasta el actual (mínimo 1; 0 sin entrenamientos).
 
-### Constancia: la tarjeta según el período
-- **"Este mes" (en vivo)**: etiqueta "NOVIEMBRE VS OCTUBRE · DEL 1 AL 15" (si el mes anterior es más corto, se aclara: "MARZO VS FEBRERO · DEL 1 AL 31 (FEBRERO: DEL 1 AL 28)"); número grande = **días distintos entrenados en el mes** (`REAL_WORKOUT_TYPES`; dos workouts el mismo día son 1) y debajo "días entrenados en noviembre" ("día entrenado" con 1); "N de 4 días esta semana"; la **comparación en filas** y la línea de referencia (ver "Constancia: comparación de "Este mes"" más abajo). Reemplaza la frase "N menos/más que en octubre" y el conteo de workouts (`computeMonthComparison` se eliminó).
-- **Los demás períodos (resumen de cierre, `computePeriodSummary`)**: reemplaza la etiqueta, el número, "N de 4 días esta semana" y la comparación (info del presente, solo en la vista en vivo).
+### Resumen del período según la opción
+- **"Este mes" (en vivo)**: etiqueta "NOVIEMBRE VS OCTUBRE · DEL 1 AL 15" (si el mes anterior es más corto, se aclara: "MARZO VS FEBRERO · DEL 1 AL 31 (FEBRERO: DEL 1 AL 28)"); número grande = **días distintos entrenados en el mes** (`REAL_WORKOUT_TYPES`; dos workouts el mismo día son 1) y debajo "días entrenados en noviembre" ("día entrenado" con 1); la **comparación en filas** y la línea de referencia (ver "Constancia: comparación de "Este mes"" más abajo). Reemplaza la frase "N menos/más que en octubre" y el conteo de workouts (`computeMonthComparison` se eliminó).
+- **Los demás períodos (resumen de cierre, `computePeriodSummary`)**: muestra la etiqueta, el titular y las filas de apoyo en lugar de la comparación en vivo.
 
-### Constancia: resumen por período (`computePeriodSummary`, `pickPeriodHeadline`)
+### Resumen del período: cierre (`computePeriodSummary`, `pickPeriodHeadline`)
 Funciona con **todos** los períodos (en pantalla, "Este mes" usa la vista en vivo). Calcula (la lógica vive en `progressView.js`, el JSX solo muestra):
 - **Etiqueta**: "Semana pasada" · "Últimos 15 días" · nombre del mes ("Mes pasado") · "Últimos 3 meses" · "Últimos 6 meses" · "Último año" · "Desde abril" (mes del primer entrenamiento; "Desde abril de 2025" si es de otro año; "Todo el historial" sin datos). Se muestra en mayúsculas.
 - **Constancia (semanas completas)**: solo cuentan las semanas lunes-domingo **completas**, es decir las anteriores a la semana en curso (la semana en curso queda afuera del promedio y del conteo aunque ya tenga entrenamientos). Entran las semanas enteras de la ventana (`completeWeeksOf`). Cada semana vale sus **días distintos** entrenados (REAL_WORKOUT_TYPES). `avgDays` = suma de días / semanas completas, con 1 decimal; `met` = semanas con días ≥ `profile.diasSemana`; `activeWeeks` = semanas completas con al menos 1 día. Se muestra "3,2 días por semana en promedio · objetivo cumplido en 6 de 12 semanas"; si todavía no hay semanas completas, la fila se oculta.
 - **Qué entrenaste**: porcentaje por tipo sobre la cantidad de **workouts** del período (incluida la semana en curso), solo tipos con valor > 0, de mayor a menor, repartidos con el método del mayor resto (`percentagesSummingTo100`) para que sumen exactamente 100. Se muestra con `formatPercent` y `TYPE_COLORS`.
 - **Fuerza**: cantidad de ejercicios cuyo mejor peso del período supera su primer registro del período (`computeStrengthRanking(...).total`, mismos criterios que "Más fuerte que antes": ≥ 2 sesiones con peso y delta > 0). Fila oculta con 0.
-- **Cardio (running)**: usa las **mismas reglas que "Tu running"** (`utils/running.js`, sección 31). Solo con **≥ 2 carreras válidas** en el período (si no, la fila no aparece). Muestra km totales (`formatKm`, suman todas las carreras válidas) y el ritmo (`formatPace`: tiempo total / km totales de las carreras con ritmo entre 3:00 y 12:00 /km; si ninguna lo tiene, solo los km). **Comparación solo con ≥ 3 carreras de ritmo válido en cada lado**: contra el período anterior; en "Todo", primeras 3 vs. últimas 3 (necesita ≥ 6 carreras). Sin ese mínimo se muestra solo el ritmo promedio del período (ya no aparecen comparaciones tipo "10:00 → 6:21 /km" con 1 o 2 carreras). `improvement` = ritmo anterior − ritmo actual en segundos redondeados: **un ritmo que baja es mejora** (verde); si sube, coral.
+- **Cardio (running)**: usa las **mismas reglas que la pantalla de running** (`utils/running.js`, sección 31). Solo con **≥ 2 carreras válidas** en el período (si no, la fila no aparece). Muestra km totales (`formatKm`, suman todas las carreras válidas) y el ritmo (`formatPace`: tiempo total / km totales de las carreras con ritmo entre 3:00 y 12:00 /km; si ninguna lo tiene, solo los km). **Comparación solo con ≥ 3 carreras de ritmo válido en cada lado**: contra el período anterior; en "Todo", primeras 3 vs. últimas 3 (necesita ≥ 6 carreras). Sin ese mínimo se muestra solo el ritmo promedio del período (ya no aparecen comparaciones tipo "10:00 → 6:21 /km" con 1 o 2 carreras). `improvement` = ritmo anterior − ritmo actual en segundos redondeados: **un ritmo que baja es mejora** (verde); si sube, coral.
 - **Mejor mes** (solo "Todo"): el mes calendario con más días distintos entrenados ("Septiembre (17 días)"); ante un empate, el más reciente; con año si no es el actual.
 - **Titular** (`pickPeriodHeadline`, reglas, no IA; tono positivo o neutral): el primer criterio que se cumple:
   1. `avgDays` (a 1 decimal, como se muestra) ≥ objetivo → "Sostuviste tu objetivo de N días por semana"
@@ -2295,18 +2325,18 @@ Funciona con **todos** los períodos (en pantalla, "Este mes" usa la vista en vi
   4. por defecto → "Mantuviste el hábito: N semanas activas" (`activeWeeks`; "1 semana activa" en singular). Si todavía no hay ninguna semana completa con entrenamientos: "Estás arrancando: cada entrenamiento suma".
 - **Período sin datos** (ningún entrenamiento real en la ventana): `empty: true`; la tarjeta muestra la etiqueta y "Todavía no hay entrenamientos en este período. ¡Cuando entrenes, acá vas a ver tu resumen!", sin filas.
 
-### Constancia: comparación mensual, racha y barras
+### Resumen del período: comparación mensual y barras
 - **Comparación de "Este mes"**: ver la sección siguiente (`computeMonthReport`).
 - **Semana en curso**: la muestran los puntos y el "N/M" de Constancia (`weekDots`).
 - **Barras (`computeConstanciaBars`)**: `month` → una barra por semana de **todas las semanas que tocan el mes anterior y el actual** (la primera es la que contiene el día 1 del mes anterior y la última, la semana en curso; hasta 12), `52w` y `all` → una por mes calendario (en `all`, desde el primer entrenamiento; meses vacíos en cero); el resto (`lastWeek`, `15d`, `lastMonth`, `13w`, `26w`) → una por semana que toca el período. **La altura de cada barra es la cantidad de DÍAS DISTINTOS entrenados** (no workouts), la misma unidad que la línea de objetivo (`profile.diasSemana`), el "N/M" de la semana y la racha; así una semana de 3 días con un día doble (p. ej. fuerza + cardio) mide 3 y no alcanza una meta de 4. Cada barra cuenta los días de **toda su semana** (lunes a domingo), aunque algunos caigan fuera del período. Cada día cuenta una sola vez y se pinta con **un único tipo**; si el día tiene más de un workout gana el de mayor prioridad (`DAY_TYPE_PRIORITY`): **fuerza > clase > tabata > cardio** (colores de `TYPE_COLORS`). La semana o el mes en curso (`current`) se dibuja con menor opacidad. Línea punteada en el objetivo semanal en las vistas semanales (en "Todo" no hay línea). El tooltip dice "N días entrenados".
 - **Barras de "Este mes", agrupadas por mes**: cada barra trae `group` (el mes al que se asigna) y el resultado trae `groups` (`{ key, label, start, count }`). Una semana pertenece al mes donde cae su **jueves** (donde tiene la mayoría de sus días); como excepciones, la **primera** semana siempre es del mes anterior y la **semana en curso** siempre del actual, así hay siempre dos grupos (verificado para los 365 días de un año). La UI inserta entre un mes y otro una barra vacía con una línea fina punteada (la separación sutil) y rotula cada mes debajo (el primero al comienzo de su primera barra y el último al final de su última barra, para que el nombre nunca se corte); cada barra se rotula con el número del lunes de su semana ("Semana del 27/10" en el tooltip). Se mantienen la línea de objetivo y la opacidad menor de la semana en curso.
 
-### Constancia: comparación de "Este mes" (`computeMonthReport`)
+### Resumen del período: "Este mes" (`computeMonthReport`)
 Compara el tramo del día 1 a hoy contra el **mismo tramo del mes anterior** (`monthStretch`). Devuelve la etiqueta, `days` (`{ current, previous }` días distintos), las `rows` visibles y `fullPrev`. Cada fila trae el dato actual y el anterior (`currentText`/`previousText`, ya formateados con `format.js`), la diferencia (`diff`, sin errores de punto flotante), su dirección y un texto con flecha (`↑ 2`, `↓ 3,3 km`, `= igual`).
 - **Días entrenados**: días distintos de `REAL_WORKOUT_TYPES` en cada tramo (la pausa y las fechas futuras no cuentan). Diferencia en días.
 - **Km corridos**: suma de km de las **carreras válidas** de `utils/running.js` en cada tramo (sección 31: solo Running, sin cinta, con distancia y duración; una carrera con ritmo fuera de rango sí suma km). Diferencia con `formatKm` (1 decimal); una diferencia menor a 0,05 km se muestra "= igual".
 - **Récords de peso**: cantidad de **ejercicios** cuyo mejor peso dentro del tramo **supera su máximo histórico anterior al tramo** (todas las sesiones de fuerza con fecha anterior al día 1 del tramo, no solo las del mes previo). Hace falta que ya existiera un máximo anterior (> 0): la primera vez que se hace un ejercicio no es un récord, y igualar el máximo tampoco. El tramo del mes anterior se mide igual, contra su propio historial previo. Se usan las mismas sesiones y claves de ejercicio que "Más fuerte que antes".
-- **Esfuerzo promedio**: promedio del campo `fatigue` (1 decimal) de los workouts reales de cada tramo; sin dato (vacío, `null`) no cuenta como 0 y no hay mínimo de registros. **Menos es mejor** (`lowerIsBetter`), con flecha pero sin verde ni gris de juicio: un esfuerzo más alto no es "peor". Con dato en un solo mes se muestra con "—" en el otro y sin diferencia.
+- **Esfuerzo promedio**: promedio del campo `fatigue` (1 decimal) de los workouts reales de cada tramo; sin dato (vacío, `null`) no cuenta como 0 y no hay mínimo de registros. **Menos es mejor** (`lowerIsBetter`): si baja va en verde y si sube en coral. Con dato en un solo mes se muestra con "—" en el otro y sin diferencia.
 - **Colores**: los de `utils/delta.js` (verde mejora, coral empeora, muted igual). Sin entrenamientos en el tramo anterior: "sin datos previos".
 - **Filas ocultas**: una fila se oculta si vale **0 o falta en ambos meses** (el esfuerzo, si falta en ambos). Si solo uno de los dos es 0 se muestra ("0 km" ↓ "5 km"). Sin nada en ninguno: no hay filas.
 - **Línea de referencia** (`fullPrev`): "Octubre completo: 12 días · 25,3 km" — días distintos y km del **mes anterior completo** (incluidos los días posteriores al corte). Sin km, solo los días ("Octubre completo: 2 días"). No aparece si el mes anterior no tuvo entrenamientos ni cuando el tramo ya es el mes completo (31 de marzo contra febrero), para no repetir lo que muestra la comparación.
@@ -2350,7 +2380,7 @@ Se conserva en `REAL_WORKOUT_TYPES` (`utils/streak.js`), `BAR_TYPES` y `DAY_TYPE
 `Logros.jsx` arma las listas **desde `ACHIEVEMENTS_META`** (`ACHIEVEMENTS`, `PERMANENT_ACHIEVEMENTS`, `RECURRENT_ACHIEVEMENTS`) y solo consulta `achieved[key]` para las claves de esa lista. Una clave guardada en Firestore que ya no esté en la metadata (como `tabataMaster`) nunca se recorre: no se dibuja, no suma al contador "N/34 trofeos desbloqueados" y no rompe nada. `runAchievementCheck` tampoco la toca.
 
 ### Estructura Historial / Progreso
-- **Progreso** (`/progreso`) queda enfocada en análisis: encabezado, selector de período, Constancia, Más fuerte que antes y Cómo está tu cuerpo (sección 29). Ya no tiene calendario ni lista de sesiones, y ningún texto ni link de la app apunta a un historial dentro de Progreso (el resumen semanal de Inicio navega a `/progreso`, que sigue siendo correcto).
+- **Progreso** (`/progreso`) es la pantalla de análisis (estructura en la sección 29). El calendario se abre a pedido y muestra las 5 últimas sesiones; la lista completa vive en Historial.
 - **Historial** (`/historial`, `pages/Historial.jsx` → `components/historial/HistorialPage.jsx`): título, `MonthCalendar` y `SessionList`, con las mismas tarjetas, espaciados y títulos de sección que Progreso (`ProgressCard`/`SectionTitle` de `components/progreso/ProgressUI.jsx`). No tiene selector de período: muestra todo el historial.
 - **Barra inferior** (`BottomNav.jsx`): Inicio · Biblioteca · [+] · Historial · Progreso. Siguen siendo 2 ítems a cada lado del "+", así que el centrado (`justify-around`) no cambió. El ícono de Historial es un calendario (mismo trazo de 1,8 que los demás).
 - Se movieron con `git mv`: `MonthCalendar.jsx` y `UltimasSesiones.jsx` → `components/historial/` (esta última pasó a llamarse `SessionList.jsx`). Las menciones anteriores a `MonthCalendar.jsx` en este documento se refieren al mismo componente en su nueva ubicación.

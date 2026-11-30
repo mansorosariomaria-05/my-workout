@@ -51,7 +51,7 @@ src/
       Logros.jsx               # Sistema de logros (compact en home, vitrina completa)
       WeekCalendar.jsx         # Calendario semanal — tocar un día con check abre el detalle (solo lectura) de ese día
 
-    progreso/                  # Pantalla Progreso: solo análisis (ver sección "Pantalla Progreso")
+    progreso/                  # Pantalla Progreso (ver sección "Pantalla Progreso")
       ProgresoPage.jsx         # Una sola pantalla con scroll: orden de secciones (ver "Pantalla Progreso")
       ProgressUI.jsx           # ProgressCard, SectionTitle, Delta y Sparkline compartidos por todos los bloques (también los usa Historial)
       NumbersGrid.jsx          # "Tus números": racha actual y mejor, entrenamientos y tiempo del período
@@ -211,6 +211,8 @@ Workouts guardados antes de este campo no tienen `durationSeconds`/`paceSecondsP
 ```js
 { type: 'clase', date, fatigue, notes, clase, duracion, createdAt }
 ```
+
+**Limitaciones de los datos** (no se distinguen de un dato cargado a mano): una clase sin duración se guarda con `duracion: 60`, y la fatiga sin tocar se guarda como `fatigue: 5`. Afectan "Tiempo entrenado", el esfuerzo promedio y la sugerencia de descarga. En cambio, los datos que faltan (por ejemplo `durationSeconds` en workouts viejos) no cuentan como 0.
 
 ---
 
@@ -452,7 +454,7 @@ Display: modo `compact` (4 más recientes en home) y modo vitrina (modal con gri
 
 **`computeStreak()`** (`utils/streak.js`): **la usan Inicio y Progreso** (tarjeta de racha, historial y aviso de racha cortada); los logros no la usan. Regla **estricta, sin comodín**: semanas de 3+ días suman; de 1-2 días son neutras y cierran el bloque de semanas vacías; las vacías justificadas como `viaje`, `enfermedad` o `lesion` son neutras (máximo 3 por bloque de vacías consecutivas); la **1ª semana vacía sin justificar** (o respondida como `otro`, o la 4ª justificada del bloque) vuelve la racha a 0; la semana en curso nunca cuenta como vacía. Firma: `computeStreak(workouts, semanasJustificadas = {}, today)`, donde `semanasJustificadas` es `profile.semanasJustificadas` (`{ lunes: motivo }`, solo lectura: la app ya no registra motivos). Devuelve `{ current, record, history, currentInicio, currentFin }` (cada racha de `history`: `{ inicio, fin, semanas, corte, motivo }`). Ver `LOGICA_TECNICA.md` secciones 1 y 26.
 
-**Módulo de cálculos de Progreso** (`utils/progressStats.js`; `resolvePeriod` y `computeProgressStats` se eliminaron, `LOGICA_TECNICA.md` sección 26): fuente única del total "semanas con 3+ días", de los **récords** (métrica principal por ejercicio: kg, seg o reps; los usa el logro "Superaste 3 PRs") y del **estado de cansancio** (`getFatigueStatus`: promedio de las últimas 2 semanas completas ≥ 7 con ≥ 3 registros; lo usa la sugerencia de descarga). Los ejercicios se agrupan por id del catálogo o por nombre normalizado (las alternativas `alt-…` no fragmentan el historial). Las pruebas automáticas (`npm test`, vitest) cubren el módulo.
+**Módulo de cálculos de Progreso** (`utils/progressStats.js`; `LOGICA_TECNICA.md` sección 26): fuente única del total "semanas con 3+ días", de los **récords** (métrica principal por ejercicio: kg, seg o reps; los usa el logro "Superaste 3 PRs") y del **estado de cansancio** (`getFatigueStatus`: promedio de las últimas 2 semanas completas ≥ 7 con ≥ 3 registros; lo usa la sugerencia de descarga). Los ejercicios se agrupan por id del catálogo o por nombre normalizado (las alternativas `alt-…` no fragmentan el historial). Las pruebas automáticas (`npm test`, vitest) cubren el módulo.
 
 **Objetivo semanal:** `profile.diasSemana` (2 a 6, valor inicial 4 en el onboarding, respaldo 3). El anillo de Inicio se llena con ese objetivo.
 
@@ -473,7 +475,11 @@ Orden de arriba hacia abajo:
 4. **Evolución del rendimiento** (tarjetas apiladas): **Fuerza** (volumen, récords, mini barras, "Ver fuerza" despliega "Más fuerte que antes" y el detalle por ejercicio), **Cardio** (km, ritmo, mini línea, "Ver cardio" → `/progreso/running`) y **Bienestar** (esfuerzo, nivel, mini línea, "Ver bienestar" despliega "Cómo está tu cuerpo").
 5. **Desde el inicio**: mejora promedio de fuerza, racha actual vs. promedio de las pasadas y ritmo de las últimas 3 carreras vs. las primeras 3.
 6. **Logros**: tarjeta con borde dorado, último logro y "Ver todos los logros".
-7. **Tu racha** (tarjeta con dorso "Este mes") e **Historial de rachas**: ranking sin fechas de corte ni motivos, con mensaje motivador, podio 🥇🥈🥉 y "Ver todas las rachas".
+7. **Rachas** (`StreakSection`):
+   - **Tu racha**: la misma tarjeta de Inicio (racha en curso y récord; dorso "Este mes").
+   - **Historial de rachas** (`StreakHistory`): ranking de todas las rachas (`computeStreak().history` más la que está en curso, vía `listStreaks`), **de más semanas a menos; ante un empate, la más reciente primero**. Podio 🥇🥈🥉 con las 3 mejores, "En curso" donde corresponde y el resto en "Ver todas las rachas" (plegado). Sin fechas de corte, sin motivos y sin selector.
+   - **Mensaje motivador**: en tu mejor racha ("Estás en tu mejor racha…"), por debajo del récord ("Tu récord es de X semanas. Estás a N de igualarlo.") o sin racha ("Ya lograste X semanas seguidas…").
+   - `profile.semanasJustificadas` se sigue leyendo en `computeStreak`, pero **ya no se registra** en ninguna parte.
 8. **Resumen del período**: en "Este mes", comparación con el mismo tramo del mes anterior; en el resto, titular y datos de apoyo.
 9. **Últimas sesiones**: las 5 más recientes y "Ver historial completo".
 

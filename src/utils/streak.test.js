@@ -19,13 +19,16 @@ describe('computeStreak', () => {
     expect(run([3, 3, 3, 0, 3])).toEqual({
       current: 1,
       record: 3,
-      history: [{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 3 }],
+      history: [{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 3, corte: monday(3) }],
       currentInicio: monday(4),
+      currentFin: addDays(monday(4), 6),
     })
   })
 
   it('una vacía justificada como viaje es neutra → 4', () => {
-    expect(run([3, 3, 3, 0, 3], justify([3]))).toEqual({ current: 4, record: 4, history: [], currentInicio: monday(0) })
+    expect(run([3, 3, 3, 0, 3], justify([3]))).toEqual({
+      current: 4, record: 4, history: [], currentInicio: monday(0), currentFin: addDays(monday(4), 6),
+    })
   })
 
   it('tres vacías justificadas (viaje, enfermedad, lesion) son neutras → 4', () => {
@@ -37,8 +40,9 @@ describe('computeStreak', () => {
     expect(run([3, 3, 3, 0, 0, 0, 0], justify([3, 4, 5, 6]))).toEqual({
       current: 0,
       record: 3,
-      history: [{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 3 }],
+      history: [{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 3, corte: monday(6) }],
       currentInicio: null,
+      currentFin: null,
     })
   })
 
@@ -46,8 +50,9 @@ describe('computeStreak', () => {
     expect(run([3, 3, 3, 0], justify([3], 'otro'))).toEqual({
       current: 0,
       record: 3,
-      history: [{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 3 }],
+      history: [{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 3, corte: monday(3) }],
       currentInicio: null,
+      currentFin: null,
     })
   })
 
@@ -79,7 +84,7 @@ describe('computeStreak', () => {
   })
 
   it('el fin de una racha cortada es el domingo de la última semana que sumó, no de la neutra', () => {
-    expect(run([3, 2, 3, 1, 0]).history).toEqual([{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 2 }])
+    expect(run([3, 2, 3, 1, 0]).history).toEqual([{ inicio: monday(0), fin: addDays(monday(2), 6), semanas: 2, corte: monday(4) }])
   })
 
   it('un motivo desconocido no justifica', () => {
@@ -98,7 +103,7 @@ describe('computeStreak', () => {
   })
 
   it('sin entrenamientos, y con parámetros ausentes', () => {
-    const empty = { current: 0, record: 0, history: [], currentInicio: null }
+    const empty = { current: 0, record: 0, history: [], currentInicio: null, currentFin: null }
     expect(computeStreak([])).toEqual(empty)
     expect(computeStreak(undefined, null)).toEqual(empty)
   })

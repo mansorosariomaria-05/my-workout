@@ -3,8 +3,8 @@ import {
   NOTICE_ORDER, createNoticeSession, getNoticeSession, currentNotice, showNotice, closeNotice,
 } from './homeNotices.js'
 
-const none = { draft: false, week: false, inactivity: false, summary: false }
-const all = { draft: true, week: true, inactivity: true, summary: true }
+const none = { draft: false, week: false, cut: false, inactivity: false, summary: false }
+const all = { draft: true, week: true, cut: true, inactivity: true, summary: true }
 
 // Lo mismo que hace Inicio: calcula qué toca y, si hay algo, lo registra como abierto.
 const open = (session, candidates, ready = true) => {
@@ -21,8 +21,18 @@ describe('cola de avisos de Inicio', () => {
       shown.push(notice)
       closeNotice(session)
     }
-    expect(shown).toEqual(['draft', 'week', 'inactivity', 'summary'])
+    expect(shown).toEqual(['draft', 'week', 'cut', 'inactivity', 'summary'])
     expect(NOTICE_ORDER).toEqual(shown)
+  })
+
+  it('el aviso de racha cortada va después de la pregunta y antes del de inactividad', () => {
+    const session = createNoticeSession()
+    const candidates = { week: true, cut: true, inactivity: true }
+    expect(open(session, candidates)).toBe('week')
+    closeNotice(session)
+    expect(open(session, candidates)).toBe('cut')
+    closeNotice(session)
+    expect(open(session, candidates)).toBe('inactivity')
   })
 
   it('saltea los que no cumplen su condición', () => {

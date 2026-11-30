@@ -1,6 +1,7 @@
 // Tipos de workout, umbral de 3 días y cálculo de la racha con semanas justificadas (computeStreak).
 // La métrica que hoy se ve en pantalla, "Racha semanal 3+" (total acumulado de semanas con 3+ días), NO es esta:
-// vive en progressStats.js (computeWeeklyStreak3Plus). computeStreak todavía no se usa en la UI ni en los logros.
+// vive en progressStats.js (computeWeeklyStreak3Plus) y es la que sigue mostrando Progreso. computeStreak alimenta la
+// tarjeta de racha y el aviso de racha cortada de Inicio (utils/streakView.js); los logros no la usan.
 import { getTodayLocal } from './dates.js'
 import { addDays, mondayOf, sundayOf } from './weeks.js'
 
@@ -26,9 +27,11 @@ const MAX_JUSTIFICADAS_POR_BLOQUE = 3
 // Devuelve:
 //   current       semanas que suma la racha en curso
 //   record        máximo histórico, incluida la racha en curso
-//   history       rachas ya cortadas, de la más vieja a la más nueva: { inicio, fin, semanas }
-//                 (inicio = lunes de la primera semana que sumó, fin = domingo de la última que sumó)
+//   history       rachas ya cortadas, de la más vieja a la más nueva: { inicio, fin, semanas, corte }
+//                 (inicio = lunes de la primera semana que sumó, fin = domingo de la última que sumó,
+//                 corte = lunes de la semana vacía que la cortó)
 //   currentInicio lunes de la primera semana que sumó en la racha en curso, o null
+//   currentFin    domingo de la última semana que sumó en la racha en curso, o null
 export function computeStreak(workouts, semanasJustificadas = {}, today = getTodayLocal()) {
   const justificadas = semanasJustificadas ?? {}
   const weekMap = new Map()
@@ -68,12 +71,12 @@ export function computeStreak(workouts, semanasJustificadas = {}, today = getTod
     }
 
     if (current > 0) {
-      history.push({ inicio: currentInicio, fin: currentFin, semanas: current })
+      history.push({ inicio: currentInicio, fin: currentFin, semanas: current, corte: mon })
       current = 0
       currentInicio = null
       currentFin = null
     }
   }
 
-  return { current, record, history, currentInicio }
+  return { current, record, history, currentInicio, currentFin }
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { isToday, isYesterday, differenceInDays, format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
@@ -7,7 +7,8 @@ import { useAuthContext } from '../context/AuthContext'
 import { useWorkouts } from '../hooks/useWorkouts'
 import { useWorkoutDraft } from '../context/WorkoutDraftContext'
 import { dateToLocal, getTodayLocal, getWeekStartLocal } from '../utils/dates'
-import { REAL_WORKOUT_TYPES } from '../utils/streak'
+import { REAL_WORKOUT_TYPES, computeStreak } from '../utils/streak'
+import { rankStreaks, getCutNotice, formatWeeks } from '../utils/streakView'
 import { getWeeklyGoal } from '../utils/progressStats'
 import { getInactivityInfo } from '../utils/inactivity'
 import { getPendingWeeks } from '../utils/pendingWeeks'
@@ -315,6 +316,25 @@ function MissedWeekModal({ monday, disabled, failed, onSave, onSkip }) {
       {failed && <p className="text-app-amber text-xs text-center">No se pudo guardar. Probá de nuevo.</p>}
       <button onClick={onSkip} disabled={disabled} className="w-full py-2.5 rounded-xl bg-app-elevated text-app-muted text-sm border border-white/8 disabled:opacity-40">
         Ahora no
+      </button>
+    </div>
+  )
+}
+
+// ─── Aviso de racha cortada ──────────────────────────────────────────────────
+// notice: getCutNotice() (utils/streakView.js).
+function CutStreakModal({ notice, onClose }) {
+  return (
+    <div className="space-y-4">
+      <div className="text-app-muted text-sm leading-relaxed space-y-2">
+        <p>
+          Tu racha de <span className="text-app-text font-semibold">{formatWeeks(notice.semanas)}</span> terminó.
+          {notice.rankText && <> {notice.rankText}</>}
+        </p>
+        <p>Esta semana empezás una nueva 💪</p>
+      </div>
+      <button onClick={onClose} className="w-full py-3 rounded-xl bg-app-purple text-white text-sm font-semibold">
+        Dale
       </button>
     </div>
   )
@@ -700,9 +720,9 @@ export function DailySuggestionCard({ suggestion, onDismissRegreso, getStrengthA
 }
 
 // ─── Stats cards ─────────────────────────────────────────────────────────────
-const STATS_CARD_HEIGHT = '108px'
+const STATS_CARD_HEIGHT = '140px'
 
-function StatsCards({ diasSemana, goal, weeklyStreak, month }) {
+function StatsCards({ diasSemana, goal, streakCard }) {
   // El anillo se llena con el objetivo semanal del perfil (profile.diasSemana), no con un tope fijo.
   const maxDays = Math.max(1, goal)
   const clampedDays = Math.min(diasSemana, maxDays)
@@ -751,9 +771,9 @@ function StatsCards({ diasSemana, goal, weeklyStreak, month }) {
         )}
       </div>
 
-      {/* Card derecha — "Racha semanal 3+", se da vuelta al tocarla (dorso: resumen del mes) */}
-      <div className="flex-1">
-        <WeeklyStreakCard total={weeklyStreak} month={month} height={STATS_CARD_HEIGHT} />
+      {/* Card derecha — "Racha semanal", se da vuelta al tocarla (dorso: mejores rachas) */}
+      <div className="flex-1 min-w-0">
+        <WeeklyStreakCard {...streakCard} height={STATS_CARD_HEIGHT} />
       </div>
 
     </div>
@@ -764,7 +784,7 @@ function StatsCards({ diasSemana, goal, weeklyStreak, month }) {
 export default function Inicio() {
   const { user, settings, profile, updateProfile } = useAuthContext()
   const navigate = useNavigate()
-  const { workouts, loading, reload, getWeeklyStreak3Plus, getMonthSummary } = useWorkouts()
+  const { workouts, loading, reload, getWeeklyStreak3Plus } = useWorkouts()
   const { resolveDraft, clearDraft: clearWorkoutInProgress } = useWorkoutDraft()
   const [suggestion, setSuggestion] = useState(null)
   const [neverIds, setNeverIds] = useState(null)
@@ -774,8 +794,20 @@ export default function Inicio() {
   const [resumeChecked, setResumeChecked] = useState(false)
 
   const diasSemana = getThisWeekCount(workouts)
-  const { total: weeklyStreak } = getWeeklyStreak3Plus() // "Racha semanal 3+", memoizada en useWorkouts
-  const monthSummary = getMonthSummary()                   // dorso de la tarjeta: resumen del mes en curso
+  const { total: weeksWith3Plus } = getWeeklyStreak3Plus() // total histórico, memoizado en useWorkouts
+  // Racha en curso, récord e historial. `today` está en las dependencias para que cambie con el día.
+  const today = getTodayLocal()
+  const semanasJustificadas = profile?.semanasJustificadas
+  const streak = useMemo(
+    () => computeStreak(workouts, semanasJustificadas ?? {}, today),
+    [workouts, semanasJustificadas, today],
+  )
+  const streakCard = {
+    current: streak.current,
+    record: streak.record,
+    ranking: rankStreaks(streak, today).slice(0, 3),
+    total: weeksWith3Plus,
+  }
   const weeklyGoal = getWeeklyGoal(profile)
   const inactivityInfo = computeInactivityInfo(workouts, profile)
 
@@ -815,6 +847,9 @@ export default function Inicio() {
   // La semana a la vista no cambia hasta que su respuesta se guardó.
   const askedWeek = answering && answering.status !== 'settling' ? answering.week : (pendingWeeks[0] ?? answering?.week)
 
+  // Racha cortada: solo sin semanas por responder, y una vez por racha (profile.ultimoCorteVisto).
+  const cutNotice = getCutNotice({ streak, pendingWeeks, ultimoCorteVisto: profile?.ultimoCorteVisto, today })
+
   // Resumen semanal: solo los lunes y una vez por semana.
   const summaryKey = WEEKLY_SUMMARY_KEY + getWeekStartLocal()
   const summaryDue = noticeSession.active === 'summary' || (new Date().getDay() === 1 && !localStorage.getItem(summaryKey))
@@ -826,6 +861,7 @@ export default function Inicio() {
     candidates: {
       draft: !!resumeDraft,
       week: pendingWeeks.length > 0 || !!answering,
+      cut: !!cutNotice,
       inactivity: !!inactivityInfo,
       summary: !!weeklySummaryStats,
     },
@@ -871,6 +907,11 @@ export default function Inicio() {
   const skipWeekQuestion = () => {
     if (answering && answering.status !== 'error') return // se está guardando
     setAnswering(null)
+    dismissNotice()
+  }
+
+  const closeCutNotice = () => {
+    if (cutNotice) updateProfile({ ultimoCorteVisto: cutNotice.fin })
     dismissNotice()
   }
 
@@ -969,7 +1010,7 @@ export default function Inicio() {
       )}
 
       <div className="flex-1 flex flex-col mt-2 pb-2 overflow-x-hidden">
-        <div className="mb-2"><StatsCards diasSemana={diasSemana} goal={weeklyGoal} weeklyStreak={weeklyStreak} month={monthSummary} /></div>
+        <div className="mb-2"><StatsCards diasSemana={diasSemana} goal={weeklyGoal} streakCard={streakCard} /></div>
         {showSatBanner && (
           <div className="mb-2 mx-4">
             <div className="flex items-center gap-3 rounded-xl px-4 py-3"
@@ -1008,6 +1049,10 @@ export default function Inicio() {
             onSkip={skipWeekQuestion}
           />
         )}
+      </Modal>
+
+      <Modal isOpen={notice === 'cut'} onClose={closeCutNotice} title="Fin de la racha">
+        {cutNotice && <CutStreakModal notice={cutNotice} onClose={closeCutNotice} />}
       </Modal>
 
       <Modal isOpen={notice === 'inactivity'} onClose={() => saveInactividad('sin_respuesta')} title="¡Qué bueno verte de vuelta! 💜">

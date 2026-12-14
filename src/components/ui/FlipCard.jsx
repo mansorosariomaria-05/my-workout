@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 // Tarjeta 3D genérica que se da vuelta al tocarla — reusa las clases .flip-card/.flip-inner/
-// .flip-front/.flip-back de index.css (mismo patrón visual que TrophyCard en Logros.jsx), envuelto
+// .flip-front/.flip-back de index.css, envuelto
 // en un botón accesible (aria-pressed/aria-label) en vez de un div con onClick.
 // prefers-reduced-motion se respeta desde el CSS (.flip-inner sin transition en ese caso).
 export default function FlipCard({ front, back, height = '108px', flipLabel = 'Ver más', unflipLabel = 'Volver', className = '' }) {

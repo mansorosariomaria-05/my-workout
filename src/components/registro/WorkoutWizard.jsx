@@ -16,7 +16,6 @@ import { fatigueToSave, classMinutesToSave } from '../../utils/optionalFields'
 import FatigueInput from './FatigueInput'
 import { cleanSetsForSave } from '../../utils/progressSet'
 import { toSeconds, computePace, formatPace } from '../../utils/cardio'
-import { runAchievementCheck, ACHIEVEMENTS_META } from '../../utils/achievements'
 import { FuerzaIcon, CardioIcon, ClaseIcon } from '../icons/WorkoutIcons'
 
 const SESSION_TIMER_KEY = 'workout_start_ts'
@@ -52,7 +51,7 @@ const TYPE_ICON_MAP = {
 const STEPS = ['tipo', 'detalle', 'sensacion']
 
 export default function WorkoutWizard({ initialType }) {
-  const { user, profile, settings } = useAuthContext()
+  const { profile, settings } = useAuthContext()
   const workoutsHook = useWorkouts()
   const deloadHook   = useDeload(settings, workoutsHook.workouts)
   const { draft: savedDraft, setDraft, clearDraft } = useWorkoutDraft()
@@ -75,7 +74,6 @@ export default function WorkoutWizard({ initialType }) {
   const [saveError, setSaveError] = useState(null)
   const [saved, setSaved]       = useState(null)
   const [savedPending, setSavedPending] = useState(false)
-  const [newAchievements, setNewAchievements] = useState([])
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [startTime, setStartTime] = useState(() => {
     const stored = localStorage.getItem(SESSION_TIMER_KEY)
@@ -173,7 +171,7 @@ export default function WorkoutWizard({ initialType }) {
           activity:  detail.activity === 'otra' ? (detail.otra || '') : (detail.activity || ''),
           // durationSeconds es la fuente de verdad nueva; tiempo (minutos, redondeado) y ritmo
           // ("m:ss", sin "/km") se siguen guardando derivados de ahí para que todo el código que
-          // ya lee esos dos campos (historial, logros, sugerencia diaria) siga funcionando igual.
+          // ya lee esos dos campos (historial, progreso, sugerencia diaria) siga funcionando igual.
           durationSeconds: durationSeconds > 0 ? durationSeconds : null,
           tiempo:          durationSeconds > 0 ? Math.round(durationSeconds / 60) : null,
           distancia:       distanciaKm,
@@ -192,9 +190,6 @@ export default function WorkoutWizard({ initialType }) {
       clearDraft()
       localStorage.removeItem(SESSION_TIMER_KEY)
       setSaved(workout)
-      runAchievementCheck(user.uid, [workout, ...workoutsHook.workouts], profile, settings)
-        .then(keys => setNewAchievements(ACHIEVEMENTS_META.filter(a => keys.includes(a.key))))
-        .catch(() => {})
     } catch (error) {
       setSaveError(
         error?.code === 'draft-storage-failed'
@@ -206,7 +201,7 @@ export default function WorkoutWizard({ initialType }) {
     }
   }
 
-  if (saved) return <WorkoutSummary workout={saved} pendingSync={savedPending} onDone={() => setSaved(null)} workouts={workoutsHook.workouts} newAchievements={newAchievements} />
+  if (saved) return <WorkoutSummary workout={saved} pendingSync={savedPending} onDone={() => setSaved(null)} workouts={workoutsHook.workouts} />
 
   return (
     <div className="min-h-screen bg-app-bg flex flex-col">

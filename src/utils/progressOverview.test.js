@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computePeriodOverview, computeSeries, weekDots, computeSinceStart, lastAchievement } from './progressOverview.js'
+import { computePeriodOverview, computeSeries, weekDots, computeSinceStart } from './progressOverview.js'
 
 const TODAY = '2026-11-12' // jueves
 const wk = (type, date, extra = {}) => ({ type, date, fatigue: 5, ...extra })
@@ -84,19 +84,5 @@ describe('computeSinceStart', () => {
   it('cada métrica es null sin datos suficientes', () => {
     expect(computeSinceStart([strength('2026-11-01', 40), run('2026-11-02', 5, 1800)], { current: 1, history: [] }, TODAY))
       .toEqual({ strength: null, streak: null, pace: null })
-  })
-})
-
-describe('lastAchievement', () => {
-  const META = [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }, { key: 'c', label: 'C' }]
-
-  it('devuelve el desbloqueado más reciente', () => {
-    const achieved = { a: { unlocked: true, at: { seconds: 100 } }, b: { unlocked: true, at: { seconds: 200 }, detail: 'd' } }
-    expect(lastAchievement(achieved, META)).toMatchObject({ key: 'b', at: 200000, detail: 'd' })
-  })
-
-  it('sin logros devuelve null', () => {
-    expect(lastAchievement({}, META)).toBeNull()
-    expect(lastAchievement(null, META)).toBeNull()
   })
 })

@@ -71,7 +71,7 @@ function getDayAchievement(workout, workouts) {
 }
 
 
-export default function WorkoutSummary({ workout, onDone, workouts = [], newAchievements = [], pendingSync = false }) {
+export default function WorkoutSummary({ workout, onDone, workouts = [], pendingSync = false }) {
   // All hooks must be called unconditionally
   const [visible, setVisible]         = useState(true)
   const [secondsLeft, setSecondsLeft] = useState(5)
@@ -225,17 +225,6 @@ export default function WorkoutSummary({ workout, onDone, workouts = [], newAchi
             <p className="text-app-purple-light text-sm font-medium">
               ¡{milestone} entrenamientos completados! 💎
             </p>
-          </div>
-        )}
-
-        {newAchievements.length > 0 && (
-          <div className="bg-app-purple/10 border border-app-purple/20 rounded-xl px-4 py-3 mb-3">
-            <p className="text-app-purple-light text-xs font-semibold uppercase tracking-wide mb-2">
-              ¡Logros desbloqueados! 🏅
-            </p>
-            {newAchievements.map(a => (
-              <p key={a.key} className="text-app-text text-sm font-medium">{a.label}</p>
-            ))}
           </div>
         )}
 

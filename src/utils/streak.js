@@ -1,11 +1,11 @@
 // Tipos de workout, umbral de 3 días y racha de semanas seguidas (computeStreak).
 // computeStreak es la "Racha semanal" de Inicio y Progreso: tarjeta, historial y aviso de racha cortada (ver
-// utils/streakView.js); los logros no la usan. El total "semanas con 3+ días" es otra métrica (progressStats.js →
+// utils/streakView.js). El total "semanas con 3+ días" es otra métrica (progressStats.js →
 // computeWeeklyStreak3Plus) y hoy solo se ve en el dorso de la tarjeta de Inicio.
 import { getTodayLocal } from './dates.js'
 import { addDays, mondayOf, sundayOf } from './weeks.js'
 
-// Únicos tipos de workout que cuentan como "entrenamiento real" para racha, logros y estadísticas.
+// Únicos tipos de workout que cuentan como "entrenamiento real" para racha y estadísticas.
 export const REAL_WORKOUT_TYPES = ['fuerza', 'cardio', 'clase', 'tabata']
 
 // Cantidad mínima de días distintos de entrenamiento real para que una semana cuente (suma).

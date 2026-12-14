@@ -19,7 +19,6 @@ import { getNeverList } from '../services/db'
 import { normalizeIdList } from '../utils/exerciseAliases'
 import { FRASES_PRE, FRASES_POST } from '../data/frases'
 import HeroPortada from '../components/inicio/HeroPortada'
-import Logros from '../components/inicio/Logros'
 import WeekCalendar from '../components/inicio/WeekCalendar'
 import Modal from '../components/ui/Modal'
 import WeeklyStreakCard, { BestStreaksBack, STREAK_CARD_HEIGHT } from '../components/progreso/WeeklyStreakCard'
@@ -956,7 +955,6 @@ export default function Inicio() {
         <div className="mb-3"><WeekCalendar workouts={workouts} /></div>
         <div className="mb-2"><LastAndSuggestion workouts={workouts} /></div>
         <div className="mb-2"><DailySuggestionCard suggestion={suggestion} onDismissRegreso={dismissRegreso} getStrengthAlt={getStrengthAlt} /></div>
-        <div className="mb-2"><Logros workouts={workouts} compact /></div>
       </div>
 
       <Modal isOpen={notice === 'summary'} onClose={dismissNotice} title="Resumen de la semana 📊">

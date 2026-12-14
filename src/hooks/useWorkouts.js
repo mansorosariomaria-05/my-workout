@@ -7,7 +7,7 @@ import { computeWeeklyStreak3Plus, computeMonthSummary } from '../utils/progress
 // Lee el historial COMPLETO de workouts del estado compartido (WorkoutsProvider, src/context/
 // WorkoutsContext.jsx): una sola carga, una sola sincronización de borradores y un solo conjunto de
 // listeners para toda la app. Acá solo viven los cálculos derivados. `workouts` viene siempre ordenado
-// por fecha descendente (varios cálculos, como los logros, dependen de que el último sea el más viejo).
+// por fecha descendente (los cálculos derivados pueden asumir que el último es el más viejo).
 // Ver LOGICA_TECNICA.md sección 22.
 export function useWorkouts() {
   const ctx = useContext(WorkoutsContext)

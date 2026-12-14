@@ -64,7 +64,7 @@ html, body, #root {
   .flip-inner { transition: none; }
 }
 
-/* Flip cards 3D — VitrinaTrofeos */
+/* Flip cards 3D — FlipCard.jsx (tarjeta de racha) */
 .flip-card { perspective: 600px; width: 100%; }
 .flip-inner {
   transition: transform 0.45s ease;
@@ -81,23 +81,6 @@ html, body, #root {
 }
 .flip-back { transform: rotateY(180deg); }
 
-/* Flip cards 3D */
-.flip-card-inner {
-  transform-style: preserve-3d;
-  transition: transform 0.5s ease;
-}
-.flip-card-inner.flipped {
-  transform: rotateY(180deg);
-}
-.flip-face {
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-}
-.flip-face-back {
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  transform: rotateY(180deg);
-}
 
 .confetti-piece {
   position: fixed;

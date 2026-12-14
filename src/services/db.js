@@ -78,20 +78,6 @@ export const getWorkoutsSnapshot = async (uid, limitN = null) => {
 
 export const getWorkouts = async (uid, limitN = null) => (await getWorkoutsSnapshot(uid, limitN)).workouts
 
-// ─── Achievements ─────────────────────────────────────────────────────────────
-export const getAchievements = async (uid) => {
-  const snap = await getDoc(doc(db, 'users', uid, 'data', 'achievements'))
-  return snap.exists() ? snap.data() : {}
-}
-
-export const unlockAchievement = async (uid, key, detail) => {
-  const data = { unlocked: true, at: serverTimestamp() }
-  if (detail) data.detail = detail
-  await setDoc(doc(db, 'users', uid, 'data', 'achievements'), {
-    [key]: data,
-  }, { merge: true })
-}
-
 // ─── Favorites & Never ────────────────────────────────────────────────────────
 // Los ids se leen ya traducidos a su id canónico y sin duplicados (alias de ejercicios fusionados).
 export const getFavorites = async (uid) => {

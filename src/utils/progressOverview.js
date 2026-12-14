@@ -1,5 +1,5 @@
 // Métricas de las tarjetas de Progreso: "Tus números", Constancia (semana), "Evolución del rendimiento",
-// "Desde el inicio" y último logro. Funciones PURAS. Fórmulas en LOGICA_TECNICA.md (sección 29).
+// "Desde el inicio". Funciones PURAS. Fórmulas en LOGICA_TECNICA.md (sección 29).
 import { durationMinutes, groupExercises, round1 } from './progressStats.js'
 import {
   MONTH_SHORT, realWorkouts, resolveViewPeriod, workoutsInRange, weekStartsOf, isMonthlyPeriod,
@@ -120,14 +120,4 @@ export function computeSinceStart(workouts, streak, today) {
       : null,
     pace: pace ? { from: pace.from, to: pace.to } : null,
   }
-}
-
-const millis = (at) => at?.toMillis?.() ?? (at?.seconds ? at.seconds * 1000 : 0)
-
-// El logro desbloqueado más recientemente: { ...meta, at (ms), detail } o null.
-export function lastAchievement(achieved, meta) {
-  const unlocked = meta
-    .filter(m => achieved?.[m.key]?.unlocked)
-    .map(m => ({ ...m, at: millis(achieved[m.key].at), detail: achieved[m.key].detail ?? null }))
-  return unlocked.sort((a, b) => b.at - a.at)[0] ?? null
 }

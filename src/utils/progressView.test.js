@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
   resolveViewPeriod, workoutsInRange, computeHistorySummary, computeMonthReport, computeConstanciaBars, monthStretch, normalizeViewPeriod,
-  countWeightImprovements, getFatigueLevel, computeBodySummary, computePeriodSummary, pickPeriodHeadline,
+  getFatigueLevel, computeBodySummary, computePeriodSummary, pickPeriodHeadline,
 } from './progressView.js'
+import { computeStrengthProgress } from './strengthProgress.js'
 import { addDays, mondayOf } from './weeks.js'
 
 // Hoy = jueves 2026-11-12. Lunes de la semana en curso = 2026-11-09.
@@ -335,26 +336,6 @@ describe('barras de constancia (días distintos)', () => {
   })
 })
 
-describe('ejercicios que subieron de peso en el período (Resumen del período)', () => {
-  it('cuenta los que superan el peso de su primera sesión del período', () => {
-    const ws = desc([
-      hip('2026-10-20', 40), hip('2026-11-05', 46.5),
-      F('2026-10-21', [ex('press_01', 'Press de Banca', [[8, 20]])]), F('2026-11-04', [ex('press_01', 'Press de Banca', [[8, 21.25]])]),
-    ])
-    expect(countWeightImprovements(ws, '13w', TODAY)).toBe(2)
-  })
-  it('lo anterior al inicio no cuenta como base, y con una sola sesión no entra', () => {
-    const ws = desc([hip('2026-10-22', 20), hip('2026-11-10', 48)])
-    expect(countWeightImprovements(ws, '13w', TODAY)).toBe(1)
-    expect(countWeightImprovements(ws, 'month', TODAY)).toBe(0)
-  })
-  it('sin subida, con peso 0 o bajando no cuenta', () => {
-    expect(countWeightImprovements(desc([hip('2026-11-05', 40), hip('2026-11-10', 40)]), '13w', TODAY)).toBe(0)
-    expect(countWeightImprovements(desc([hip('2026-11-05', 0), hip('2026-11-10', 0)]), '13w', TODAY)).toBe(0)
-    expect(countWeightImprovements(desc([hip('2026-11-05', 40), hip('2026-11-10', 30)]), '13w', TODAY)).toBe(0)
-  })
-})
-
 describe('esfuerzo percibido: umbrales', () => {
   it('liviano < 5, moderado 5 a < 7, alto ≥ 7', () => {
     expect(getFatigueLevel(1)).toBe('liviano')
@@ -486,9 +467,15 @@ describe('resumen por período', () => {
   })
 
   describe('fuerza', () => {
-    it('cuenta ejercicios cuyo mejor peso supera el primer registro del período', () => {
-      const ws = desc([press('2026-10-05', 20), press('2026-11-05', 25), F('2026-10-06', [ex('x1', 'Curl', [[10, 10]])]), F('2026-11-06', [ex('x1', 'Curl', [[10, 10]])])])
-      expect(computePeriodSummary(ws, '13w', TODAY, GOAL).strengthImproved).toBe(3)
+    it('cuenta los mismos ejercicios con mejora que la tarjeta Fuerza (contra la última vez antes del período)', () => {
+      const curl = (date, reps) => F(date, [ex('x1', 'Curl', [[reps, 10]])])
+      const ws = desc([press('2026-08-03', 20), press('2026-11-05', 25), curl('2026-08-04', 10), curl('2026-11-06', 12)])
+      expect(computePeriodSummary(ws, '13w', TODAY, GOAL).strengthImproved).toBe(4) // 3 por peso y el curl por reps
+      expect(computeStrengthProgress(ws, '13w', TODAY).improved).toBe(4)
+    })
+    it('subir dentro del período sin nada anterior es "nuevo": no cuenta', () => {
+      const ws = desc([press('2026-10-05', 20), press('2026-11-05', 25)])
+      expect(computePeriodSummary(ws, '13w', TODAY, GOAL).strengthImproved).toBe(0)
     })
   })
 
@@ -575,7 +562,7 @@ describe('resumen por período', () => {
   })
 
   describe('titular por prioridad', () => {
-    const fuerte = desc([press('2026-10-05', 20), press('2026-11-05', 25)])   // 3 ejercicios suben
+    const fuerte = desc([press('2026-08-03', 20), press('2026-11-05', 25)])   // 3 ejercicios mejoran (la 1ª es anterior al período)
     const corre = [run('2026-06-10', 5, 2000), run('2026-06-17', 5, 2000), run('2026-06-24', 5, 2000), run('2026-10-01', 5, 1825), run('2026-10-08', 5, 1825), run('2026-10-15', 5, 1825)]
     it('a) promedio >= objetivo: "Sostuviste tu objetivo" (gana sobre todo lo demás)', () => {
       const sostiene = Array.from({ length: 12 }, (_, i) => days(M(i + 1), 4)).flat()
@@ -586,9 +573,9 @@ describe('resumen por período', () => {
       expect(pickPeriodHeadline({ weeks: { avgDays: 4, activeWeeks: 5 }, strengthImproved: 0, cardio: null }, 4).rule).toBe('goal')
       expect(pickPeriodHeadline({ weeks: { avgDays: 3.9, activeWeeks: 5 }, strengthImproved: 0, cardio: null }, 4).rule).toBe('habit')
     })
-    it('b) sube peso en 3+ ejercicios (y no cumple el objetivo)', () => {
+    it('b) mejora en 3+ ejercicios (y no cumple el objetivo)', () => {
       const h = computePeriodSummary([...fuerte, ...corre], '13w', TODAY, GOAL).headline
-      expect(h).toEqual({ rule: 'strength', text: 'Subiste peso en 3 ejercicios: tu fuerza está creciendo' })
+      expect(h).toEqual({ rule: 'strength', text: 'Mejoraste en 3 ejercicios: tu fuerza está creciendo' })
     })
     it('c) el ritmo mejoró (con menos de 3 ejercicios que suban)', () => {
       const h = computePeriodSummary(corre, '13w', TODAY, GOAL).headline
@@ -605,7 +592,7 @@ describe('resumen por período', () => {
       const una = computePeriodSummary(days(M(1), 2), '13w', TODAY, GOAL).headline
       expect(una.text).toBe('Mantuviste el hábito: 1 semana activa')
     })
-    it('2 ejercicios que suben no alcanzan para el titular de fuerza', () => {
+    it('2 ejercicios con mejora no alcanzan para el titular de fuerza', () => {
       expect(pickPeriodHeadline({ weeks: { avgDays: 1, activeWeeks: 3 }, strengthImproved: 2, cardio: null }, 4).rule).toBe('habit')
     })
   })

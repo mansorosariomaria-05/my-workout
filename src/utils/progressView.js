@@ -8,7 +8,8 @@
 
 import { finiteFatigue, round1, percentagesSummingTo100 } from './progressStats.js'
 import { computeDelta, deltaText } from './delta.js'
-import { diffKg, formatNumber, formatKm, formatScore } from './format.js'
+import { computeStrengthProgress } from './strengthProgress.js'
+import { formatNumber, formatKm, formatScore } from './format.js'
 import { addDays, mondayOf, monthOf } from './weeks.js'
 import {
   MONTH_NAMES, MONTH_SHORT, realWorkouts, VIEW_PERIODS, DEFAULT_VIEW_PERIOD, normalizeViewPeriod, monthStretch,
@@ -249,19 +250,6 @@ export function strengthSessions(workouts, today) {
   return byEx
 }
 
-// Ejercicios que subieron de peso DENTRO del período: el mejor peso supera el de la primera sesión del período (hacen
-// falta al menos 2 sesiones con peso). Lo usa el "Resumen del período".
-export function countWeightImprovements(workouts, periodKey, today) {
-  const range = resolveViewPeriod(periodKey, today, workouts)
-  let n = 0
-  for (const g of strengthSessions(workouts, today).values()) {
-    const inPeriod = g.sessions.filter(s => s.date >= range.start && s.date <= range.end)
-    if (inPeriod.length < 2) continue
-    if (diffKg(Math.max(...inPeriod.map(s => s.weight)), inPeriod[0].weight) > 0) n++
-  }
-  return n
-}
-
 // ─── Cómo está tu cuerpo (esfuerzo percibido) ────────────────────────────────
 
 // Nivel según el promedio (1 decimal): < 5 liviano · 5 a < 7 moderado · ≥ 7 alto. null sin promedio.
@@ -303,7 +291,7 @@ const sum = (arr) => arr.reduce((a, b) => a + b, 0)
 const monthLabel = (key) => MONTH_NAMES[Number(key.slice(5, 7)) - 1]
 const plural = (n, one, many) => `${formatNumber(n)} ${n === 1 ? one : many}`
 
-export const HEADLINE_STRENGTH_MIN = 3   // "Subiste peso en N ejercicios" desde 3 ejercicios
+export const HEADLINE_STRENGTH_MIN = 3   // "Mejoraste en N ejercicios" desde 3 ejercicios
 
 // Cardio del período (solo carreras válidas, reglas de utils/running.js): null con menos de 2 carreras.
 //   km = suma de TODAS las carreras válidas; avgPace = tiempo total / km totales de las carreras con ritmo entre 3:00 y 12:00
@@ -326,7 +314,7 @@ function summarizeCardio(workouts, periodKey, range, today) {
 
 // Titular generado por reglas (no IA), el primero que se cumple. Tono siempre positivo o neutral.
 //   a) promedio de días/semana (a 1 decimal, como se muestra) ≥ objetivo → "Sostuviste tu objetivo de N días por semana"
-//   b) subió peso en 3+ ejercicios → "Subiste peso en N ejercicios: tu fuerza está creciendo"
+//   b) mejoró en 3+ ejercicios → "Mejoraste en N ejercicios: tu fuerza está creciendo"
 //   c) el ritmo de running mejoró → "Corrés más rápido: tu ritmo mejoró N s/km"
 //   d) por defecto → "Mantuviste el hábito: N semanas activas" (semanas completas con al menos un día entrenado)
 // Si todavía no hay ninguna semana completa con entrenamientos: "Estás arrancando: cada entrenamiento suma".
@@ -335,7 +323,7 @@ export function pickPeriodHeadline({ weeks, strengthImproved, cardio }, goal) {
     return { rule: 'goal', text: `Sostuviste tu objetivo de ${plural(goal, 'día', 'días')} por semana` }
   }
   if (strengthImproved >= HEADLINE_STRENGTH_MIN) {
-    return { rule: 'strength', text: `Subiste peso en ${formatNumber(strengthImproved)} ejercicios: tu fuerza está creciendo` }
+    return { rule: 'strength', text: `Mejoraste en ${formatNumber(strengthImproved)} ejercicios: tu fuerza está creciendo` }
   }
   if (cardio?.direction === 'better') {
     return { rule: 'cardio', text: `Corrés más rápido: tu ritmo mejoró ${formatNumber(cardio.improvement)} s/km` }
@@ -351,7 +339,7 @@ export function pickPeriodHeadline({ weeks, strengthImproved, cardio }, goal) {
 //   periodKey, label ("Últimos 3 meses" / "Desde abril"), empty,
 //   weeks:  { evaluated, met, avgDays, activeWeeks, goal }   solo semanas COMPLETAS (la semana en curso no cuenta)
 //   mix:    [{ type, count, pct }]                           % por tipo sobre workouts, suman 100, solo tipos con valor
-//   strengthImproved: N                                      ejercicios cuyo mejor peso del período supera su primer registro
+//   strengthImproved: N                                      ejercicios con mejora (computeStrengthProgress, como la tarjeta Fuerza)
 //   cardio: ver summarizeCardio (o null)
 //   bestMonth: { month, monthName, year, days } | null       solo en 'all'
 //   headline: { rule, text }
@@ -402,7 +390,7 @@ export function computePeriodSummary(workouts, periodKey, today, goal) {
   const pcts = percentagesSummingTo100(entries)
   const mix = entries.map(e => ({ type: e.key, count: e.count, pct: pcts[e.key] })).sort((a, b) => b.count - a.count)
 
-  const strengthImproved = countWeightImprovements(workouts, periodKey, today)
+  const strengthImproved = computeStrengthProgress(workouts, periodKey, today).improved // el mismo conteo de la tarjeta Fuerza
   const cardio = summarizeCardio(workouts, periodKey, range, today)
 
   // Mejor mes (solo "Todo"): el mes con más días distintos entrenados; ante empate, el más reciente.

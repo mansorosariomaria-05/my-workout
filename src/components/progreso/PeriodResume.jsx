@@ -69,7 +69,7 @@ function PeriodSummary({ summary }) {
           )}
           {strengthImproved > 0 && (
             <SummaryRow label="Fuerza">
-              Subiste peso en <span className="font-semibold text-app-green-light">{plural(strengthImproved, 'ejercicio', 'ejercicios')}</span>
+              Mejoraste en <span className="font-semibold text-app-green-light">{plural(strengthImproved, 'ejercicio', 'ejercicios')}</span>
             </SummaryRow>
           )}
           {cardio && <SummaryRow label="Cardio"><CardioRow cardio={cardio} /></SummaryRow>}

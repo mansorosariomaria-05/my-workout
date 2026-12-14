@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { exercises, MUSCLE_GROUPS } from '../../data/exercises'
 import { builtinRoutines } from '../../data/routines'
 import { getRestTimer, getProgressionAdvice } from '../../utils/progression'
+import { getLesionNotice } from '../../utils/lesiones'
 import { buildProgressOptions, resolveProgressValues, selectPreloadSets } from '../../utils/progressSet'
 import {
   generateRoutineDetailed, routineNotices, suggestNextExercise, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock,
@@ -476,7 +477,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
 
   const objetivo = profile?.objetivo ?? 'Bienestar general'
   const restSec  = getRestTimer(objetivo)
-  const lesiones = profile?.lesionesYes ? profile.lesiones : null
+  const lesiones = getLesionNotice(profile)
 
   const exerciseList = data.exercises ?? []
 

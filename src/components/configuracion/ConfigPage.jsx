@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import { getFatigueStatus } from '../../utils/progressStats'
 import { formatScore, formatNumber } from '../../utils/format'
+import { lesionesYesFor } from '../../utils/lesiones'
 import { calcAge, validateBasicField, normalizeBasicField, BASIC_FIELDS, GENERO_VALUES } from '../../utils/basicProfile'
 import { useNavigate } from 'react-router-dom'
 import { useAuthContext } from '../../context/AuthContext'
@@ -83,6 +84,8 @@ export default function ConfigPage() {
     const changes = Object.fromEntries(PROFILE_FIELDS
       .filter(k => draft[k] !== undefined && draft[k] !== (profile?.[k] ?? undefined))
       .map(k => [k, draft[k]]))
+    // El aviso de lesión en cada ejercicio depende de lesionesYes: se escribe junto con el texto.
+    if ('lesiones' in changes) changes.lesionesYes = lesionesYesFor(changes.lesiones)
     setSaving(true)
     try {
       if (Object.keys(changes).length) await updateProfile(changes)

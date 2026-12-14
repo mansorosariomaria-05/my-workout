@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit 112ed7f
+Última actualización: 2026-12-14 · commit 2ba3274
 
 # Lógica Técnica — My Workout
 
@@ -226,7 +226,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   - Generador inline: sección 14.
 - **Alternativa**: toggle original ↔ alt con `originalExerciseId`; se busca el alt por nombre en el catálogo.
 - **Cambiar**: filtra por `originalMuscle ?? muscle`.
-- **Ejercicio propio**: `custom_${Date.now()}`, nivel C.
+- **Ejercicio propio**: `custom_${Date.now()}`, nivel C. Al montarse, FuerzaFlow solo **lee** los propios (`getCustomExercises`, con `.catch`: sin conexión sigue con la lista vacía) y nunca borra ninguno (`FuerzaFlow.test.js`).
 - **Cronómetro de sesión**: `workout_start_ts` arranca con el primer ejercicio o con "Continuar". Header `sticky`; `Layout` usa `overflow-clip` en `/registro`.
 
 ---
@@ -704,14 +704,14 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 - `nivel`: los perfiles anteriores al onboarding de 5 pasos tienen `principiante|intermedio|avanzado` (<6 m, 6 m–2 a, >2 a), pero Configuración ofrece `'Principiante (<1 año)'|'Intermedio (1-3 años)'|'Avanzado (>3 años)'` (`src/components/configuracion/ConfigPage.jsx:18`), con otros rangos de tiempo. `isBeginner` acepta los dos (`src/utils/returnRoutine.js:38`).
 - `'Gym completo'` está fijo en `src/utils/dailySuggestion.js:183` y `src/utils/returnRoutine.js:123`, y como valor inicial en `GeneradorTab.jsx:24` y `FuerzaFlow.jsx:452`.
 - Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:352`), pero ya no se reducen series; solo hay una línea de referencia de peso.
-- "Entrenado recientemente": 72 h en `GeneradorTab.jsx:31` y 48 h en `FuerzaFlow.jsx:486`.
+- "Entrenado recientemente": 72 h en `GeneradorTab.jsx:31` y 48 h en `FuerzaFlow.jsx:485`.
 - Umbrales de cansancio distintos: ≤ 4 / 5–7 / ≥ 8 en `src/components/registro/FatigueInput.jsx:6`, `src/components/registro/WorkoutSummary.jsx:191` y `src/components/historial/MonthCalendar.jsx:159`; < 5 / 5–<7 / ≥ 7 en `src/utils/progressView.js:24-25`.
 - Lista local `REAL = [...]` en el banner de sábado (`src/pages/Inicio.jsx:918`) en lugar de `REAL_WORKOUT_TYPES`.
 
 **Campos de Firestore que se escriben y no se leen**
 - `profile.fechaNacimiento`, `profile.pesoKg` y `profile.alturaCm`: solo los muestra "Mis datos" (reservados para el plan).
 - `profile.tipoRutina`: ya no se escribe; lo lee solo `getTrainedMusclesRecovery` (`src/hooks/useWorkouts.js:81`), que nadie llama.
-- `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:364`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:479`).
+- `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:364`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:478`).
 - `settings.coverUrl`: solo valor por defecto (`src/services/db.js:28`, `src/utils/profileLoad.js:9`).
 - `workout.muscleGroups` en cardio y clase: siempre `[]`.
 - **Legacy**:
@@ -730,10 +730,9 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 - El parámetro `profile` de `computeStrengthAlternative` no se usa (`src/utils/dailySuggestion.js:200`).
 
 **Código muerto o riesgoso**
-- Borrado automático de ejercicios propios llamados "Reverse Frog" o "Abducción con pausa" cada vez que se monta FuerzaFlow (`FuerzaFlow.jsx:469-474`). Los dos existen en el catálogo (`src/data/exercises.js:17,49`). `getCustomExercises(uid).then(...)` no tiene `.catch` (`FuerzaFlow.jsx:470`).
 - Assets sin referencia: `src/assets/valencia-portada.jpg`, `public/logo-full.png.png`, `public/logo-icon.png.png` (doble extensión).
 - `getTrainedMusclesRecovery` mide horas (48/72) comparando solo días (`useWorkouts.js:85-88`).
-- Ejercicios propios sin `pattern`, `unilateral` ni `unit` (`FuerzaFlow.jsx:507`): el generador los ignora y `suggestNextExercise` se salta las reglas si el último ejercicio es propio.
+- Ejercicios propios sin `pattern`, `unilateral` ni `unit` (`FuerzaFlow.jsx:506`): el generador los ignora y `suggestNextExercise` se salta las reglas si el último ejercicio es propio.
 - Dos sesiones del mismo día: el orden por fecha no tiene hora (`useWorkouts.js:21,34,61`), así que la "última sesión" de la precarga y del modo regreso puede ser la más vieja del día.
 - "hace 1 días" y desfase de un día antes del mediodía (`Inicio.jsx:101`, `differenceInDays` sobre las 12:00).
 - UTC en lugar de hora local en el nombre del archivo exportado (`ConfigPage.jsx:155`).
@@ -741,13 +740,6 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 - Fechas futuras: el wizard permite cualquier fecha y `computeInactivityInfo` toma la máxima sin descartar futuras (`Inicio.jsx:214-223`).
 
 **Biblioteca de ejercicios (`src/data/exercises.js`)**
-- Ids cuyo prefijo no coincide con su músculo:
-  - `isq_03` en Glúteos (`:18`);
-  - `glut_08`, `glut_09`, `glut_patada_lateral`, `glut_abd_pausa` en Abductores (`:46-49`);
-  - `obl_04` Dead Bug en Core & Estabilidad (`:113`).
-- Ids fuera del esquema `xxx_NN`: `landmine-rdl`, `plancha-arrastre-mancuerna`, `glut_reverse_frog`, `glut_patada_lateral`, `glut_abd_pausa`.
-- Posibles duplicados (mismo músculo, patrón y equipo):
-  - `abd_04` "Hip Abduction de pie con banda" (`:45`) y `glut_08` "Abducción con banda" (`:46`).
-  - `abd_02` "Abducción piernas tobilleras" (`:43`) y `glut_patada_lateral` "Patada lateral con tobillera" (`:48`).
-- Sin la misma justificación de duplicado, comparten músculo, patrón y equipo: `glut_01`/`glut_02`, `cua_02`/`cua_09`, `cua_04`/`cua_05`, `bic_02`/`bic_03`.
+- Ids, prefijos y los pares abd_04/glut_08 y abd_02/glut_patada_lateral **no son deuda**: son decisiones de producto (ver `CONTEXTO.md` → Biblioteca de ejercicios).
+- Comparten músculo, patrón y equipo, sin una decisión tomada: `glut_01`/`glut_02`, `cua_02`/`cua_09`, `cua_04`/`cua_05`, `bic_02`/`bic_03`.
 - Los `muscles` de las rutinas pre-armadas (`src/data/routines.js`) no reflejan que esos ejercicios pasaron a Abductores (se dejó así a propósito por la sugerencia diaria).

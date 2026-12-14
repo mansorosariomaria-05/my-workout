@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit 112ed7f
+Última actualización: 2026-12-14 · commit 2ba3274
 
 # Contexto técnico — My Workout
 
@@ -252,7 +252,11 @@ Se siguen editando en Configuración ("Mi perfil") hasta que exista el plan.
 - **7 por tiempo** (`unit: 'secs'`): `cua_07`, `adu_01`, `obl_03`, `cor_01`, `cor_04`, `cor_05`, `cor_06`.
 - No hay categoría de movilidad ni pliometría.
 - **Alias** (`EXERCISE_ALIASES`): `glut_11`→`glut_02`, `glut_12`→`glut_05`, `hom_07`→`hom_03`, `bic_05`→`bic_02`, `isq_07`→`isq_06`, `hom_04`→`esp_07`. El historial guarda el id viejo; se traduce al leer (`utils/exerciseAliases.js` en WorkoutsContext, db.js y WorkoutDraftContext).
-- Ids cuyo prefijo no coincide con el músculo actual: `isq_03` (Glúteos), `glut_08`, `glut_09`, `glut_patada_lateral`, `glut_abd_pausa` (Abductores), `obl_04` (Core & Estabilidad). No cambiar ids: están guardados en workouts.
+- **Decisiones de producto (no marcar como deuda ni como duplicados)**:
+  - `abd_04` "Hip Abduction de pie con banda" y `glut_08` "Abducción con banda" son ejercicios distintos. No se fusionan.
+  - `abd_02` "Abducción piernas tobilleras" y `glut_patada_lateral` "Patada lateral con tobillera" son ejercicios distintos. No se fusionan.
+  - Los ids no se renombran porque están guardados en los workouts. Incluye los ids cuyo prefijo no coincide con el músculo (`isq_03` en Glúteos; `glut_08`, `glut_09`, `glut_patada_lateral` y `glut_abd_pausa` en Abductores; `obl_04` en Core & Estabilidad) y los que están fuera del esquema `xxx_NN` (`glut_reverse_frog`, `glut_patada_lateral`, `glut_abd_pausa`, `hiperextensiones`, `landmine-rdl`, `cruces-polea`, `plancha-arrastre-mancuerna`).
+  - "Reverse Frog" (`glut_reverse_frog`) y "Abducción con pausa" (`glut_abd_pausa`) siguen en el catálogo. Ya no se borran los ejercicios propios con esos nombres.
 - `exDisplayName(e)` (FuerzaFlow, BibliotecaTab) agrega la zona: "Crunch (Superior)".
 - Los ejercicios propios (`customExercises`) no tienen `pattern`: el generador no los usa.
 

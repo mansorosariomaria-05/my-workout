@@ -12,7 +12,7 @@ import Button from '../ui/Button'
 import { todayStr } from '../../utils/dates'
 import { getExerciseUnit } from '../../utils/exerciseUnit'
 import { getDurationPreload, durationSecondsFromMinutes } from '../../utils/sessionDuration'
-import { fatigueToSave, classMinutesToSave } from '../../utils/optionalFields'
+import { fatigueToSave, classMinutesToSave, sessionExtrasToSave } from '../../utils/optionalFields'
 import FatigueInput from './FatigueInput'
 import { cleanSetsForSave } from '../../utils/progressSet'
 import { toSeconds, computePace, formatPace } from '../../utils/cardio'
@@ -176,11 +176,13 @@ export default function WorkoutWizard({ initialType }) {
           distancia:       distanciaKm,
           paceSecondsPerKm: validPace ? Math.round(paceSecPerKm) : null,
           ritmo:           validPace ? formatPace(paceSecPerKm).replace(' /km', '') : null,
+          ...sessionExtrasToSave('cardio', detail), // runType (solo Running) y rpe; sin dato → null
         }
       })() : {}),
       ...(type === 'clase' ? {
         clase:    detail.clase === 'otra' ? (detail.otra || '') : (detail.clase || ''),
         duracion: classMinutesToSave(detail.duracion), // sin cargar → null
+        ...sessionExtrasToSave('clase', detail),      // rpe; sin dato → null
       } : {}),
     })
     try {

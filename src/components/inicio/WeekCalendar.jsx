@@ -5,6 +5,7 @@ import { toDateStr } from '../../utils/dates'
 import { REAL_WORKOUT_TYPES } from '../../utils/streak'
 import { formatDuration, formatPace, computeSpeedKmh, getEffectiveDurationSeconds, getEffectivePaceSecondsPerKm } from '../../utils/cardio'
 import Modal from '../ui/Modal'
+import { readRunType, readRpe, runTypeLabel } from '../../utils/optionalFields'
 import { formatNumber, formatPercent, formatKm } from '../../utils/format'
 import { getExerciseUnit, formatSetText } from '../../utils/exerciseUnit'
 
@@ -71,6 +72,7 @@ function WorkoutDetailBlock({ workout }) {
               durationSeconds ? formatDuration(durationSeconds) : null,
               workout.distancia ? formatKm(workout.distancia) : null,
               paceOrSpeed,
+              runTypeLabel(readRunType(workout)),
             ].filter(Boolean).join(' · ')}
           </p>
         )
@@ -88,6 +90,11 @@ function WorkoutDetailBlock({ workout }) {
         <p className="text-app-text text-xs">{workout.tabataName ?? 'Sesión de Tabata'}</p>
       )}
 
+      {readRpe(workout) != null && (
+        <p className="text-app-muted text-[10px]">
+          <span className="text-app-text font-medium">Esfuerzo {readRpe(workout)}/10</span>
+        </p>
+      )}
       {workout.fatigue != null && (
         <p className="text-app-muted text-[10px]">
           Cansancio: <span className="text-app-text font-medium">{workout.fatigue}/10</span>

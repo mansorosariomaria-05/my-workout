@@ -1,4 +1,6 @@
 import { toSeconds, computePace, formatPace, computeSpeedKmh } from '../../utils/cardio'
+import { RUN_TYPES } from '../../utils/optionalFields'
+import RpeInput from './RpeInput'
 
 const ACTIVITIES = ['Running', 'Caminata', 'Rollers', 'Trekking', 'Bici', 'Tenis']
 
@@ -9,7 +11,7 @@ const clampMinSec = (val) => {
 }
 
 export default function CardioFlow({ data, onChange }) {
-  const { activity, horas, minutos, segundos, distancia, otra } = data
+  const { activity, horas, minutos, segundos, distancia, otra, runType, rpe } = data
 
   const set = (field, val) => onChange({ ...data, [field]: val })
   const selectContent = (e) => e.target.select()
@@ -112,6 +114,31 @@ export default function CardioFlow({ data, onChange }) {
           {computedValue}
         </div>
       </div>
+
+      {activity === 'Running' && (
+        <div>
+          <p className="text-app-muted text-xs mb-2">Tipo de salida <span className="text-app-muted/70">· Opcional</span></p>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de salida">
+            {RUN_TYPES.map(t => (
+              <button
+                key={t.value}
+                type="button"
+                aria-pressed={runType === t.value}
+                onClick={() => set('runType', runType === t.value ? null : t.value)}
+                className={`py-2.5 px-2 rounded-xl text-sm border transition-all min-w-0 break-words ${
+                  runType === t.value
+                    ? 'bg-app-green border-app-green text-white font-medium'
+                    : 'bg-app-bg border-white/10 text-app-muted'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <RpeInput value={rpe ?? null} onChange={v => set('rpe', v)} />
 
     </div>
   )

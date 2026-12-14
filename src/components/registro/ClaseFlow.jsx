@@ -1,7 +1,9 @@
+import RpeInput from './RpeInput'
+
 const CLASES = ['Strong', 'HIIT', 'Funcional', 'Hyrox', 'Crossfit']
 
 export default function ClaseFlow({ data, onChange, deloadActive }) {
-  const { clase, duracion, otra } = data
+  const { clase, duracion, otra, rpe } = data
   const set = (field, val) => onChange({ ...data, [field]: val })
 
   const isHighIntensity = ['HIIT', 'Hyrox', 'Crossfit'].includes(clase)
@@ -64,6 +66,8 @@ export default function ClaseFlow({ data, onChange, deloadActive }) {
           className="w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2.5 text-app-text text-sm text-center placeholder-app-muted/40 focus:outline-none focus:border-app-blue-light/60"
         />
       </div>
+
+      <RpeInput value={rpe ?? null} onChange={v => set('rpe', v)} />
 
     </div>
   )

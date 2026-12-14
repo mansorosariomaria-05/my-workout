@@ -6,6 +6,7 @@ import { es } from 'date-fns/locale'
 import { CloudUpload } from 'lucide-react'
 import { formatDuration, formatPace, computeSpeedKmh, getEffectiveDurationSeconds, getEffectivePaceSecondsPerKm } from '../../utils/cardio'
 import Modal from '../ui/Modal'
+import { readRunType, readRpe, runTypeLabel } from '../../utils/optionalFields'
 import { formatNumber, formatPercent, formatKm } from '../../utils/format'
 import { getExerciseUnit, formatSetText } from '../../utils/exerciseUnit'
 
@@ -134,6 +135,7 @@ export default function MonthCalendar({ workouts }) {
               return (
                 <div className="bg-app-bg rounded-xl p-3">
                   <p className="text-app-text text-sm font-medium min-w-0 break-words">{selectedWorkout.activity}</p>
+                  {readRunType(selectedWorkout) && <p className="text-app-green-light text-xs">{runTypeLabel(readRunType(selectedWorkout))}</p>}
                   <p className="text-app-muted text-xs">
                     {[
                       durationSeconds ? formatDuration(durationSeconds) : null,
@@ -149,6 +151,13 @@ export default function MonthCalendar({ workouts }) {
               <div className="bg-app-bg rounded-xl p-3">
                 <p className="text-app-text text-sm font-medium min-w-0 break-words">{selectedWorkout.clase}</p>
                 {selectedWorkout.duracion ? <p className="text-app-muted text-xs">{selectedWorkout.duracion} min</p> : null}
+              </div>
+            )}
+
+            {readRpe(selectedWorkout) != null && (
+              <div className="flex items-center justify-between bg-app-bg rounded-xl p-3">
+                <span className="text-app-muted text-sm">Esfuerzo</span>
+                <span className="text-app-text font-bold text-sm">{readRpe(selectedWorkout)}/10</span>
               </div>
             )}
 

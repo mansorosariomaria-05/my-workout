@@ -5,6 +5,7 @@ import { FRASES_POST } from '../../data/frases'
 import { detectPRs, detectImprovements } from '../../utils/prUtils'
 import { formatKg, formatDeltaKg, formatNumber, formatKm } from '../../utils/format'
 import { finiteFatigue } from '../../utils/progressStats'
+import { readRunType, readRpe, runTypeLabel } from '../../utils/optionalFields'
 import { formatDuration, formatPace, computeSpeedKmh, getEffectiveDurationSeconds, getEffectivePaceSecondsPerKm } from '../../utils/cardio'
 
 const CONFETTI_COLORS = ['#7C5CBF', '#40916C', '#4A9EDB', '#F59E0B', '#E57373', '#9B7FD4']
@@ -175,6 +176,12 @@ export default function WorkoutSummary({ workout, onDone, workouts = [], pending
                     <span className="text-app-text font-semibold text-right min-w-0 break-words">{paceOrSpeed}</span>
                   </div>
                 )}
+                {readRunType(workout) && (
+                  <div className="flex justify-between gap-3">
+                    <span className="text-app-muted text-sm shrink-0">Tipo de salida</span>
+                    <span className="text-app-text font-semibold text-right min-w-0 break-words">{runTypeLabel(readRunType(workout))}</span>
+                  </div>
+                )}
               </>
             )
           })()}
@@ -182,6 +189,12 @@ export default function WorkoutSummary({ workout, onDone, workouts = [], pending
             <div className="flex justify-between gap-3">
               <span className="text-app-muted text-sm shrink-0">Clase</span>
               <span className="text-app-text font-semibold text-right min-w-0 break-words">{workout.clase}</span>
+            </div>
+          )}
+          {readRpe(workout) != null && (
+            <div className="flex justify-between gap-3">
+              <span className="text-app-muted text-sm shrink-0">Esfuerzo</span>
+              <span className="text-app-text font-semibold text-right min-w-0 break-words">{readRpe(workout)}/10</span>
             </div>
           )}
           {fatigue != null && (

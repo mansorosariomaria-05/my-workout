@@ -14,3 +14,51 @@ export function classMinutesToSave(value) {
   const n = toNumber(value)
   return n != null && Number.isFinite(n) && n > 0 ? n : null
 }
+
+// ─── Tipo de salida (solo Running) y esfuerzo de la sesión (cardio y clase) ──────────────────────────────────
+// Datos para el plan de entrenamiento. Los workouts viejos no los tienen: se leen como null (readRunType/readRpe).
+
+export const RUN_TYPES = [
+  { value: 'suave',         label: 'Rodaje suave' },
+  { value: 'larga',         label: 'Salida larga' },
+  { value: 'regenerativo',  label: 'Regenerativo' },
+  { value: 'tempo',         label: 'Tempo / umbral' },
+  { value: 'intervalos',    label: 'Intervalos' },
+  { value: 'ritmo_carrera', label: 'Ritmo de carrera' },
+  { value: 'competencia',   label: 'Carrera / competencia' },
+]
+const RUN_TYPE_VALUES = new Set(RUN_TYPES.map(t => t.value))
+
+// Tipo de salida a guardar: solo si la actividad es Running y el valor es uno de RUN_TYPES; si no, null.
+export function runTypeToSave(value, activity) {
+  return activity === 'Running' && RUN_TYPE_VALUES.has(value) ? value : null
+}
+
+// Esfuerzo de la sesión (RPE) 1-10 entero, o null. Distinto de fatigue (cansancio general).
+export function rpeToSave(value) {
+  const n = toNumber(value)
+  return n != null && Number.isInteger(n) && n >= 1 && n <= 10 ? n : null
+}
+
+// Lectura tolerante para workouts guardados (viejos: sin el campo → null).
+export const readRunType = (w) => (RUN_TYPE_VALUES.has(w?.runType) ? w.runType : null)
+export const readRpe = (w) => rpeToSave(w?.rpe)
+export const runTypeLabel = (value) => RUN_TYPES.find(t => t.value === value)?.label ?? null
+
+// Guía de la escala de esfuerzo según el valor elegido.
+export function rpeGuide(n) {
+  if (n == null) return null
+  if (n <= 2) return 'Muy fácil'
+  if (n <= 4) return 'Fácil: podés hablar en frases completas'
+  if (n <= 7) return 'Moderado a exigente: hablás con frases cortas'
+  if (n <= 9) return 'Muy duro: solo palabras sueltas'
+  return 'Máximo'
+}
+
+// Campos nuevos según el tipo de workout, a partir del detalle del registro (detail de WorkoutWizard).
+// Cardio: runType (solo Running) y rpe. Clase: rpe. Fuerza y el resto: nada.
+export function sessionExtrasToSave(type, detail) {
+  if (type === 'cardio') return { runType: runTypeToSave(detail?.runType, detail?.activity), rpe: rpeToSave(detail?.rpe) }
+  if (type === 'clase') return { rpe: rpeToSave(detail?.rpe) }
+  return {}
+}

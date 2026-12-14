@@ -17,7 +17,7 @@ import { getExerciseUnit, formatSetText, DEFAULT_SECS } from '../../utils/exerci
 import { todayStr } from '../../utils/dates'
 import { formatKg, formatPercent } from '../../utils/format'
 import { useAuthContext } from '../../context/AuthContext'
-import { getCustomExercises, saveCustomExercise, deleteCustomExercise, getCustomRoutines } from '../../services/db'
+import { getCustomExercises, saveCustomExercise, getCustomRoutines } from '../../services/db'
 import { Plus } from 'lucide-react'
 import Modal from '../ui/Modal'
 
@@ -463,16 +463,15 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   const { getLastWeightsForExercise, getExerciseSessions, getPRForExercise, getLearnedWeights, workouts } = workoutsHook
   const { isActive: deloadActive } = deloadHook
 
+  // Ejercicios propios del usuario para la lista de "Agregar ejercicio". Solo lectura: montar el flujo nunca borra
+  // nada. Sin conexión (o si la lectura falla) se sigue con la lista vacía.
   useEffect(() => {
     if (!user?.uid) return
-    const uid = user.uid
-    const DEPRECATED = ['Reverse Frog', 'Abducción con pausa']
-    getCustomExercises(uid).then(customs => {
-      setCustomExercises(customs.filter(ex => !DEPRECATED.includes(ex.name)))
-      customs.filter(ex => DEPRECATED.includes(ex.name)).forEach(ex => {
-        deleteCustomExercise(uid, ex.id).catch(() => {})
-      })
-    })
+    let cancelled = false
+    getCustomExercises(user.uid)
+      .then(customs => { if (!cancelled) setCustomExercises(customs) })
+      .catch(() => {})
+    return () => { cancelled = true }
   }, [user?.uid])
 
   const objetivo = profile?.objetivo ?? 'Bienestar general'

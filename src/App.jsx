@@ -5,6 +5,7 @@ import { WorkoutDraftProvider } from './context/WorkoutDraftContext'
 import { WorkoutsProvider } from './context/WorkoutsContext'
 import AuthScreen from './components/auth/AuthScreen'
 import Onboarding from './components/onboarding/Onboarding'
+import MissingDataScreen from './components/onboarding/MissingDataScreen'
 import Layout from './components/layout/Layout'
 import Inicio from './pages/Inicio'
 import Registro from './pages/Registro'
@@ -15,6 +16,7 @@ import ProgresoRunning from './pages/ProgresoRunning'
 import ConfigPage from './components/configuracion/ConfigPage'
 import SplashScreen from './components/SplashScreen'
 import { screenFor } from './utils/profileLoad'
+import { missingBasicFields } from './utils/basicProfile'
 
 function LoadingScreen({ message = 'Cargando…', showRetry, onRetry }) {
   return (
@@ -52,6 +54,11 @@ function AppRoutes() {
     return <LoadingScreen message="No pudimos cargar tu perfil. Revisá tu conexión e intentá de nuevo." showRetry onRetry={retryProfile} />
   }
   if (screen === 'onboarding') return <Onboarding />
+
+  // Perfil listo (onboarding hecho) pero sin algún dato básico: se piden solo los que faltan, una vez.
+  // No toca screenFor: la carga del perfil, el timeout y el arranque offline siguen igual.
+  const missingFields = missingBasicFields(profile)
+  if (missingFields.length > 0) return <MissingDataScreen key={missingFields.join('|')} fields={missingFields} />
 
   return (
     <Routes>

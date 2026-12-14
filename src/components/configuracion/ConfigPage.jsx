@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import { getFatigueStatus } from '../../utils/progressStats'
-import { formatScore } from '../../utils/format'
+import { formatScore, formatNumber } from '../../utils/format'
+import { calcAge, validateBasicField, normalizeBasicField, BASIC_FIELDS, GENERO_VALUES } from '../../utils/basicProfile'
 import { useNavigate } from 'react-router-dom'
 import { useAuthContext } from '../../context/AuthContext'
 import { useWorkouts } from '../../hooks/useWorkouts'
@@ -11,8 +12,31 @@ import Button from '../ui/Button'
 import Card from '../ui/Card'
 
 const OBJETIVO_OPTIONS = ['Tonificar', 'Ganar masa muscular', 'Ganar fuerza', 'Mejorar resistencia', 'Bienestar general']
-const EQUIP_OPTIONS    = ['Gym completo', 'Solo mancuernas y bandas', 'Sin equipamiento']
 const NIVEL_OPTIONS    = ['Principiante (<1 año)', 'Intermedio (1-3 años)', 'Avanzado (>3 años)']
+
+const GENERO_LABEL = { femenino: 'Femenino', masculino: 'Masculino' }
+const FIELD_CLASS  = 'w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none'
+
+// Campos de "Mi perfil" que se siguen editando (en uso hasta que exista el plan semanal). objectives,
+// tiposPreferidos, sesionesFuerzaObjetivo, tipoRutina y equipamiento ya no se editan ni se escriben.
+const PROFILE_FIELDS = ['objetivo', 'nivel', 'diasSemana', 'lesiones']
+const pickProfileFields = (p) => Object.fromEntries(PROFILE_FIELDS.map(k => [k, p?.[k]]))
+
+// 'YYYY-MM-DD' → 'dd/mm/aaaa'
+const formatBirthDate = (str) => str.split('-').reverse().join('/')
+
+function Row({ label, value }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <span className="text-app-muted text-sm shrink-0">{label}</span>
+      <span className="text-app-text text-sm text-right min-w-0 break-words">{value}</span>
+    </div>
+  )
+}
+
+function FieldError({ msg }) {
+  return msg ? <p className="text-app-coral text-xs mt-1">{msg}</p> : null
+}
 
 function Section({ title, children }) {
   return (
@@ -44,20 +68,64 @@ export default function ConfigPage() {
   const navigate = useNavigate()
 
   const [editingProfile, setEditingProfile] = useState(false)
-  const [draft, setDraft] = useState({ ...profile })
+  const [draft, setDraft] = useState(() => pickProfileFields(profile))
+  const [editingData, setEditingData] = useState(false)
+  const [dataDraft, setDataDraft] = useState({})
   const [saving, setSaving]     = useState(false)
   const [importing, setImporting] = useState(false)
   const [msg, setMsg] = useState('')
 
   const showMsg = (text) => { setMsg(text); setTimeout(() => setMsg(''), 2000) }
 
+  // Solo se escriben los campos que cambiaron: un campo que el usuario nunca tuvo (usuarios nuevos sin nivel,
+  // días, objetivo ni lesiones) sigue sin existir y sus lectores usan el valor por defecto.
   const saveProfile = async () => {
+    const changes = Object.fromEntries(PROFILE_FIELDS
+      .filter(k => draft[k] !== undefined && draft[k] !== (profile?.[k] ?? undefined))
+      .map(k => [k, draft[k]]))
     setSaving(true)
-    const updatedObjectives = [draft.objetivo, ...(profile.objectives?.slice(1) ?? [])]
-    await updateProfile({ ...draft, objectives: updatedObjectives })
-    setSaving(false)
-    setEditingProfile(false)
-    showMsg('Perfil actualizado')
+    try {
+      if (Object.keys(changes).length) await updateProfile(changes)
+      setEditingProfile(false)
+      showMsg('Perfil actualizado')
+    } catch {
+      showMsg('No se pudo guardar')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // ─── Mis datos ──────────────────────────────────────────────────────────────
+  const age = calcAge(profile?.fechaNacimiento)
+  const draftAge = calcAge(dataDraft.fechaNacimiento)
+  const dataErrors = editingData
+    ? Object.fromEntries(BASIC_FIELDS.map(f => [f, validateBasicField(f, dataDraft[f])]))
+    : {}
+  const hasDataErrors = Object.values(dataErrors).some(Boolean)
+
+  const startEditData = () => {
+    setDataDraft({
+      name: profile?.name ?? '',
+      genero: GENERO_VALUES.includes(profile?.genero) ? profile.genero : '',
+      fechaNacimiento: profile?.fechaNacimiento ?? '',
+      pesoKg: profile?.pesoKg != null ? String(profile.pesoKg).replace('.', ',') : '',
+      alturaCm: profile?.alturaCm != null ? String(profile.alturaCm) : '',
+    })
+    setEditingData(true)
+  }
+
+  const saveData = async () => {
+    if (hasDataErrors) return
+    setSaving(true)
+    try {
+      await updateProfile(Object.fromEntries(BASIC_FIELDS.map(f => [f, normalizeBasicField(f, dataDraft[f])])))
+      setEditingData(false)
+      showMsg('Datos actualizados')
+    } catch {
+      showMsg('No se pudo guardar')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleLogout = async () => {
@@ -129,54 +197,93 @@ export default function ConfigPage() {
       )}
 
       <div className="px-4 space-y-5 pb-8">
+        <Section title="Mis datos">
+          {!editingData ? (
+            <div className="space-y-3">
+              <Row label="Nombre" value={profile?.name || '—'} />
+              <Row label="Sexo" value={GENERO_LABEL[profile?.genero] ?? '—'} />
+              <Row label="Fecha de nacimiento" value={profile?.fechaNacimiento
+                ? `${formatBirthDate(profile.fechaNacimiento)}${age != null ? ` · ${age} años` : ''}` : '—'} />
+              <Row label="Peso" value={profile?.pesoKg != null ? `${formatNumber(profile.pesoKg)} kg` : '—'} />
+              <Row label="Altura" value={profile?.alturaCm != null ? `${formatNumber(profile.alturaCm)} cm` : '—'} />
+              <Button size="sm" variant="secondary" onClick={startEditData}>Editar datos</Button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label className="text-app-muted text-xs mb-1 block">Nombre</label>
+                <input value={dataDraft.name} onChange={e => setDataDraft(d => ({ ...d, name: e.target.value }))}
+                  className={FIELD_CLASS} />
+                <FieldError msg={dataErrors.name} />
+              </div>
+              <div>
+                <label className="text-app-muted text-xs mb-1 block">Sexo</label>
+                <div className="flex gap-2">
+                  {GENERO_VALUES.map(val => (
+                    <button key={val} onClick={() => setDataDraft(d => ({ ...d, genero: val }))}
+                      className={`flex-1 py-2 rounded-xl text-xs border transition-all ${dataDraft.genero === val ? 'border-app-purple bg-app-purple/20 text-app-purple-light' : 'border-white/10 text-app-muted'}`}>
+                      {GENERO_LABEL[val]}
+                    </button>
+                  ))}
+                </div>
+                <FieldError msg={dataErrors.genero} />
+              </div>
+              <div>
+                <label className="text-app-muted text-xs mb-1 block">
+                  Fecha de nacimiento{draftAge != null && !dataErrors.fechaNacimiento ? ` · ${draftAge} años` : ''}
+                </label>
+                <input type="date" value={dataDraft.fechaNacimiento}
+                  onChange={e => setDataDraft(d => ({ ...d, fechaNacimiento: e.target.value }))}
+                  className={FIELD_CLASS} style={{ colorScheme: 'dark' }} />
+                <FieldError msg={dataErrors.fechaNacimiento} />
+              </div>
+              <div className="flex gap-3">
+                <div className="flex-1 min-w-0">
+                  <label className="text-app-muted text-xs mb-1 block">Peso (kg)</label>
+                  <input inputMode="decimal" value={dataDraft.pesoKg}
+                    onChange={e => setDataDraft(d => ({ ...d, pesoKg: e.target.value }))} className={FIELD_CLASS} />
+                  <FieldError msg={dataErrors.pesoKg} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <label className="text-app-muted text-xs mb-1 block">Altura (cm)</label>
+                  <input inputMode="numeric" value={dataDraft.alturaCm}
+                    onChange={e => setDataDraft(d => ({ ...d, alturaCm: e.target.value }))} className={FIELD_CLASS} />
+                  <FieldError msg={dataErrors.alturaCm} />
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" onClick={saveData} disabled={saving || hasDataErrors} className="flex-1">
+                  {saving ? 'Guardando...' : 'Guardar'}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setEditingData(false)}>Cancelar</Button>
+              </div>
+            </div>
+          )}
+        </Section>
+
         <Section title="Mi perfil">
           {!editingProfile ? (
             <div className="space-y-3">
-              <div className="flex justify-between gap-4">
-                <span className="text-app-muted text-sm shrink-0">Nombre</span>
-                <span className="text-app-text text-sm text-right min-w-0 break-words">{profile?.name}</span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-app-muted text-sm shrink-0">Objetivo</span>
-                <span className="text-app-text text-sm text-right min-w-0 break-words">{profile?.objetivo}</span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-app-muted text-sm shrink-0">Nivel</span>
-                <span className="text-app-text text-sm text-right min-w-0 break-words">{profile?.nivel}</span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-app-muted text-sm shrink-0">Días / semana</span>
-                <span className="text-app-text text-sm text-right min-w-0 break-words">{profile?.diasSemana}</span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-app-muted text-sm shrink-0">Sesiones fuerza</span>
-                <span className="text-app-text text-sm text-right min-w-0 break-words">{profile?.sesionesFuerzaObjetivo ?? '—'} / semana</span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-app-muted text-sm shrink-0">Equipamiento</span>
-                <span className="text-app-text text-sm text-right min-w-0 break-words">{profile?.equipamiento}</span>
-              </div>
+              <Row label="Objetivo" value={profile?.objetivo || '—'} />
+              <Row label="Nivel" value={profile?.nivel || '—'} />
+              <Row label="Días / semana" value={profile?.diasSemana ?? '—'} />
               {profile?.lesiones && profile.lesiones !== 'Ninguna' && (
                 <div className="flex justify-between gap-4">
                   <span className="text-app-muted text-sm shrink-0">Lesiones</span>
                   <span className="text-app-coral text-sm text-right min-w-0 max-w-[180px] break-words">{profile.lesiones}</span>
                 </div>
               )}
-              <Button size="sm" variant="secondary" onClick={() => { setDraft({ ...profile }); setEditingProfile(true) }}>
+              <Button size="sm" variant="secondary" onClick={() => { setDraft(pickProfileFields(profile)); setEditingProfile(true) }}>
                 Editar perfil
               </Button>
             </div>
           ) : (
             <div className="space-y-3">
               <div>
-                <label className="text-app-muted text-xs mb-1 block">Nombre</label>
-                <input value={draft.name ?? ''} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))}
-                  className="w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none" />
-              </div>
-              <div>
                 <label className="text-app-muted text-xs mb-1 block">Objetivo</label>
                 <select value={draft.objetivo ?? ''} onChange={e => setDraft(d => ({ ...d, objetivo: e.target.value }))}
                   className="w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none">
+                  {!draft.objetivo && <option value="">—</option>}
                   {OBJETIVO_OPTIONS.map(o => <option key={o}>{o}</option>)}
                 </select>
               </div>
@@ -184,6 +291,8 @@ export default function ConfigPage() {
                 <label className="text-app-muted text-xs mb-1 block">Nivel</label>
                 <select value={draft.nivel ?? ''} onChange={e => setDraft(d => ({ ...d, nivel: e.target.value }))}
                   className="w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none">
+                  {!draft.nivel && <option value="">—</option>}
+                  {draft.nivel && !NIVEL_OPTIONS.includes(draft.nivel) && <option>{draft.nivel}</option>}
                   {NIVEL_OPTIONS.map(o => <option key={o}>{o}</option>)}
                 </select>
               </div>
@@ -194,46 +303,6 @@ export default function ConfigPage() {
                     <button key={d} onClick={() => setDraft(p => ({ ...p, diasSemana: d }))}
                       className={`flex-1 py-2 rounded-xl text-sm border ${draft.diasSemana === d ? 'border-app-purple bg-app-purple/20 text-app-purple-light' : 'border-white/10 text-app-muted'}`}>
                       {d}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="text-app-muted text-xs mb-1 block">Sesiones de fuerza por semana</label>
-                <div className="flex gap-2">
-                  {[2, 3, 4, 5].map(n => (
-                    <button key={n} onClick={() => setDraft(d => ({ ...d, sesionesFuerzaObjetivo: n }))}
-                      className={`flex-1 py-2 rounded-xl text-sm border transition-all ${draft.sesionesFuerzaObjetivo === n ? 'border-app-purple bg-app-purple/20 text-app-purple-light' : 'border-white/10 text-app-muted'}`}>
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="text-app-muted text-xs mb-1 block">Tipo de rutina</label>
-                <div className="flex gap-2">
-                  {[['fullbody','💪 Full-body'],['split','📋 Split']].map(([val, label]) => (
-                    <button key={val} onClick={() => setDraft(d => ({ ...d, tipoRutina: val }))}
-                      className={`flex-1 py-2 rounded-xl text-xs border transition-all ${draft.tipoRutina === val ? 'border-app-purple bg-app-purple/20 text-app-purple-light' : 'border-white/10 text-app-muted'}`}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="text-app-muted text-xs mb-1 block">Equipamiento</label>
-                <select value={draft.equipamiento ?? ''} onChange={e => setDraft(d => ({ ...d, equipamiento: e.target.value }))}
-                  className="w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none">
-                  {EQUIP_OPTIONS.map(o => <option key={o}>{o}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-app-muted text-xs mb-1 block">Género</label>
-                <div className="flex gap-2">
-                  {[['femenino','Femenino'],['masculino','Masculino'],['otro','Prefiero no decir']].map(([val, label]) => (
-                    <button key={val} onClick={() => setDraft(d => ({ ...d, genero: val }))}
-                      className={`flex-1 py-2 rounded-xl text-xs border transition-all ${draft.genero === val ? 'border-app-purple bg-app-purple/20 text-app-purple-light' : 'border-white/10 text-app-muted'}`}>
-                      {label}
                     </button>
                   ))}
                 </div>

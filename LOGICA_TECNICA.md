@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit b5a0da9
+Última actualización: 2026-12-14 · commit 601b3ca
 
 # Lógica Técnica — My Workout
 
@@ -21,15 +21,14 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
 14. Generador de rutinas
 15. Sugerencia diaria
 16. Racha y avisos de Inicio
-17. Logros y medallas semanales
-18. PRs y mejoras
-19. Pantalla Progreso
-20. Running
-21. Historial
-22. Alias de ejercicios
-23. Formato de números
-24. Pendiente / no implementado
-25. Deuda técnica detectada
+17. PRs y mejoras
+18. Pantalla Progreso
+19. Running
+20. Historial
+21. Alias de ejercicios
+22. Formato de números
+23. Pendiente / no implementado
+24. Deuda técnica detectada
 
 ---
 
@@ -48,8 +47,8 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
   - Duración de clase: `classMinutesToSave` deja valores > 0, el resto es `null` (`utils/optionalFields.js`).
   - Ningún promedio cuenta un valor faltante.
   - Los workouts anteriores al 30-11-2026 pueden traer `fatigue: 5` o `duracion: 60` por defecto. No se distinguen ni se migraron.
-- **Fechas futuras**: se ignoran en racha, progreso, running y rutina de regreso. Excepciones en la sección 25.
-- **Números visibles**: todos pasan por `utils/format.js` (sección 23).
+- **Fechas futuras**: se ignoran en racha, progreso, running y rutina de regreso. Excepciones en la sección 24.
+- **Números visibles**: todos pasan por `utils/format.js` (sección 22).
 - **Pruebas**: `npm test` (vitest, entorno Node, `vitest.config.js`). Hay tests para casi todos los `utils/*`.
 
 ---
@@ -69,9 +68,9 @@ Rutas en `users/{uid}/…` (ver `CONTEXTO.md`). Todo pasa por `services/db.js`.
   - `clase`: `clase`, `duracion`.
   - Comunes a todos: `type`, `date`, `fatigue`, `notes`, `deload` (= `settings.deloadActive` al guardar), `muscleGroups` (vacío salvo en fuerza) y `createdAt`.
 - **`customExercises/{id}`**: `{ id: 'custom_' + Date.now(), name, muscle, group = muscle, level: 'C', equip: '', alt: '', custom: true }`. No tiene `pattern`, `unilateral` ni `unit`.
-- **`customRoutines/{id}`**: ordenadas por `createdAt` desc. Al leerlas se normalizan los alias (sección 22).
-- **`data/achievements`**: `{ [key]: { unlocked: true, at, detail } }`. Un logro no desbloqueado no tiene entrada. Las claves que no están en `ACHIEVEMENTS_META` (por ejemplo `tabataMaster`) se ignoran.
-- **`data/settings`**: `{ deloadActive, deloadsCompleted, restTimerSeconds, coverUrl }`. Si no existe se usa `DEFAULT_SETTINGS` (`utils/profileLoad.js`): `{ deloadActive: false, restTimerSeconds: 90, coverUrl: '' }`.
+- **`customRoutines/{id}`**: ordenadas por `createdAt` desc. Al leerlas se normalizan los alias (sección 21).
+- **`data/achievements`**: sin uso desde el 2026-12-14 (se eliminó el sistema de logros). Los documentos quedan en Firestore; la app no los lee ni los escribe.
+- **`data/settings`**: `{ deloadActive, restTimerSeconds, coverUrl }` (+ `deloadsCompleted` legacy, que ya no se escribe ni se lee). Si no existe se usa `DEFAULT_SETTINGS` (`utils/profileLoad.js`): `{ deloadActive: false, restTimerSeconds: 90, coverUrl: '' }`.
 - **`data/profile`**: lo escriben `updateProfile` (solo los campos recibidos, `setDoc` merge) y `completeOnboarding`. Campos y lectores en `CONTEXTO.md`.
   - `inactividad = { motivo: 'enfermedad'|'lesion'|'estres'|'descanso'|'sin_respuesta', lastWorkoutDate, days, answeredAt }`.
   - `semanasJustificadas = { [lunes]: 'viaje'|'enfermedad'|'lesion'|'otro' }`, solo lectura.
@@ -120,7 +119,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 - **Componer la lista** (`composeWorkoutList`): borradores pendientes + `recent` (subidos en esta sesión que el servidor todavía no devolvió) + servidor, deduplicado por ID y ordenado por fecha desc (estable). `reconcileWithServer` limpia `recent`.
 - **Caché** (`workouts_cache_{uid}`): servidor + recientes, sin borradores. `writeWorkoutCache` nunca lanza: si no entra, recorta a 300, luego a 100 y si no, borra la clave (`FALLBACK_SIZES`).
 - **Cambio de usuario**: invalida las lecturas en vuelo y limpia `recent`.
-- **Alias**: `WorkoutsContext` entrega `workouts` ya normalizados (sección 22).
+- **Alias**: `WorkoutsContext` entrega `workouts` ya normalizados (sección 21).
 - **Indicador "pendiente"**: `CloudUpload` gris en las vistas que listan workouts, si `_pendingSync`.
 
 ---
@@ -315,8 +314,8 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 
 ## 11. Semana de descarga
 
-- **Activación**: 100 % manual, en Configuración (`settings.deloadActive`). Al desactivarla, `deloadsCompleted + 1` (logro `guerreraDescanso`).
-- **Cuándo se sugiere**: `getFatigueStatus(workouts).high` (sección 19), mostrado en Configuración, Progreso (BodyBlock) y `useDeload.shouldSuggestDeload`.
+- **Activación**: 100 % manual, en Configuración (`settings.deloadActive`). Activarla o desactivarla solo cambia ese campo.
+- **Cuándo se sugiere**: `getFatigueStatus(workouts).high` (sección 18), mostrado en Configuración, Progreso (BodyBlock) y `useDeload.shouldSuggestDeload`.
 - **Efecto**: no cambia precargas. Muestra un banner en Inicio y, en cada `ExerciseCard`, "Semana de descarga: probá con ~X kg" = `applyDeloadMultiplier(peso máximo precargado)`. Clase muestra un aviso (Cardio no).
 - **Workouts guardados**: llevan `deload: true` y la tarjeta Fuerza de Progreso no los compara.
 
@@ -481,68 +480,15 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   - Uno por vez; cada uno como máximo una vez por carga de la app.
   - Pausa de 350 ms entre avisos (`NOTICE_GAP_MS`).
 - **Resumen semanal** (`computeWeeklyStats`, semana pasada): días, cantidad por tipo, músculos (5), PRs contra el máximo anterior a la semana y fatiga promedio.
+- **Rotación semanal determinista** (`utils/weekRotation.js`, sin llamadores todavía; reservada para el plan semanal):
+  - `weekNumber(lunes)` = `floor(Date('lunes T12:00') / (7×86400000))`: semanas desde epoch, cambia cada lunes.
+  - `pickForWeek(pool, weekNum)` = `pool[weekNum % pool.length]` (`null` si el pool está vacío): el mismo elemento toda la semana y otro la siguiente, sin guardar nada.
+  - Es la regla que usaban las medallas semanales (eliminadas).
 - **Banner de los lunes**: si hubo entrenamiento real el sábado, "Entrenaste el sábado. Hoy podés elegir descansar…", una vez por semana (`saturday_banner_{lunes}`).
 
 ---
 
-## 17. Logros y medallas semanales
-
-- **Logros**: `utils/achievements.js`, 34 en `ACHIEVEMENTS_META`.
-  - `runAchievementCheck(uid, workouts, profile, settings)` corre al montar `Logros` (Inicio) y después de cada guardado (`WorkoutWizard`). Solo evalúa los que no están desbloqueados y los graba con `unlockAchievement`.
-
-  | Clave | Regla |
-  |---|---|
-  | `primerPaso` | Primer workout |
-  | `semanaActiva` | Una semana con 3+ días |
-  | `dosSemanas` | 2 semanas seguidas con 3+ días |
-  | `rachaFuego` / `rachaElite` | `computeMaxStreak(workouts, 3)` ≥ 4 / ≥ 12 semanas estrictamente seguidas con 3+ días (cualquier semana con menos corta; no usa `computeStreak`) |
-  | `madrugadora` | 5 workouts antes de las 8 (hora de `createdAt`) |
-  | `madrugadoraExtrema` | Uno antes de las 6:30 (hora de `createdAt`) |
-  | `aveNocturna` | Uno después de las 21 (hora de `createdAt`) |
-  | `finDeSeActivo` | Sábado y domingo de la misma semana |
-  | `cincuenta` / `constanciaTotal` | 50 / 100 workouts |
-  | `cienDias` | 100 días únicos |
-  | `medioAnio` / `aniversario` | 180 / 365 días desde el primer workout |
-  | `consistenciaRegistro` | 20 workouts con nota |
-  | `primerAumento`, `tresPRs`, `diezPRs` | Por `computeRecords` (`distinctExercises` ≥ 1 / 3 / 10) |
-  | `primerSalto` / `dobleProg` / `transformacion` | Peso actual ≥ 1,25× / 2× el inicial en un ejercicio / 2× en 3 ejercicios |
-  | `piernasAcero` | 4 semanas seguidas entrenando piernas |
-  | `hamburguesaMerecida` | Semana con 4+ días; **recurrente**, con 2 semanas ISO de espera |
-  | `rachaFuerza` | Sube el peso en 3+ ejercicios en una semana |
-  | `semanaPerfecta` | Una semana con días ≥ `diasSemana` |
-  | `cinco5km` / `veinte20km` | Km corridos acumulados |
-  | `ritmoSolido` | 3 sesiones con ritmo < 6:00 /km |
-  | `dobleRueda` | 20 km de rollers en una sesión |
-  | `semanaMixta` | Fuerza + cardio o clase en una semana |
-  | `balancePerfecto` | 4 semanas seguidas con cardio o clase |
-  | `energiaAlza` | El cansancio promedio semanal baja más de 2 puntos (`checkEnergiaAlza`) |
-  | `guerreraDescanso` | `settings.deloadsCompleted ≥ 3` |
-  | `resiliencia` | Vuelve tras 7+ días sin registros |
-
-  - **Vitrina**: `TrophyRoom` en `Logros.jsx`, armada desde `ACHIEVEMENTS_META`. `RECURRING_KEYS` = `hamburguesaMerecida`, `rachaFuerza`, `semanaPerfecta`.
-- **Medallas semanales**: `computeWeeklyMedals(workouts, profile)` en `Logros.jsx`, calculadas en vivo y sin guardar. Pool de 12:
-
-  | Clave | Categoría | Completa si |
-  |---|---|---|
-  | `w_semana_completa` | consistencia | días únicos de la semana ≥ `diasSemana ?? 3` |
-  | `w_sin_excusas` | consistencia | algún workout en sábado o domingo |
-  | `w_arrancaste_fuerte` | consistencia | el primero de la semana fue lunes o martes |
-  | `w_mas_fuerte` / `w_supero_pr` | progresión | algún fuerza con `detectPRs` > 0 (las dos son idénticas) |
-  | `w_volumen_alto` | progresión | un fuerza con 5+ ejercicios |
-  | `w_semana_mixta` | balance | fuerza + cardio o clase |
-  | `w_cuerpo_sabio` | balance | fatiga promedio ≤ 5 (solo valores no nulos) |
-  | `w_bien_descansada` | balance | 2+ fuerza con al menos 1 día entre cada par |
-  | `w_racha_viva` | libre | 3+ días esta semana |
-  | `w_hamburguesa` | libre | 4+ días |
-  | `w_sabado` | libre | entrenó el sábado |
-
-  - **Exclusiones**: las de progresión, si no hay fuerza antes de esta semana; `w_hamburguesa`, si `diasSemana < 4`.
-  - **Selección**: una por categoría (consistencia, progresión, balance, libre). Primero las completadas; si ninguna está completada, cualquiera. Elige `pool[weekNum % pool.length]` (`weekNum` = semanas desde epoch). Completa hasta 4 con la misma regla.
-  - Se renuevan solas cada lunes, porque cambia la clave de semana.
-
----
-
-## 18. PRs y mejoras
+## 17. PRs y mejoras
 
 `utils/prUtils.js`.
 
@@ -552,13 +498,12 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   - Mismo peso con más reps a ese peso → `{ type: 'reps', deltaR, unit }`.
 - **Usos**:
   - `WorkoutSummary` usa los dos y saca de las mejoras los ejercicios que ya son PR ("¡Aguantaste N seg más…!" si `secs`).
-  - `Logros` usa `detectPRs` para las medallas.
   - `historyView.findPRWorkouts` aplica la misma regla en una sola pasada.
-- **Récords de Progreso y logros**: usan otra fuente, `computeRecords` (sección 19).
+- **Récords de Progreso**: usan otra fuente, `computeRecords` (sección 18).
 
 ---
 
-## 19. Pantalla Progreso
+## 18. Pantalla Progreso
 
 Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.js`, `viewPeriod.js`, `delta.js`, `strengthProgress.js`. Orden de la pantalla en `CONTEXTO.md`.
 
@@ -605,7 +550,7 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
   - Orden: más sesiones → más reciente → nombre. Se muestran 5 (`STRENGTH_TOP`).
   - Titular: "Mejoraste en X de Y ejercicios", "Mantuviste tu nivel en Y ejercicios" o "N ejercicios nuevos…".
   - Volumen por sesión comparado contra el período anterior.
-- **Cardio**: carreras válidas (sección 20). Ritmo comparado solo con ≥ 3 carreras de ritmo válido por lado.
+- **Cardio**: carreras válidas (sección 19). Ritmo comparado solo con ≥ 3 carreras de ritmo válido por lado.
 - **Bienestar** (`computeBodySummary`):
   - Promedio de `fatigue` con ≥ 3 registros (`BODY_MIN_RECORDS`).
   - Niveles: < 5 Liviano, 5 a < 7 Moderado, ≥ 7 Alto.
@@ -635,7 +580,7 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 
 ---
 
-## 20. Running
+## 19. Running
 
 `utils/running.js`.
 
@@ -659,7 +604,7 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 
 ---
 
-## 21. Historial
+## 20. Historial
 
 `utils/historyView.js`.
 
@@ -671,7 +616,7 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 
 ---
 
-## 22. Alias de ejercicios
+## 21. Alias de ejercicios
 
 `EXERCISE_ALIASES` y `canonicalExerciseId` en `data/exercises.js`. Funciones puras en `utils/exerciseAliases.js`.
 
@@ -695,7 +640,7 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 
 ---
 
-## 23. Formato de números
+## 22. Formato de números
 
 `utils/format.js`: `Intl.NumberFormat('es-AR')` con espacio no separable (U+00A0) antes de la unidad. Los valores nulos devuelven "—".
 
@@ -712,7 +657,7 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 
 ---
 
-## 24. Pendiente / no implementado
+## 23. Pendiente / no implementado
 
 - **Plan semanal**: no existe. No hay generación de un plan los lunes, ni días asignados, ni distribución del cardio en la semana. Solo existe la sugerencia diaria (sección 15), recalculada cada día desde el historial.
 - **Reglas de frecuencia por músculo u objetivo** (volumen semanal objetivo, fatiga acumulada, tiempo desde el último récord): no implementadas.
@@ -728,9 +673,9 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 
 ---
 
-## 25. Deuda técnica detectada
+## 24. Deuda técnica detectada
 
-Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit b5a0da9.
+Solo el listado; nada de esto se corrigió. Las líneas corresponden al estado posterior a la eliminación de logros.
 
 **Inconsistencias entre pantallas**
 - `nivel`: el onboarding guarda `principiante|intermedio|avanzado` (`src/components/onboarding/Onboarding.jsx:14`), pero Configuración ofrece `'Principiante (<1 año)'|'Intermedio (1-3 años)'|'Avanzado (>3 años)'` (`src/components/configuracion/ConfigPage.jsx:15`), con otros rangos de tiempo. `isBeginner` acepta los dos (`src/utils/returnRoutine.js:38`).
@@ -738,26 +683,27 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit b
 - Equipamiento con dos vocabularios: perfil `Gym completo | Solo mancuernas y bandas | Sin equipamiento` (`ConfigPage.jsx:14`) contra generadores `Gym completo | Solo básico` (`src/components/rutinas/GeneradorTab.jsx:15`, `src/components/registro/FuerzaFlow.jsx:1023`).
 - El subtítulo "Filtramos ejercicios según esto" (`Onboarding.jsx:36`) es falso: `equipamiento` no filtra nada.
 - `'Gym completo'` está fijo en `src/utils/dailySuggestion.js:183` y `src/utils/returnRoutine.js:123`, y como valor inicial en `GeneradorTab.jsx:24` y `FuerzaFlow.jsx:451`.
-- Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:276`), pero ya no se reducen series; solo hay una línea de referencia de peso.
+- Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:270`), pero ya no se reducen series; solo hay una línea de referencia de peso.
 - "Entrenado recientemente": 72 h en `GeneradorTab.jsx:31` y 48 h en `FuerzaFlow.jsx:485`.
 - Umbrales de cansancio distintos: ≤ 4 / 5–7 / ≥ 8 en `src/components/registro/FatigueInput.jsx:6`, `src/components/registro/WorkoutSummary.jsx:191` y `src/components/historial/MonthCalendar.jsx:159`; < 5 / 5–<7 / ≥ 7 en `src/utils/progressView.js:24-25`.
-- Lista local `REAL = [...]` en el banner de sábado (`src/pages/Inicio.jsx:919`) en lugar de `REAL_WORKOUT_TYPES`.
+- Lista local `REAL = [...]` en el banner de sábado (`src/pages/Inicio.jsx:918`) en lugar de `REAL_WORKOUT_TYPES`.
 
 **Campos de Firestore que se escriben y no se leen**
 - `profile.tiposPreferidos`: solo lo escribe el onboarding (`Onboarding.jsx:41,50`). Configuración ni lo muestra.
 - `profile.sesionesFuerzaObjetivo` y `profile.equipamiento`: solo se muestran y editan en Configuración (`ConfigPage.jsx:153,157,205,225`).
 - `profile.objectives` (ver arriba).
 - `profile.tipoRutina`: lo lee solo `getTrainedMusclesRecovery` (`src/hooks/useWorkouts.js:81`), que nadie llama.
-- `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:289`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:478`).
+- `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:282`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:478`).
 - `settings.coverUrl`: solo valor por defecto (`src/services/db.js:28`, `src/utils/profileLoad.js:9`).
 - `workout.muscleGroups` en cardio y clase: siempre `[]`.
 - **Legacy**:
   - `profile.pausa`, colecciones `intentions`, `tabataRecords` y `tabataSettings`, y documentos `type: 'pausa'|'descanso'`.
   - `profile.semanasJustificadas`: solo lectura, ya no se escribe.
+  - `data/achievements` y `settings.deloadsCompleted`: quedaron sin uso al eliminar los logros.
   - `DescansIcon` (`src/components/icons/WorkoutIcons.jsx:59`) existe solo por el tipo legacy `descanso`.
 
 **Funciones exportadas sin uso (fuera de tests)**
-- `getWorkouts`, `getFavorites`, `toggleFavorite`, `toggleNever`: `src/services/db.js:79,97,102,117`.
+- `getWorkouts`, `getFavorites`, `toggleFavorite`, `toggleNever`: `src/services/db.js:79,83,88,103`.
 - `getLastFatigueForExercise`, `getTrainedMusclesRecovery`, `getWeekWorkouts`: `src/hooks/useWorkouts.js:74,81,95`. Las devuelve el hook y nadie las usa.
 - `weekKey`, `isToday`: `src/utils/dates.js:33,36`. `weekStart` (`:30`) solo la usa `weekKey`.
 - Solo usados en tests: `pctChange`, `computeMayorProgreso`, `computeMasTrabajado`, `computeTotals` (`src/utils/progressStats.js:36,183,209,227`).
@@ -767,15 +713,13 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit b
 **Código muerto o riesgoso**
 - Borrado automático de ejercicios propios llamados "Reverse Frog" o "Abducción con pausa" cada vez que se monta FuerzaFlow (`FuerzaFlow.jsx:468-473`). Los dos existen en el catálogo (`src/data/exercises.js:17,49`). `getCustomExercises(uid).then(...)` no tiene `.catch` (`FuerzaFlow.jsx:469`).
 - Assets sin referencia: `src/assets/valencia-portada.jpg`, `public/logo-full.png.png`, `public/logo-icon.png.png` (doble extensión).
-- Medallas `w_mas_fuerte` y `w_supero_pr` idénticas (mismo `case`, `src/components/inicio/Logros.jsx:119-120`).
 - `getTrainedMusclesRecovery` mide horas (48/72) comparando solo días (`useWorkouts.js:85-88`).
 - Ejercicios propios sin `pattern`, `unilateral` ni `unit` (`FuerzaFlow.jsx:506`): el generador los ignora y `suggestNextExercise` se salta las reglas si el último ejercicio es propio.
 - Dos sesiones del mismo día: el orden por fecha no tiene hora (`useWorkouts.js:21,34,61`), así que la "última sesión" de la precarga y del modo regreso puede ser la más vieja del día.
 - "hace 1 días" y desfase de un día antes del mediodía (`Inicio.jsx:101`, `differenceInDays` sobre las 12:00).
-- UTC en lugar de hora local: espera de `hamburguesaMerecida` (`src/utils/achievements.js:367`) y nombre del archivo exportado (`ConfigPage.jsx:75`).
-- Logros por horario leen la hora de `createdAt` (`achievements.js:170-173`). En workouts importados es la medianoche local, así que pueden desbloquear "antes de las 8".
-- `updateProfile` sin `catch` ni rollback (`src/context/AuthContext.jsx:94-99`). `saveInactividad` no espera ni captura (`Inicio.jsx:768`).
-- Fechas futuras: el wizard permite cualquier fecha y `computeInactivityInfo` toma la máxima sin descartar futuras (`Inicio.jsx:215-224`).
+- UTC en lugar de hora local en el nombre del archivo exportado (`ConfigPage.jsx:75`).
+- `updateProfile` sin `catch` ni rollback (`src/context/AuthContext.jsx:94-99`). `saveInactividad` no espera ni captura (`Inicio.jsx:767`).
+- Fechas futuras: el wizard permite cualquier fecha y `computeInactivityInfo` toma la máxima sin descartar futuras (`Inicio.jsx:214-223`).
 
 **Biblioteca de ejercicios (`src/data/exercises.js`)**
 - Ids cuyo prefijo no coincide con su músculo:

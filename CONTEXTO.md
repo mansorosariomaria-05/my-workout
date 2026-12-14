@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit b5a0da9
+Última actualización: 2026-12-14 · commit 601b3ca
 
 # Contexto técnico — My Workout
 
@@ -13,7 +13,6 @@ PWA móvil de registro de entrenamientos personales (React 18 + Vite 5 + Tailwin
 - Ver sugerencias de **progresión de carga** por ejercicio (doble progresión).
 - Ver una **sugerencia diaria** de qué entrenar, calculada solo a partir del historial (no hay plan semanal).
 - Consultar su **historial** (calendario mensual + lista de sesiones) y su **progreso** (una pantalla con scroll + detalle de running).
-- Desbloquear **logros** y ver **medallas semanales**.
 - Usar una **biblioteca de ejercicios** (90), **5 rutinas pre-armadas**, un **generador de rutinas**, rutinas propias y ejercicios propios.
 
 ---
@@ -49,11 +48,10 @@ src/
       GeneradorTab.jsx         # Generador por patrón (routineGenerator.js)
     inicio/
       HeroPortada.jsx          # Saludo con fondo degradado (120 px); ícono a Configuración
-      Logros.jsx               # Medallas semanales (compact) + vitrina de logros; dispara runAchievementCheck
       WeekCalendar.jsx         # Tira de 7 días; tocar un día abre su detalle
     progreso/                  # Ver "Pantalla Progreso"
       ProgresoPage, ProgressUI, NumbersGrid, ConstanciaSection, ConstanciaChart, EvolutionCards,
-      SinceStart, AchievementsCard, PeriodResume, RecentSessions, StrengthCard, ExerciseProgress,
+      SinceStart, PeriodResume, RecentSessions, StrengthCard, ExerciseProgress,
       BodyBlock, FatigueChart, StreakSection, StreakHistory, WeeklyStreakCard,
       RunningPage, RunningCharts, KmBarsChart, PeriodSelector
     historial/
@@ -102,8 +100,8 @@ src/
     streak.js                  # REAL_WORKOUT_TYPES, computeStreak
     streakView.js              # listStreaks, mensajes, getCutNotice
     homeNotices.js             # Cola de avisos de Inicio
-    achievements.js            # ACHIEVEMENTS_META (34), runAchievementCheck
-    prUtils.js                 # detectPRs (resumen post-guardado, medallas, historial)
+    prUtils.js                 # detectPRs / detectImprovements (resumen post-guardado, historial)
+    weekRotation.js            # weekNumber / pickForWeek: rotación semanal determinista (sin uso aún; para el plan semanal)
     progressStats.js           # Récords, cansancio (getFatigueStatus), objetivo semanal, semanas 3+
     progressView.js · progressOverview.js · viewPeriod.js · delta.js · strengthProgress.js
     running.js                 # Running: carreras válidas, ritmo, récords, conclusión
@@ -127,7 +125,7 @@ src/
 users/{uid}/
   data/profile           → perfil (ver tabla de campos)
   data/settings          → { deloadActive, deloadsCompleted, restTimerSeconds, coverUrl }
-  data/achievements      → { [key]: { unlocked: true, at: Timestamp, detail } }
+  data/achievements      → SIN USO desde 2026-12-14 (logros eliminados). Los datos quedan; nadie los lee ni escribe
   data/favorites         → { ids: [...] }   (sin UI: nadie lo lee ni escribe hoy)
   data/never             → { ids: [...] }   (se lee; no hay UI que lo escriba)
   data/workoutInProgress → entrenamiento en curso (respaldo del localStorage)
@@ -202,11 +200,11 @@ Otros campos del perfil: `onboardingDone`, `inactividad` (último parate respond
 
 | Campo | Quién lo lee |
 |---|---|
-| `name`, `genero` | Saludos y textos (HeroPortada, Logros, AchievementsCard, ProgresoPage, `genero.js`) |
+| `name`, `genero` | Saludos y textos (HeroPortada, ProgresoPage, `genero.js`) |
 | `objetivo` | `FuerzaFlow` → `getRestTimer(objetivo)` = descanso por defecto entre series |
 | `objectives` | **Nadie.** Configuración lo reescribe (ver Deuda técnica) |
 | `nivel` | Solo `returnRoutine.js` (+5 % de reducción si empieza con "principiante") |
-| `diasSemana` | Sugerencia diaria (descanso), objetivo semanal de Inicio/Progreso, medallas y logro `semanaPerfecta` |
+| `diasSemana` | Sugerencia diaria (descanso), objetivo semanal de Inicio/Progreso |
 | `lesiones` / `lesionesYes` | `FuerzaFlow`: aviso en cada ejercicio si `lesionesYes` |
 | `tipoRutina` | Solo `getTrainedMusclesRecovery` (useWorkouts), que nadie llama |
 | `tiposPreferidos`, `sesionesFuerzaObjetivo`, `equipamiento` | Nadie usa estos valores (los dos últimos solo se muestran/editan en Configuración) |
@@ -216,7 +214,7 @@ Otros campos del perfil: `onboardingDone`, `inactividad` (último parate respond
 
 **Configuración** (`ConfigPage.jsx`) edita: nombre, objetivo (lista de etiquetas), nivel (lista distinta a la del onboarding), días, sesiones de fuerza, tipo de rutina, equipamiento, género y lesiones; semana de descarga; segundos de descanso (`settings.restTimerSeconds`, que hoy nadie usa para el timer); exportar/importar JSON; cerrar sesión.
 
-**Settings**: `deloadActive`, `deloadsCompleted` (sube al desactivar la descarga; logro `guerreraDescanso`), `restTimerSeconds` (default 90), `coverUrl` (sin uso).
+**Settings**: `deloadActive`, `deloadsCompleted` (legacy: ya no se incrementa ni se lee), `restTimerSeconds` (default 90), `coverUrl` (sin uso).
 
 ---
 
@@ -274,7 +272,7 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 2. **Detalle**: FuerzaFlow / CardioFlow / ClaseFlow.
 3. **Sensación**: cansancio general 1-10 opcional, nota y (solo fuerza) "Duración (min)" precargada del cronómetro (si marcó 5 min–4 h y la fecha es hoy).
 
-- **Al guardar**: `saveWorkout` con ID fijo (tope 8 s; si no confirma, queda en la cola offline con el mismo ID). Después muestra `WorkoutSummary` y corre `runAchievementCheck`.
+- **Al guardar**: `saveWorkout` con ID fijo (tope 8 s; si no confirma, queda en la cola offline con el mismo ID). Después muestra `WorkoutSummary`.
 - **Entrenamiento en curso**: `workout_in_progress_{uid}` + `data/workoutInProgress` (debounce 5 s). Al reabrir, Inicio ofrece continuar si tiene contenido real y menos de 7 días.
 - **Header fijo** durante la sesión con fecha, cronómetro y Cancelar.
 - **Navegación con estado**: `/registro` con `location.state = { type, routineId }` precarga tipo y rutina.
@@ -301,7 +299,6 @@ Orden de arriba hacia abajo:
 5. **FraseDiariaCard**: frase pre o post entrenamiento del día.
 6. **WeekCalendar**: tira lunes–domingo.
 7. **LastAndSuggestion**: último entrenamiento + **DailySuggestionCard**.
-8. **Logros** (compact): las **4 medallas semanales** de esta semana y acceso a la vitrina.
 
 Avisos/modales (`homeNotices.js`, uno por vez, cada uno una vez por carga de la app), en este orden de prioridad:
 1. Borrador en curso.
@@ -328,18 +325,14 @@ Caché por día en `daily_suggestion_{uid}`. Con cardio o descanso, el botón "R
 
 ---
 
-## Racha, logros y medallas
+## Racha
 
 - **Racha semanal** (`computeStreak` en `utils/streak.js`, vía `useStreak`): cuenta semanas lunes–domingo con 3+ días distintos de entrenamiento real (`REAL_WORKOUT_TYPES`: fuerza, cardio, clase, tabata).
   - Las semanas de 1-2 días son neutras.
   - La primera semana vacía sin justificar la corta. `semanasJustificadas` (legacy) puede volver neutras hasta 3 semanas vacías por bloque.
   - Devuelve `{ current, record, history, currentInicio, currentFin }`. La usan Inicio, Progreso y el aviso de racha cortada.
 - **Semanas 3+ en total** (`computeWeeklyStreak3Plus`, progressStats): total histórico, no consecutivo. Se muestra en el dorso de la tarjeta de Inicio.
-- **Logros** (`utils/achievements.js`): 34 en `ACHIEVEMENTS_META`.
-  - `runAchievementCheck` corre al montar `Logros` (Inicio) y después de cada guardado.
-  - Graba solo los que no estaban desbloqueados. `hamburguesaMerecida` puede volver a ganarse cada 2 semanas.
-  - Vitrina en modal con FlipCards.
-- **Medallas semanales** (`computeWeeklyMedals` en Logros.jsx): 4 de un pool de 12 (`w_*`), calculadas en vivo para la semana actual, sin guardar.
+- **Logros y medallas semanales**: eliminados el 2026-12-14 (vitrina, medallas, tarjeta de Progreso y chequeo al guardar). De ese código se conservó la rotación semanal determinista en `utils/weekRotation.js`.
 
 ---
 
@@ -356,10 +349,9 @@ Caché por día en `daily_suggestion_{uid}`. Con cardio o descanso, el botón "R
      - Cardio: "Ver cardio" → `/progreso/running`.
      - Bienestar: esfuerzo percibido, `BodyBlock`.
   5. **Desde el inicio**.
-  6. **Logros** (último logro).
-  7. **Rachas** (tarjeta + ranking con podio).
-  8. **Resumen del período**: su "Mejoraste en N ejercicios" usa el mismo conteo que la tarjeta Fuerza.
-  9. **Últimas 5 sesiones**.
+  6. **Rachas** (tarjeta + ranking con podio).
+  7. **Resumen del período**: su "Mejoraste en N ejercicios" usa el mismo conteo que la tarjeta Fuerza.
+  8. **Últimas 5 sesiones**.
 - **Running** (`/progreso/running`, `computeRunningDetail`):
   - Distancia (barras por semana o por mes).
   - Ritmo (eje invertido y media móvil de 3).

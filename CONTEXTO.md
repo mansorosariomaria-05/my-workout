@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit d33c9fa
+Última actualización: 2026-12-14 · commit 083cdb9
 
 # Contexto técnico — My Workout
 
@@ -117,6 +117,7 @@ src/
     workoutSave.js · draftQueue.js · draftResolution.js · workoutCache.js · withTimeout.js
     profileLoad.js             # Estados de carga del perfil + screenFor
     basicProfile.js            # Datos básicos: calcAge, validaciones por campo, missingBasicFields
+    lesiones.js                # lesionesYesFor, getLesionNotice (aviso de lesión en FuerzaFlow)
     workoutTypes.js            # TYPE_COLORS y etiquetas por tipo
     dates.js · weeks.js · format.js · genero.js
 ```
@@ -210,7 +211,7 @@ Fatiga y duraciones son opcionales: sin cargar se guardan `null` y ningún cálc
 | `objetivo` | `FuerzaFlow` → `getRestTimer(objetivo)` = descanso por defecto entre series | 90 s |
 | `nivel` | Solo `returnRoutine.js` (+5 % de reducción si empieza con "principiante") | sin el +5 % |
 | `diasSemana` | Sugerencia diaria (descanso), anillo de Inicio, objetivo semanal de Progreso | 3 |
-| `lesiones` / `lesionesYes` | `FuerzaFlow`: aviso en cada ejercicio si `lesionesYes` | sin aviso |
+| `lesiones` / `lesionesYes` | `FuerzaFlow`: aviso en cada ejercicio (`getLesionNotice`: texto real y `lesionesYes` no `false`) | sin aviso |
 
 Se siguen editando en Configuración ("Mi perfil") hasta que exista el plan.
 
@@ -227,7 +228,7 @@ Se siguen editando en Configuración ("Mi perfil") hasta que exista el plan.
 
 **Configuración** (`ConfigPage.jsx`):
 - **Mis datos** (arriba): nombre, sexo, fecha de nacimiento (con la edad calculada), peso y altura. Usa las mismas validaciones que el onboarding y guarda solo esos 5 campos.
-- **Mi perfil**: objetivo (lista de etiquetas), nivel (lista distinta a la del onboarding viejo), días por semana y lesiones. Escribe solo los campos que cambiaron: un usuario nuevo sigue sin `nivel`, `objetivo` o `diasSemana` hasta que los elija.
+- **Mi perfil**: objetivo (lista de etiquetas), nivel (lista distinta a la del onboarding viejo), días por semana y lesiones (al cambiar el texto también escribe `lesionesYes`). Escribe solo los campos que cambiaron: un usuario nuevo sigue sin `nivel`, `objetivo` o `diasSemana` hasta que los elija.
 - Ya no edita objectives, tipos preferidos, sesiones de fuerza, tipo de rutina ni equipamiento.
 - Además: semana de descarga; segundos de descanso (`settings.restTimerSeconds`, que hoy nadie usa para el timer); exportar/importar JSON; cerrar sesión.
 
@@ -302,7 +303,7 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 - **Alternativa** (toggle original ↔ alt con `originalExerciseId`), **Cambiar** (filtra por `originalMuscle`), **Agregar ejercicio** y **crear ejercicio propio** (`custom_…`, nivel C).
 - **Descanso**: `InlineRestTimer` dentro de cada ExerciseCard. Duración por defecto `getRestTimer(profile.objetivo)`, editable por ejercicio (`restSecs`).
 - **Semana de descarga activa**: línea de referencia "probá con ~X kg" (peso × 0.65). No cambia la precarga.
-- **Lesiones**: aviso si `profile.lesionesYes`.
+- **Lesiones**: aviso con el texto de `profile.lesiones` (`getLesionNotice`, `utils/lesiones.js`).
 
 ---
 

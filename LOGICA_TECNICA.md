@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit 601b3ca
+Última actualización: 2026-12-14 · commit d33c9fa
 
 # Lógica Técnica — My Workout
 
@@ -95,7 +95,22 @@ Rutas en `users/{uid}/…` (ver `CONTEXTO.md`). Todo pasa por `services/db.js`.
   - Cualquier otro caso: `ready`. Un perfil completo desde caché permite arrancar offline.
 - **Concurrencia**: un contador (`seqRef`) descarta lecturas viejas. Un usuario nuevo resetea el perfil y pasa a `loading` en el mismo render; así nunca aparece el onboarding por un perfil todavía sin leer.
 - **`updateProfile(data)`**: optimista (`setProfile` funcional) y después `saveUserProfile(uid, data)` con merge. Sin `catch` ni rollback (ver deuda).
-- **`completeOnboarding(data)`**: relee el perfil. Si ya está completo, no escribe y lo adopta. Si no, escribe `{ ...data, onboardingDone: true }`.
+- **`completeOnboarding(data)`**: relee el perfil. Si ya está completo, no escribe y lo adopta. Si no, escribe `{ ...data, onboardingDone: true }`. El onboarding (5 pasos, `BasicDataWizard`) le pasa solo `{ name, genero, fechaNacimiento, pesoKg, alturaCm }`.
+- **Datos básicos** (`utils/basicProfile.js`), validados igual en el onboarding, la pantalla de datos faltantes y "Mis datos" de Configuración:
+
+  | Campo | Regla | Se guarda como |
+  |---|---|---|
+  | `name` | no vacío (sin contar espacios) | texto recortado |
+  | `genero` | `'femenino'` o `'masculino'` (`GENERO_VALUES`) | igual |
+  | `fechaNacimiento` | fecha real `'YYYY-MM-DD'`, edad 13–100 (`AGE_MIN`, `AGE_MAX`) | igual |
+  | `pesoKg` | número 30–250, hasta 1 decimal; acepta coma | número redondeado a 1 decimal |
+  | `alturaCm` | entero 120–230 | número |
+
+  - `calcAge(fecha, today)`: años cumplidos; resta uno si todavía no llegó el día y mes de este año (el 29/2 cumple el 1/3 en años no bisiestos). Fecha inválida o futura → `null`.
+  - `missingBasicFields(profile)`: los campos de `BASIC_FIELDS` que no pasan su validación (ausente, fuera de rango o `genero: 'otro'`).
+- **Pantalla de datos faltantes**: en `App.jsx`, después de `screenFor` y solo cuando da `app`. Si `missingBasicFields(profile)` no está vacío, muestra `MissingDataScreen` con esos campos y guarda con `updateProfile`. Como `updateProfile` es optimista, al guardar desaparece y no vuelve. `screenFor` y `loadProfileState` no cambiaron.
+- **Valores por defecto** (los usuarios nuevos no tienen `nivel`, `diasSemana`, `objetivo` ni `lesiones`): `getWeeklyGoal` y la sugerencia diaria usan 3 días; `getRestTimer(undefined)` = 90 s; `isBeginner(undefined)` = false; sin `lesionesYes` no hay aviso. Cubierto por `profileDefaults.test.js`.
+- **`textoGenero(genero, masc, fem, neutro)`**: `'masculino'` → masc, `'femenino'` → fem; `'otro'` (perfiles viejos) o sin dato → neutro (o masc si no se pasa). HeroPortada: "¡Bienvenido/a, N!" y "¡Hola, N!" con `'otro'`.
 
 ---
 
@@ -661,8 +676,8 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 
 - **Plan semanal**: no existe. No hay generación de un plan los lunes, ni días asignados, ni distribución del cardio en la semana. Solo existe la sugerencia diaria (sección 15), recalculada cada día desde el historial.
 - **Reglas de frecuencia por músculo u objetivo** (volumen semanal objetivo, fatiga acumulada, tiempo desde el último récord): no implementadas.
-- **Filtro por `profile.equipamiento`**: ningún generador ni sugerencia lo usa (todos usan 'Gym completo' o la elección en pantalla). Faltaría un mapeo perfil → filtro.
-- **Uso de `tiposPreferidos`, `sesionesFuerzaObjetivo`, `tipoRutina` y `objectives`** en cualquier cálculo.
+- **Filtro por equipamiento disponible**: ningún generador ni sugerencia lo usa (todos usan 'Gym completo' o la elección en pantalla) y el onboarding ya no lo pide.
+- **Uso de `fechaNacimiento`, `pesoKg` y `alturaCm`** en cualquier cálculo: se piden y se guardan, pero todavía nadie los lee fuera de "Mis datos".
 - **Series y reps por objetivo** (`OBJETIVO_PARAMS.sets/repsMin/repsMax`): no se aplican.
 - **UI para favoritos y lista "nunca"**: no existe; solo se lee la lista "never".
 - **`settings.restTimerSeconds` como descanso por defecto**: se edita pero no se usa.
@@ -675,28 +690,25 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 
 ## 24. Deuda técnica detectada
 
-Solo el listado; nada de esto se corrigió. Las líneas corresponden al estado posterior a la eliminación de logros.
+Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit de la primera línea.
 
 **Inconsistencias entre pantallas**
-- `nivel`: el onboarding guarda `principiante|intermedio|avanzado` (`src/components/onboarding/Onboarding.jsx:14`), pero Configuración ofrece `'Principiante (<1 año)'|'Intermedio (1-3 años)'|'Avanzado (>3 años)'` (`src/components/configuracion/ConfigPage.jsx:15`), con otros rangos de tiempo. `isBeginner` acepta los dos (`src/utils/returnRoutine.js:38`).
-- `objectives`: el onboarding guarda claves (`fuerza`, `masa`… `Onboarding.jsx:5-11`). Configuración reescribe `objectives = [draft.objetivo (etiqueta), ...objectives.slice(1)]` (`ConfigPage.jsx:56`) y deja mezcladas etiquetas y claves. Además `objectives` no lo lee nadie.
-- Equipamiento con dos vocabularios: perfil `Gym completo | Solo mancuernas y bandas | Sin equipamiento` (`ConfigPage.jsx:14`) contra generadores `Gym completo | Solo básico` (`src/components/rutinas/GeneradorTab.jsx:15`, `src/components/registro/FuerzaFlow.jsx:1023`).
-- El subtítulo "Filtramos ejercicios según esto" (`Onboarding.jsx:36`) es falso: `equipamiento` no filtra nada.
+- `nivel`: los perfiles anteriores al onboarding de 5 pasos tienen `principiante|intermedio|avanzado` (<6 m, 6 m–2 a, >2 a), pero Configuración ofrece `'Principiante (<1 año)'|'Intermedio (1-3 años)'|'Avanzado (>3 años)'` (`src/components/configuracion/ConfigPage.jsx:15`), con otros rangos de tiempo. `isBeginner` acepta los dos (`src/utils/returnRoutine.js:38`).
 - `'Gym completo'` está fijo en `src/utils/dailySuggestion.js:183` y `src/utils/returnRoutine.js:123`, y como valor inicial en `GeneradorTab.jsx:24` y `FuerzaFlow.jsx:451`.
-- Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:270`), pero ya no se reducen series; solo hay una línea de referencia de peso.
+- Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:339`), pero ya no se reducen series; solo hay una línea de referencia de peso.
 - "Entrenado recientemente": 72 h en `GeneradorTab.jsx:31` y 48 h en `FuerzaFlow.jsx:485`.
 - Umbrales de cansancio distintos: ≤ 4 / 5–7 / ≥ 8 en `src/components/registro/FatigueInput.jsx:6`, `src/components/registro/WorkoutSummary.jsx:191` y `src/components/historial/MonthCalendar.jsx:159`; < 5 / 5–<7 / ≥ 7 en `src/utils/progressView.js:24-25`.
+- Lesiones: Configuración edita solo el texto `lesiones` (`ConfigPage.jsx:312`), pero el aviso de FuerzaFlow depende de `lesionesYes` (`src/components/registro/FuerzaFlow.jsx:479`), que solo escribía el onboarding viejo. Un usuario nuevo que cargue una lesión en Configuración no ve el aviso.
 - Lista local `REAL = [...]` en el banner de sábado (`src/pages/Inicio.jsx:918`) en lugar de `REAL_WORKOUT_TYPES`.
 
 **Campos de Firestore que se escriben y no se leen**
-- `profile.tiposPreferidos`: solo lo escribe el onboarding (`Onboarding.jsx:41,50`). Configuración ni lo muestra.
-- `profile.sesionesFuerzaObjetivo` y `profile.equipamiento`: solo se muestran y editan en Configuración (`ConfigPage.jsx:153,157,205,225`).
-- `profile.objectives` (ver arriba).
-- `profile.tipoRutina`: lo lee solo `getTrainedMusclesRecovery` (`src/hooks/useWorkouts.js:81`), que nadie llama.
-- `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:282`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:478`).
+- `profile.fechaNacimiento`, `profile.pesoKg` y `profile.alturaCm`: solo los muestra "Mis datos" (reservados para el plan).
+- `profile.tipoRutina`: ya no se escribe; lo lee solo `getTrainedMusclesRecovery` (`src/hooks/useWorkouts.js:81`), que nadie llama.
+- `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:351`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:478`).
 - `settings.coverUrl`: solo valor por defecto (`src/services/db.js:28`, `src/utils/profileLoad.js:9`).
 - `workout.muscleGroups` en cardio y clase: siempre `[]`.
 - **Legacy**:
+  - `profile.objectives`, `profile.tiposPreferidos`, `profile.sesionesFuerzaObjetivo` y `profile.equipamiento`: quedan en perfiles viejos; la app ya no los lee ni los escribe.
   - `profile.pausa`, colecciones `intentions`, `tabataRecords` y `tabataSettings`, y documentos `type: 'pausa'|'descanso'`.
   - `profile.semanasJustificadas`: solo lectura, ya no se escribe.
   - `data/achievements` y `settings.deloadsCompleted`: quedaron sin uso al eliminar los logros.
@@ -717,7 +729,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al estado p
 - Ejercicios propios sin `pattern`, `unilateral` ni `unit` (`FuerzaFlow.jsx:506`): el generador los ignora y `suggestNextExercise` se salta las reglas si el último ejercicio es propio.
 - Dos sesiones del mismo día: el orden por fecha no tiene hora (`useWorkouts.js:21,34,61`), así que la "última sesión" de la precarga y del modo regreso puede ser la más vieja del día.
 - "hace 1 días" y desfase de un día antes del mediodía (`Inicio.jsx:101`, `differenceInDays` sobre las 12:00).
-- UTC en lugar de hora local en el nombre del archivo exportado (`ConfigPage.jsx:75`).
+- UTC en lugar de hora local en el nombre del archivo exportado (`ConfigPage.jsx:143`).
 - `updateProfile` sin `catch` ni rollback (`src/context/AuthContext.jsx:94-99`). `saveInactividad` no espera ni captura (`Inicio.jsx:767`).
 - Fechas futuras: el wizard permite cualquier fecha y `computeInactivityInfo` toma la máxima sin descartar futuras (`Inicio.jsx:214-223`).
 

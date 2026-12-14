@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit 601b3ca
+Última actualización: 2026-12-14 · commit d33c9fa
 
 # Contexto técnico — My Workout
 
@@ -63,7 +63,10 @@ src/
       Layout.jsx               # Shell: <main> con pb-24 + BottomNav
       BottomNav.jsx            # Inicio · Biblioteca · [+] · Historial · Progreso
     auth/AuthScreen.jsx        # Login con Google
-    onboarding/Onboarding.jsx  # 10 pasos
+    onboarding/
+      Onboarding.jsx           # 5 pasos de datos básicos
+      BasicDataWizard.jsx      # Asistente de un paso por campo (onboarding y datos faltantes)
+      MissingDataScreen.jsx    # Pide solo los datos básicos que faltan
     configuracion/ConfigPage.jsx
     SplashScreen.jsx
 
@@ -113,6 +116,7 @@ src/
     optionalFields.js          # Fatiga / duración sin cargar → null
     workoutSave.js · draftQueue.js · draftResolution.js · workoutCache.js · withTimeout.js
     profileLoad.js             # Estados de carga del perfil + screenFor
+    basicProfile.js            # Datos básicos: calcAge, validaciones por campo, missingBasicFields
     workoutTypes.js            # TYPE_COLORS y etiquetas por tipo
     dates.js · weeks.js · format.js · genero.js
 ```
@@ -181,38 +185,51 @@ Fatiga y duraciones son opcionales: sin cargar se guardan `null` y ningún cálc
 
 ## Perfil — onboarding, campos y quién los lee
 
-**Onboarding** (`components/onboarding/Onboarding.jsx`, 10 pasos; guarda todo junto con `completeOnboarding`, que agrega `onboardingDone: true` y no pisa un perfil ya completo):
+**Onboarding** (`components/onboarding/Onboarding.jsx` → `BasicDataWizard.jsx`, 5 pasos). Al final, `completeOnboarding` guarda los 5 campos más `onboardingDone: true`; no pisa un perfil que ya esté completo. Validación en `utils/basicProfile.js`:
 
-| # | Pregunta | Campo | Valores guardados |
-|---|---|---|---|
-| 1 | ¿Cómo querés que te llame la app? | `genero` | `femenino` / `masculino` / `otro` |
-| 2 | ¿Cómo te llamás? | `name` | texto |
-| 3 | ¿Cuáles son tus objetivos? | `objectives` (+ `objetivo`) | claves `fuerza`, `masa`, `tonificar`, `resistencia`, `bienestar`; `objetivo` = **etiqueta** del de mayor prioridad (fuerza > masa > tonificar > resistencia > bienestar) |
-| 4 | ¿Cuánto tiempo llevás entrenando de forma regular? | `nivel` | `principiante` / `intermedio` / `avanzado` (<6 m, 6 m–2 a, >2 a) |
-| 5 | ¿Cuántos días por semana? | `diasSemana` | 2–6 (inicial 4) |
-| 6 | ¿Qué tipos de entrenamiento preferís? | `tiposPreferidos` | `Fuerza`, `Cardio`, `Clases`, `Mixto` |
-| 7 | ¿Cómo organizás tus sesiones de fuerza? | `tipoRutina` | `fullbody` / `split` |
-| 8 | ¿Cuántas sesiones de fuerza por semana? | `sesionesFuerzaObjetivo` | 2–5 (inicial 3) |
-| 9 | ¿Tenés lesiones o limitaciones? | `lesionesYes` + `lesiones` | No → `'Ninguna'`; Sí → texto |
-| 10 | ¿Con qué equipamiento contás? | `equipamiento` | `Gym completo` / `Solo mancuernas y bandas` / `Sin equipamiento` |
+| # | Pregunta | Campo | Valores / validación | Quién lo lee |
+|---|---|---|---|---|
+| 1 | ¿Cómo te llamás? | `name` | texto obligatorio, se guarda sin espacios sobrantes | Saludos (HeroPortada, ProgresoPage), "Mis datos" |
+| 2 | Sexo | `genero` | `'femenino'` \| `'masculino'` | Saludos y `textoGenero` (`genero.js`), "Mis datos" |
+| 3 | ¿Cuál es tu fecha de nacimiento? | `fechaNacimiento` | `'YYYY-MM-DD'` local; edad entre 13 y 100 años | "Mis datos" (muestra la edad con `calcAge`) |
+| 4 | ¿Cuánto pesás? | `pesoKg` | número de 30 a 250, hasta 1 decimal (acepta coma) | "Mis datos" |
+| 5 | ¿Cuánto medís? | `alturaCm` | entero de 120 a 230 | "Mis datos" |
 
-Otros campos del perfil: `onboardingDone`, `inactividad` (último parate respondido), `ultimoCorteVisto`, `semanasJustificadas` (solo lectura, legacy), `pausa` (legacy, nadie lo lee).
+`fechaNacimiento`, `pesoKg` y `alturaCm` todavía no los usa ningún cálculo (quedan para el plan).
+
+**Pantalla de datos faltantes** (`MissingDataScreen.jsx`, decidida en `App.jsx` después de `screenFor`, sin tocarlo):
+- Aparece si la pantalla es `app` (perfil `ready` con `onboardingDone`) y `missingBasicFields(profile)` no está vacío.
+- Cuenta como faltante un campo ausente o inválido; `genero: 'otro'` cuenta como faltante.
+- Usa el mismo asistente, con solo esas preguntas y la intro "Nos faltan algunos datos…", y guarda con `updateProfile`.
+- Con los 5 datos completos no vuelve. La carga del perfil, el timeout y el arranque offline no cambian.
+
+**Campos que el onboarding ya no pide** (los usuarios nuevos no los tienen; cada lector usa un valor por defecto):
+
+| Campo | Quién lo lee | Sin el campo |
+|---|---|---|
+| `objetivo` | `FuerzaFlow` → `getRestTimer(objetivo)` = descanso por defecto entre series | 90 s |
+| `nivel` | Solo `returnRoutine.js` (+5 % de reducción si empieza con "principiante") | sin el +5 % |
+| `diasSemana` | Sugerencia diaria (descanso), anillo de Inicio, objetivo semanal de Progreso | 3 |
+| `lesiones` / `lesionesYes` | `FuerzaFlow`: aviso en cada ejercicio si `lesionesYes` | sin aviso |
+
+Se siguen editando en Configuración ("Mi perfil") hasta que exista el plan.
+
+**Campos sin uso** (quedan en Firestore de perfiles viejos; la app no los lee ni los escribe): `objectives`, `tiposPreferidos`, `sesionesFuerzaObjetivo`, `equipamiento`, `pausa`. `tipoRutina` solo lo lee `getTrainedMusclesRecovery` (useWorkouts), que nadie llama.
+
+**Otros campos**:
 
 | Campo | Quién lo lee |
 |---|---|
-| `name`, `genero` | Saludos y textos (HeroPortada, ProgresoPage, `genero.js`) |
-| `objetivo` | `FuerzaFlow` → `getRestTimer(objetivo)` = descanso por defecto entre series |
-| `objectives` | **Nadie.** Configuración lo reescribe (ver Deuda técnica) |
-| `nivel` | Solo `returnRoutine.js` (+5 % de reducción si empieza con "principiante") |
-| `diasSemana` | Sugerencia diaria (descanso), objetivo semanal de Inicio/Progreso |
-| `lesiones` / `lesionesYes` | `FuerzaFlow`: aviso en cada ejercicio si `lesionesYes` |
-| `tipoRutina` | Solo `getTrainedMusclesRecovery` (useWorkouts), que nadie llama |
-| `tiposPreferidos`, `sesionesFuerzaObjetivo`, `equipamiento` | Nadie usa estos valores (los dos últimos solo se muestran/editan en Configuración) |
+| `onboardingDone` | `screenFor` |
 | `inactividad` | Inicio (aviso), `reentry.js`, `returnRoutine.js` |
 | `ultimoCorteVisto` | Aviso de racha cortada |
-| `semanasJustificadas` | `computeStreak` |
+| `semanasJustificadas` | `computeStreak` (solo lectura, legacy) |
 
-**Configuración** (`ConfigPage.jsx`) edita: nombre, objetivo (lista de etiquetas), nivel (lista distinta a la del onboarding), días, sesiones de fuerza, tipo de rutina, equipamiento, género y lesiones; semana de descarga; segundos de descanso (`settings.restTimerSeconds`, que hoy nadie usa para el timer); exportar/importar JSON; cerrar sesión.
+**Configuración** (`ConfigPage.jsx`):
+- **Mis datos** (arriba): nombre, sexo, fecha de nacimiento (con la edad calculada), peso y altura. Usa las mismas validaciones que el onboarding y guarda solo esos 5 campos.
+- **Mi perfil**: objetivo (lista de etiquetas), nivel (lista distinta a la del onboarding viejo), días por semana y lesiones. Escribe solo los campos que cambiaron: un usuario nuevo sigue sin `nivel`, `objetivo` o `diasSemana` hasta que los elija.
+- Ya no edita objectives, tipos preferidos, sesiones de fuerza, tipo de rutina ni equipamiento.
+- Además: semana de descarga; segundos de descanso (`settings.restTimerSeconds`, que hoy nadie usa para el timer); exportar/importar JSON; cerrar sesión.
 
 **Settings**: `deloadActive`, `deloadsCompleted` (legacy: ya no se incrementa ni se lee), `restTimerSeconds` (default 90), `coverUrl` (sin uso).
 
@@ -375,6 +392,7 @@ Caché por día en `daily_suggestion_{uid}`. Con cardio o descanso, el botón "R
 1. Sin usuario → `AuthScreen`.
 2. Carga perfil + settings (tope 15 s). Si falla → pantalla "Reintentar" (nunca onboarding).
 3. Onboarding solo si el servidor confirma que no hay perfil o `onboardingDone !== true`.
+4. Con el perfil listo, si falta algún dato básico (`missingBasicFields`), la pantalla de datos faltantes antes de la app.
 
 `screenFor` en `utils/profileLoad.js`. `updateProfile` es optimista y escribe con `setDoc` merge.
 
@@ -421,8 +439,8 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 
 - **Plan semanal**: no existe ni se genera los lunes. Solo hay sugerencia diaria calculada desde el historial.
 - **Ubicación del cardio en la semana** y reglas de frecuencia por músculo/objetivo: no existen (solo la regla de balance de la sugerencia diaria).
-- **Filtrar por `profile.equipamiento`**: el onboarding dice "Filtramos ejercicios según esto", pero ningún generador ni sugerencia lo usa.
-- **Uso de `tiposPreferidos`, `sesionesFuerzaObjetivo`, `tipoRutina`, `objectives`**: se guardan pero no influyen en nada.
+- **Filtrar por equipamiento**: ningún generador ni sugerencia filtra por equipo disponible (el onboarding ya no lo pide).
+- **Uso de `fechaNacimiento`, `pesoKg` y `alturaCm`**: se piden y se guardan, pero ningún cálculo los usa todavía.
 - **Series y reps por objetivo** (`OBJETIVO_PARAMS.sets/reps`): no se aplican; solo el descanso.
 - **Favoritos y "nunca"**: no hay UI para marcarlos (la lista `never` se lee pero no se puede editar).
 - **`settings.restTimerSeconds`**: se edita en Configuración pero el timer usa el objetivo.

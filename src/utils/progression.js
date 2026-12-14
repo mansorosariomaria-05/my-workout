@@ -1,5 +1,6 @@
 import { getNextWeight, getEquipCategory, floorWeight } from './weights.js'
 import { getExerciseUnit } from './exerciseUnit.js'
+import { hasProgression } from './exerciseTipo.js'
 
 export const OBJETIVO_PARAMS = {
   'Tonificar':           { sets: 3, repsMin: 12, repsMax: 15, restSec: 75 },
@@ -93,6 +94,11 @@ function getSecsAdvice(sessionHistory, learnedWeights, equip, returnState) {
 // sugiere pasar de largo el peso que se manejaba antes del parate en un solo salto).
 // unit: 'reps' | 'secs' (opcional; si no viene se resuelve con getExerciseUnit por id/nombre).
 export function getProgressionAdvice(exerciseId, exerciseName, level, sessionHistory, learnedWeights = [], equip = '', returnState = null, unit = null) {
+  // Pliometría y movilidad no tienen progresión: ni serie verde ni sugerencias de subir peso, reps o segundos.
+  // La precarga desde el historial no depende de esto.
+  if (!hasProgression({ exerciseId, name: exerciseName })) {
+    return { hasHistory: !!sessionHistory?.[0]?.sets?.length, suggest: false, noProgression: true }
+  }
   if (!sessionHistory?.length || !sessionHistory[0]?.sets?.length) {
     return { hasHistory: false, suggest: false }
   }

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import { exercises, MUSCLE_GROUPS } from '../../data/exercises'
+import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS } from '../../data/exercises'
+import { isTrainedMuscle, getExerciseTipo } from '../../utils/exerciseTipo'
 import { builtinRoutines } from '../../data/routines'
 import { getRestTimer, getProgressionAdvice } from '../../utils/progression'
 import { getLesionNotice } from '../../utils/lesiones'
@@ -211,6 +212,11 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
     }
     const base = sets.filter(s => !s._pending)
     const last = base[base.length - 1]
+    // Sin progresión (pliometría, movilidad): "+ Serie" copia la última tal cual, sin fila verde.
+    if (progressionAdvice?.noProgression) {
+      onChange({ ...exData, sets: [...base, last ? { reps: last.reps ?? '', weight: last.weight ?? 0 } : { reps: 10, weight: 0 }] })
+      return
+    }
     const v = last ? resolveProgressValues(buildProgressOptions({
       lastSet: last, level: ex.level, equip: ex.equip, learnedWeights, unit, advice: progressionAdvice,
     })) : null
@@ -277,7 +283,7 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
         )}
       </div>
 
-      {!progressionAdvice?.hasHistory && (
+      {!progressionAdvice?.hasHistory && !progressionAdvice?.noProgression && (
         <div className="bg-app-purple/10 border border-app-purple/20 rounded-lg px-3 py-1.5 mb-2">
           <p className="text-app-purple-light text-xs">
             💡 Primera vez con este ejercicio. {isSecs ? 'Empezá con los segundos sugeridos y sumá peso solo si podés sostenerlos con buena forma.' : 'Empezá con las reps sugeridas y elegí un peso con el que puedas completarlas con buena forma.'}
@@ -287,7 +293,7 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
       {progressionAdvice?.hasHistory && progressionAdvice.returnActive && (
         <p className="text-app-green-light text-xs mb-2">🔁 Volviendo a tu nivel ({formatKg(progressionAdvice.preGapLevel)})</p>
       )}
-      {progressionAdvice?.hasHistory && !progressionAdvice.suggest && (
+      {progressionAdvice?.hasHistory && !progressionAdvice.suggest && !progressionAdvice.noProgression && (
         progressionAdvice.effectiveThreshold != null ? (
           <p className="text-app-purple-light/60 text-xs mb-2">
             Objetivo: {progressionAdvice.effectiveThreshold} reps {progressionAdvice.pattern === 'pyramid' ? 'en la última serie' : 'por serie'}
@@ -485,8 +491,8 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   const cutoff48 = new Date(Date.now() - 48 * 60 * 60 * 1000)
   workouts?.forEach(w => {
     if (new Date(w.date + 'T12:00:00') >= cutoff48) {
-      ;(w.muscleGroups ?? []).forEach(m => recentMuscles.add(m))
-      ;(w.exercises ?? []).forEach(e => e.muscle && recentMuscles.add(e.muscle))
+      ;(w.muscleGroups ?? []).forEach(m => isTrainedMuscle(m) && recentMuscles.add(m))
+      ;(w.exercises ?? []).forEach(e => isTrainedMuscle(e.muscle) && recentMuscles.add(e.muscle))
     }
   })
 
@@ -502,7 +508,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   const handleSaveNewExercise = async () => {
     const name = newExFormName.trim()
     if (!name) return
-    const muscle = newExFormMuscle || MUSCLE_GROUPS[0]
+    const muscle = newExFormMuscle || STRENGTH_MUSCLE_GROUPS[0]
     const ex = { id: `custom_${Date.now()}`, name, muscle, group: muscle, level: 'C', equip: '', alt: '', custom: true }
     try { await saveCustomExercise(user.uid, ex) } catch (_) {}
     setCustomExercises(prev => [...prev, ex])
@@ -905,7 +911,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
                     className="w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2 text-app-text text-xs focus:outline-none"
                   />
                   <div className="flex flex-wrap gap-1.5">
-                    {MUSCLE_GROUPS.map(m => (
+                    {STRENGTH_MUSCLE_GROUPS.map(m => (
                       <button
                         key={m}
                         onClick={() => setNewExFormMuscle(m)}
@@ -931,7 +937,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
                 </div>
               ) : (
                 <button
-                  onClick={() => { setNewExFormContext('libre'); setNewExFormMuscle(selectedMuscles[0] ?? MUSCLE_GROUPS[0]) }}
+                  onClick={() => { setNewExFormContext('libre'); setNewExFormMuscle(selectedMuscles.find(m => m !== 'Movilidad') ?? STRENGTH_MUSCLE_GROUPS[0]) }}
                   className="w-full text-left px-3 py-2 rounded-xl text-xs flex items-center gap-2 border border-dashed border-app-purple/40 text-app-purple-light mt-1"
                 >
                   <Plus size={14} />
@@ -967,7 +973,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
           <div>
             <p className="text-app-muted text-xs mb-2">Músculos a trabajar</p>
             <div className="flex flex-wrap gap-2">
-              {MUSCLE_GROUPS.map(m => {
+              {STRENGTH_MUSCLE_GROUPS.map(m => {
                 const recent = recentMuscles.has(m)
                 const isBlocked = genBlocked.has(m)
                 return (
@@ -1184,7 +1190,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
                         className="w-full bg-app-elevated border border-white/10 rounded-xl px-3 py-2 text-app-text text-xs focus:outline-none"
                       />
                       <div className="flex flex-wrap gap-1.5">
-                        {MUSCLE_GROUPS.map(m => (
+                        {STRENGTH_MUSCLE_GROUPS.map(m => (
                           <button
                             key={m}
                             onClick={() => setNewExFormMuscle(m)}
@@ -1210,7 +1216,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
                     </div>
                   ) : (
                     <button
-                      onClick={() => { setNewExFormContext('panel'); setNewExFormMuscle(addMuscles[0] ?? MUSCLE_GROUPS[0]) }}
+                      onClick={() => { setNewExFormContext('panel'); setNewExFormMuscle(addMuscles.find(m => m !== 'Movilidad') ?? STRENGTH_MUSCLE_GROUPS[0]) }}
                       className="w-full text-left px-3 py-2 rounded-xl text-xs flex items-center gap-2 border border-dashed border-app-purple/40 text-app-purple-light mt-1"
                     >
                       <Plus size={14} />

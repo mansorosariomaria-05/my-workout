@@ -22,6 +22,7 @@ import HeroPortada from '../components/inicio/HeroPortada'
 import WeekCalendar from '../components/inicio/WeekCalendar'
 import Modal from '../components/ui/Modal'
 import WeeklyStreakCard, { BestStreaksBack, STREAK_CARD_HEIGHT } from '../components/progreso/WeeklyStreakCard'
+import { isTrainedMuscle } from '../utils/exerciseTipo'
 
 const DAILY_SUGGESTION_KEY = (uid) => `daily_suggestion_${uid}`
 
@@ -137,8 +138,8 @@ function computeWeeklyStats(workouts) {
   const clase  = lastWeek.filter(w => w.type === 'clase').length
   const muscles = new Set()
   lastWeek.filter(w => w.type === 'fuerza').forEach(w => {
-    ;(w.muscleGroups ?? []).forEach(m => muscles.add(m))
-    ;(w.exercises ?? []).forEach(e => e.muscle && muscles.add(e.muscle))
+    ;(w.muscleGroups ?? []).forEach(m => isTrainedMuscle(m) && muscles.add(m))
+    ;(w.exercises ?? []).forEach(e => isTrainedMuscle(e.muscle) && muscles.add(e.muscle))
   })
   const priorBest = {}
   workouts.filter(w => w.date < start && w.type === 'fuerza').forEach(w => {
@@ -333,7 +334,7 @@ function FraseDiariaCard({ workouts }) {
 function formatLastWorkout(w) {
   if (!w) return null
   if (w.type === 'fuerza') {
-    const muscles = [...new Set([...(w.muscleGroups ?? []), ...(w.exercises?.map(e => e.muscle).filter(Boolean) ?? [])])].slice(0, 2)
+    const muscles = [...new Set([...(w.muscleGroups ?? []), ...(w.exercises?.map(e => e.muscle) ?? [])].filter(isTrainedMuscle))].slice(0, 2)
     return 'Fuerza' + (muscles.length ? ' · ' + muscles.join(' + ') : '')
   }
   if (w.type === 'cardio') {

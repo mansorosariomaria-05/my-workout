@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { MUSCLE_GROUPS } from '../../data/exercises'
+import { STRENGTH_MUSCLE_GROUPS } from '../../data/exercises'
+import { isTrainedMuscle } from '../../utils/exerciseTipo'
 import { getExerciseUnit } from '../../utils/exerciseUnit'
 import {
   generateRoutineDetailed, routineNotices, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock, generatorCountOptions,
@@ -31,8 +32,8 @@ export default function GeneradorTab({ workouts }) {
   cutoff.setHours(cutoff.getHours() - 72)
   workouts.forEach(w => {
     if (new Date(w.date + 'T12:00:00') >= cutoff) {
-      w.muscleGroups?.forEach(m => recentMuscles.add(m))
-      w.exercises?.forEach(e => { if (e.muscle) recentMuscles.add(e.muscle) })
+      w.muscleGroups?.forEach(m => { if (isTrainedMuscle(m)) recentMuscles.add(m) })
+      w.exercises?.forEach(e => { if (isTrainedMuscle(e.muscle)) recentMuscles.add(e.muscle) })
     }
   })
 
@@ -128,7 +129,7 @@ export default function GeneradorTab({ workouts }) {
       <div>
         <p className="text-app-muted text-xs mb-2">Músculos a trabajar</p>
         <div className="flex flex-wrap gap-2">
-          {MUSCLE_GROUPS.map(m => {
+          {STRENGTH_MUSCLE_GROUPS.map(m => {
             const recent = recentMuscles.has(m)
             const isBlocked = blocked.has(m)
             return (

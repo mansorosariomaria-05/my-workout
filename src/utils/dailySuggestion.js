@@ -4,6 +4,7 @@ import { builtinRoutines } from '../data/routines.js'
 import { generateRoutine } from './routineGenerator.js'
 import { buildReturnSuggestion } from './returnRoutine.js'
 import { normalizeIdList } from './exerciseAliases.js'
+import { isTrainedMuscle } from './exerciseTipo.js'
 
 const LOWER = ['Glúteos', 'Isquios', 'Cuádriceps']
 const UPPER = ['Espalda', 'Pecho', 'Hombros']
@@ -26,10 +27,11 @@ const mondayOf = (dateStr) => {
 
 // Músculos de un workout de fuerza: originalMuscle (si se hizo swap a alt) o muscle de cada
 // ejercicio, más muscleGroups (redundante con lo anterior pero cubre workouts viejos sin exercises).
-const musclesOfWorkout = (w) => [
-  ...(w.exercises ?? []).map(e => e.originalMuscle ?? e.muscle).filter(Boolean),
+// "Movilidad" no cuenta como músculo entrenado; los de pliometría cuentan con su músculo.
+export const musclesOfWorkout = (w) => [
+  ...(w.exercises ?? []).map(e => e.originalMuscle ?? e.muscle),
   ...(w.muscleGroups ?? []),
-]
+].filter(isTrainedMuscle)
 
 const daysBetween = (fromStr, toStr) =>
   Math.round((parseLocalDate(toStr) - parseLocalDate(fromStr)) / 86400000)

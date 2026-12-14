@@ -1,4 +1,5 @@
 import { exercises } from '../data/exercises.js'
+import { isStrengthExercise } from './exerciseTipo.js'
 import { generateRoutine, historyScore } from './routineGenerator.js'
 import { floorWeight } from './weights.js'
 import { parseLocalDate } from './dates.js'
@@ -91,7 +92,7 @@ function pickSlotMuscles(workouts, refDate, neverSet) {
     let best = null
     slot.options.forEach(opt => {
       const pool = exercises.filter(e =>
-        e.muscle === opt.muscle && opt.patterns.includes(e.pattern) &&
+        isStrengthExercise(e) && e.muscle === opt.muscle && opt.patterns.includes(e.pattern) &&
         (e.level === 'A' || e.level === 'B') && !neverSet.has(e.id)
       )
       if (!pool.length) return

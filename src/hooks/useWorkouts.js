@@ -3,6 +3,7 @@ import { parseISO } from 'date-fns'
 import { WorkoutsContext } from '../context/WorkoutsContext'
 import { dateToLocal, getTodayLocal } from '../utils/dates'
 import { computeWeeklyStreak3Plus, computeMonthSummary } from '../utils/progressStats'
+import { isTrainedMuscle } from '../utils/exerciseTipo'
 
 // Lee el historial COMPLETO de workouts del estado compartido (WorkoutsProvider, src/context/
 // WorkoutsContext.jsx): una sola carga, una sola sincronización de borradores y un solo conjunto de
@@ -86,7 +87,7 @@ export function useWorkouts() {
     const muscles = new Set()
     workouts.forEach(w => {
       if (w.date >= cutoffStr) {
-        w.muscleGroups?.forEach(m => muscles.add(m))
+        w.muscleGroups?.forEach(m => { if (isTrainedMuscle(m)) muscles.add(m) })
       }
     })
     return Array.from(muscles)

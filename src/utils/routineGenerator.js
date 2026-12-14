@@ -1,4 +1,9 @@
-import { exercises } from '../data/exercises.js'
+import { exercises as CATALOG } from '../data/exercises.js'
+import { isStrengthExercise, isTrainedMuscle } from './exerciseTipo.js'
+
+// Pool de las rutinas automáticas (generador, bloques y ✨ Sugerencia): solo ejercicios de tipo 'fuerza'. Pliometría y
+// movilidad se registran a mano. CATALOG (completo) se usa solo para buscar datos de un ejercicio ya cargado.
+const exercises = CATALOG.filter(isStrengthExercise)
 import { todayStr, parseLocalDate, dateToLocal } from './dates.js'
 
 // Región corporal de cada patrón de movimiento — usada para la regla dura "no dos unilaterales
@@ -10,6 +15,8 @@ export const PATTERN_REGION = {
   empuje_horizontal: 'superior', aperturas: 'superior', empuje_vertical: 'superior', elevacion_lateral: 'superior',
   triceps: 'superior', biceps: 'superior',
   core_flexion: 'core', core_antiextension: 'core', core_rotacion: 'core', carga: 'core',
+  // Solo pliometría y movilidad (nunca entran en el generador; se definen para que todo patrón tenga región).
+  salto: 'inferior', movilidad: 'movilidad',
 }
 
 // Zona de fatiga de cada patrón — más fina que la región, usada solo como regla blanda de orden
@@ -23,6 +30,7 @@ export const PATTERN_ZONE = {
   empuje_horizontal: 'empuje', aperturas: 'empuje', empuje_vertical: 'empuje', elevacion_lateral: 'empuje', triceps: 'empuje',
   traccion_vertical: 'traccion', traccion_horizontal: 'traccion', deltoides_posterior: 'traccion', biceps: 'traccion',
   core_flexion: 'core', core_antiextension: 'core', core_rotacion: 'core', carga: 'core',
+  salto: 'pliometria', movilidad: 'movilidad',
 }
 
 const ACCESORY_LEVEL_ORDER = ['B', 'C', 'A', 'D']
@@ -451,7 +459,7 @@ export function generateRoutineDetailed({ muscles, blocks = null, count, equip, 
   const blockDefs = [...new Set(blocks ?? [])].map(id => MUSCLE_BLOCKS.find(b => b.id === id)).filter(Boolean)
   const entries = [
     ...blockDefs.map(block => ({ block })),
-    ...(muscles ?? []).map(muscle => ({ muscle })),
+    ...(muscles ?? []).filter(isTrainedMuscle).map(muscle => ({ muscle })), // "Movilidad" no se genera
   ]
   if (!entries.length) return { exercises: [], requested: count, entries: [] }
 
@@ -541,12 +549,13 @@ function firstNonEmptyLevel(pool, levelOrder) {
 export function suggestNextExercise({ muscles, currentExercises, workouts, excludeIds = [] }) {
   const current = currentExercises ?? []
 
-  let targetMuscles = muscles?.length ? [...muscles] : []
+  // "Movilidad" no es un músculo a entrenar: nunca es objetivo de la sugerencia.
+  let targetMuscles = muscles?.length ? muscles.filter(isTrainedMuscle) : []
   if (!targetMuscles.length) {
     const seen = new Set()
     for (const entry of current) {
       const m = entry.originalMuscle ?? entry.muscle
-      if (m && !seen.has(m)) { seen.add(m); targetMuscles.push(m) }
+      if (isTrainedMuscle(m) && !seen.has(m)) { seen.add(m); targetMuscles.push(m) }
     }
   }
   if (!targetMuscles.length) return null
@@ -570,10 +579,10 @@ export function suggestNextExercise({ muscles, currentExercises, workouts, exclu
   const currentIds = new Set(current.map(e => e.exerciseId))
   const excluded = new Set(excludeIds)
   const usedPatterns = new Set(
-    current.map(e => exercises.find(x => x.id === e.exerciseId)?.pattern).filter(Boolean)
+    current.map(e => CATALOG.find(x => x.id === e.exerciseId)?.pattern).filter(Boolean)
   )
   const lastEntry = current[current.length - 1]
-  const lastExercise = lastEntry ? exercises.find(x => x.id === lastEntry.exerciseId) : null
+  const lastExercise = lastEntry ? CATALOG.find(x => x.id === lastEntry.exerciseId) : null
 
   for (const muscle of orderedMuscles) {
     const pool = exercises.filter(e => e.muscle === muscle && !currentIds.has(e.id) && !excluded.has(e.id))

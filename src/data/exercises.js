@@ -2,15 +2,21 @@ export const MUSCLE_GROUPS = [
   'Glúteos', 'Isquios', 'Cuádriceps', 'Abductores', 'Aductores', 'Gemelos',
   'Espalda', 'Pecho', 'Hombros', 'Tríceps', 'Bíceps',
   'Abdominales', 'Core & Estabilidad',
+  'Movilidad',
 ]
 
-export const exercises = [
+// Grupos que se entrenan (sin "Movilidad"): chips del generador y músculo de los ejercicios propios.
+export const STRENGTH_MUSCLE_GROUPS = MUSCLE_GROUPS.filter(m => m !== 'Movilidad')
+
+// tipo: 'fuerza' | 'pliometria' | 'movilidad' (por defecto 'fuerza'); runner: útil para corredores (por defecto false).
+// Solo los de tipo 'fuerza' entran en las rutinas automáticas (ver utils/exerciseTipo.js).
+const CATALOG = [
   // GLÚTEOS
   { id: 'glut_01', name: 'Hip Thrust', muscle: 'Glúteos', group: 'Glúteo mayor', level: 'A', equip: 'Barra/Mancuerna', alt: 'Puente de Glúteo', secondary: 'Isquios', pattern: 'empuje_cadera', unilateral: false, unit: 'reps' },
-  { id: 'glut_02', name: 'Hip Thrust a una pierna', muscle: 'Glúteos', group: 'Glúteo mayor', level: 'B', equip: 'Barra/Mancuerna', alt: 'Puente de Glúteo unilateral', secondary: 'Isquios', pattern: 'empuje_cadera', unilateral: true, unit: 'reps' },
+  { id: 'glut_02', name: 'Hip Thrust a una pierna', muscle: 'Glúteos', group: 'Glúteo mayor', level: 'B', equip: 'Barra/Mancuerna', alt: 'Puente de Glúteo unilateral', secondary: 'Isquios', pattern: 'empuje_cadera', unilateral: true, unit: 'reps', runner: true },
   { id: 'glut_03', name: 'Kettlebell swing', muscle: 'Glúteos', group: 'Isquios', level: 'A', equip: 'Kettlebell', alt: 'Peso muerto B-stance', secondary: 'Core', pattern: 'bisagra', unilateral: false, unit: 'reps' },
-  { id: 'glut_04', name: 'Sentadillas búlgaras', muscle: 'Glúteos', group: 'Glúteo mayor', level: 'B', equip: 'Mancuernas', alt: 'Estocada en el lugar', secondary: 'Cuádriceps', pattern: 'zancada', unilateral: true, unit: 'reps' },
-  { id: 'glut_05', name: 'Step-ups al cajón alto', muscle: 'Glúteos', group: 'Glúteo mayor', level: 'B', equip: 'Cajón / Cajón + Mancuernas', alt: 'Zancadas atrás', secondary: 'Cuádriceps', pattern: 'zancada', unilateral: true, unit: 'reps' },
+  { id: 'glut_04', name: 'Sentadillas búlgaras', muscle: 'Glúteos', group: 'Glúteo mayor', level: 'B', equip: 'Mancuernas', alt: 'Estocada en el lugar', secondary: 'Cuádriceps', pattern: 'zancada', unilateral: true, unit: 'reps', runner: true },
+  { id: 'glut_05', name: 'Step-ups al cajón alto', muscle: 'Glúteos', group: 'Glúteo mayor', level: 'B', equip: 'Cajón / Cajón + Mancuernas', alt: 'Zancadas atrás', secondary: 'Cuádriceps', pattern: 'zancada', unilateral: true, unit: 'reps', runner: true },
   { id: 'glut_06', name: 'Zancadas atrás', muscle: 'Glúteos', group: 'Glúteo mayor', level: 'B', equip: 'Mancuernas', alt: 'Estocada sin peso', secondary: 'Cuádriceps', pattern: 'zancada', unilateral: true, unit: 'reps' },
   { id: 'glut_07', name: 'Puente de Glúteo', muscle: 'Glúteos', group: 'Glúteo mayor', level: 'C', equip: 'Sin equipamiento', alt: 'Hip Thrust con mancuerna', secondary: 'Isquios', pattern: 'empuje_cadera', unilateral: false, unit: 'reps' },
   { id: 'glut_10', name: 'Patada de glúteo', muscle: 'Glúteos', group: 'Glúteo mayor', level: 'C', equip: 'Tobilleras/Polea/Banda', alt: 'Patada en cuadrupedia sin peso', secondary: 'Isquios', pattern: 'extension_cadera', unilateral: false, unit: 'reps' },
@@ -19,11 +25,11 @@ export const exercises = [
 
   // ISQUIOS
   { id: 'isq_01', name: 'Peso Muerto', muscle: 'Isquios', group: 'Isquios / Glúteo', level: 'A', equip: 'Barra', alt: 'Peso muerto B-stance', secondary: 'Espalda baja', pattern: 'bisagra', unilateral: false, unit: 'reps' },
-  { id: 'isq_02', name: 'Peso muerto B-stance', muscle: 'Isquios', group: 'Isquios', level: 'A', equip: 'Mancuernas', alt: 'Landmine RDL', secondary: 'Glúteo mayor', pattern: 'bisagra', unilateral: true, unit: 'reps' },
+  { id: 'isq_02', name: 'Peso muerto B-stance', muscle: 'Isquios', group: 'Isquios', level: 'A', equip: 'Mancuernas', alt: 'Landmine RDL', secondary: 'Glúteo mayor', pattern: 'bisagra', unilateral: true, unit: 'reps', runner: true },
   { id: 'isq_04', name: 'Curl femoral fitball', muscle: 'Isquios', group: 'Isquios', level: 'C', equip: 'Fitball', alt: 'Puente pies elevados', secondary: 'Core', pattern: 'curl_femoral', unilateral: false, unit: 'reps' },
   { id: 'isq_05', name: 'Puente pies elevados', muscle: 'Isquios', group: 'Isquios', level: 'C', equip: 'Banco', alt: 'Puente de Glúteo', secondary: 'Glúteos', pattern: 'empuje_cadera', unilateral: false, unit: 'reps' },
   { id: 'isq_06', name: 'Curl femoral acostado', muscle: 'Isquios', group: 'Isquios', level: 'C', equip: 'Máquina', alt: 'Curl femoral fitball', secondary: 'Gemelos', pattern: 'curl_femoral', unilateral: false, unit: 'reps' },
-  { id: 'isq_08', name: 'Nordic Curl', muscle: 'Isquios', group: 'Isquios', level: 'B', equip: 'Sin equipamiento', alt: 'Curl femoral fitball', secondary: 'Core', pattern: 'curl_femoral', unilateral: false, unit: 'reps' },
+  { id: 'isq_08', name: 'Nordic Curl', muscle: 'Isquios', group: 'Isquios', level: 'B', equip: 'Sin equipamiento', alt: 'Curl femoral fitball', secondary: 'Core', pattern: 'curl_femoral', unilateral: false, unit: 'reps', runner: true },
   { id: 'hiperextensiones', name: 'Hiperextensiones', muscle: 'Isquios', group: 'Isquios / Lumbar', level: 'C', equip: 'Banco Romano', alt: 'Buenos días con mancuerna', secondary: 'Glúteos / Lumbar', pattern: 'bisagra', unilateral: false, unit: 'reps' },
   { id: 'landmine-rdl', name: 'Landmine RDL', muscle: 'Isquios', group: 'Isquios', level: 'B', equip: 'Barra + soporte landmine', alt: 'Peso muerto B-stance', secondary: 'Glúteos', pattern: 'bisagra', unilateral: false, unit: 'reps' },
 
@@ -49,16 +55,18 @@ export const exercises = [
   { id: 'glut_abd_pausa', name: 'Abducción con pausa', muscle: 'Abductores', group: 'Glúteo medio', level: 'B', equip: 'Sin equipamiento / Banda', alt: 'Hip Abduction de pie con banda', secondary: 'Glúteo mayor', pattern: 'abduccion', unilateral: false, unit: 'reps' },
 
   // ADUCTORES
-  { id: 'adu_01', name: 'Plancha Copenhague', muscle: 'Aductores', group: 'Aductores', level: 'C', equip: 'Sin equipamiento / Banco', alt: 'Aducción de pie con banda o polea', secondary: 'Oblicuos', pattern: 'aduccion', unilateral: true, unit: 'secs' },
+  { id: 'adu_01', name: 'Plancha Copenhague', muscle: 'Aductores', group: 'Aductores', level: 'C', equip: 'Sin equipamiento / Banco', alt: 'Aducción de pie con banda o polea', secondary: 'Oblicuos', pattern: 'aduccion', unilateral: true, unit: 'secs', runner: true },
   { id: 'adu_02', name: 'Aducción en máquina', muscle: 'Aductores', group: 'Aductores', level: 'C', equip: 'Máquina', alt: 'Aducción de pie con banda o polea', secondary: 'Grácil / Pectíneo', pattern: 'aduccion', unilateral: false, unit: 'reps' },
   { id: 'adu_03', name: 'Aducción de pie con banda o polea', muscle: 'Aductores', group: 'Aductores', level: 'C', equip: 'Banda/Polea', alt: 'Aducción en máquina', secondary: 'Core', pattern: 'aduccion', unilateral: true, unit: 'reps' },
   { id: 'adu_04', name: 'Sentadilla sumo con mancuerna', muscle: 'Aductores', group: 'Aductor mayor', level: 'B', equip: 'Mancuerna', alt: 'Sentadilla goblet', secondary: 'Glúteos', pattern: 'sentadilla', unilateral: false, unit: 'reps' },
 
   // GEMELOS
   { id: 'gem_01', name: 'Salto a la soga', muscle: 'Gemelos', group: 'Gemelos', level: 'C', equip: 'Soga para saltar', alt: 'Salto en el lugar', secondary: 'Cardio', pattern: 'gemelos', unilateral: false, unit: 'reps' },
-  { id: 'gem_02', name: 'Elevación de talones de pie', muscle: 'Gemelos', group: 'Gemelos', level: 'C', equip: 'Escalón/Mancuerna', alt: 'Elevación en suelo', secondary: 'Sóleo', pattern: 'gemelos', unilateral: false, unit: 'reps' },
-  { id: 'gem_03', name: 'Elevación de talones sentada', muscle: 'Gemelos', group: 'Sóleo', level: 'C', equip: 'Mancuerna en rodillas', alt: 'Elevación en suelo', secondary: 'Gemelos', pattern: 'gemelos', unilateral: false, unit: 'reps' },
+  { id: 'gem_02', name: 'Elevación de talones de pie', muscle: 'Gemelos', group: 'Gemelos', level: 'C', equip: 'Escalón/Mancuerna', alt: 'Elevación en suelo', secondary: 'Sóleo', pattern: 'gemelos', unilateral: false, unit: 'reps', runner: true },
+  { id: 'gem_03', name: 'Elevación de talones sentada', muscle: 'Gemelos', group: 'Sóleo', level: 'C', equip: 'Mancuerna en rodillas', alt: 'Elevación en suelo', secondary: 'Gemelos', pattern: 'gemelos', unilateral: false, unit: 'reps', runner: true },
   { id: 'gem_04', name: 'Prensa en punta de pies', muscle: 'Gemelos', group: 'Gemelos', level: 'C', equip: 'Máquina de prensa', alt: 'Elevación de talones en suelo', secondary: 'Sóleo', pattern: 'gemelos', unilateral: false, unit: 'reps' },
+  { id: 'gem_05', name: 'Elevación de talones a una pierna', muscle: 'Gemelos', group: 'Gemelos / Sóleo', level: 'C', equip: 'Escalón/Mancuerna', alt: 'Elevación de talones de pie', secondary: 'Tobillo', pattern: 'gemelos', unilateral: true, unit: 'reps', runner: true },
+  { id: 'gem_06', name: 'Elevación de tibial anterior', muscle: 'Gemelos', group: 'Tibial anterior', level: 'C', equip: 'Sin equipamiento', alt: 'Caminata en talones', secondary: 'Tobillo', pattern: 'gemelos', unilateral: false, unit: 'reps', runner: true },
 
   // ESPALDA
   { id: 'esp_01', name: 'Dominadas', muscle: 'Espalda', group: 'Dorsal ancho', level: 'A', equip: 'Barra dominadas', alt: 'Jalón al pecho', secondary: 'Bíceps', pattern: 'traccion_vertical', unilateral: false, unit: 'reps' },
@@ -119,8 +127,32 @@ export const exercises = [
   { id: 'cor_04', name: 'Hollow Body Hold', muscle: 'Core & Estabilidad', group: 'Core profundo', level: 'D', equip: 'Sin equipamiento', alt: 'La Plancha', secondary: 'Recto abdominal', pattern: 'core_antiextension', unilateral: false, unit: 'secs' },
   { id: 'plancha-arrastre-mancuerna', name: 'Plancha con Arrastre de Mancuerna', muscle: 'Core & Estabilidad', group: 'Core profundo', level: 'D', equip: 'Mancuerna', alt: 'La Plancha', secondary: 'Oblicuos', pattern: 'core_rotacion', unilateral: false, unit: 'reps' },
   { id: 'cor_05', name: 'Paseo del granjero', muscle: 'Core & Estabilidad', group: 'Core global', level: 'D', equip: 'Mancuernas / Kettlebell', alt: 'La Plancha', secondary: 'Agarre / Trapecio', pattern: 'carga', unilateral: false, unit: 'secs' },
-  { id: 'cor_06', name: 'Paseo de maleta', muscle: 'Core & Estabilidad', group: 'Core lateral', level: 'D', equip: 'Mancuerna / Kettlebell', alt: 'Plancha lateral', secondary: 'Oblicuos / Cuadrado lumbar', pattern: 'carga', unilateral: true, unit: 'secs' },
+  { id: 'cor_06', name: 'Paseo de maleta', muscle: 'Core & Estabilidad', group: 'Core lateral', level: 'D', equip: 'Mancuerna / Kettlebell', alt: 'Plancha lateral', secondary: 'Oblicuos / Cuadrado lumbar', pattern: 'carga', unilateral: true, unit: 'secs', runner: true },
+
+  // PLIOMETRÍA (tipo pliometria: conservan su músculo; no entran en rutinas automáticas)
+  { id: 'pli_01', name: 'Pogos (saltos de tobillo)', muscle: 'Gemelos', group: 'Tobillo / Gemelos', level: 'B', equip: 'Sin equipamiento', alt: 'Skipping', secondary: 'Tobillo', pattern: 'salto', unilateral: false, unit: 'secs', tipo: 'pliometria', runner: true },
+  { id: 'pli_02', name: 'Saltos en sentadilla', muscle: 'Cuádriceps', group: 'Cuádriceps', level: 'B', equip: 'Sin equipamiento', alt: 'Saltos al cajón', secondary: 'Glúteos', pattern: 'salto', unilateral: false, unit: 'reps', tipo: 'pliometria', runner: true },
+  { id: 'pli_03', name: 'Saltos al cajón', muscle: 'Cuádriceps', group: 'Cuádriceps', level: 'B', equip: 'Cajón', alt: 'Saltos en sentadilla', secondary: 'Glúteos', pattern: 'salto', unilateral: false, unit: 'reps', tipo: 'pliometria', runner: true },
+  { id: 'pli_04', name: 'Skater (salto lateral a una pierna)', muscle: 'Glúteos', group: 'Glúteo medio', level: 'B', equip: 'Sin equipamiento', alt: 'Bounds (zancadas saltadas largas)', secondary: 'Abductores', pattern: 'salto', unilateral: true, unit: 'reps', tipo: 'pliometria', runner: true },
+  { id: 'pli_05', name: 'Zancadas con salto', muscle: 'Cuádriceps', group: 'Cuádriceps', level: 'B', equip: 'Sin equipamiento', alt: 'Saltos en sentadilla', secondary: 'Glúteos', pattern: 'salto', unilateral: true, unit: 'reps', tipo: 'pliometria', runner: true },
+  { id: 'pli_06', name: 'Bounds (zancadas saltadas largas)', muscle: 'Glúteos', group: 'Glúteo mayor', level: 'B', equip: 'Sin equipamiento', alt: 'Skater (salto lateral a una pierna)', secondary: 'Isquios', pattern: 'salto', unilateral: false, unit: 'reps', tipo: 'pliometria', runner: true },
+  { id: 'pli_07', name: 'Skipping', muscle: 'Gemelos', group: 'Tobillo / Gemelos', level: 'B', equip: 'Sin equipamiento', alt: 'Pogos (saltos de tobillo)', secondary: 'Flexores de cadera', pattern: 'salto', unilateral: false, unit: 'secs', tipo: 'pliometria', runner: true },
+
+  // MOVILIDAD (tipo movilidad: el músculo "Movilidad" no cuenta como entrenado; no entran en rutinas automáticas)
+  { id: 'mov_01', name: '90/90 de cadera (por lado)', muscle: 'Movilidad', group: 'Cadera', level: 'C', equip: 'Sin equipamiento', alt: 'Paloma (por lado)', secondary: 'Glúteos', pattern: 'movilidad', unilateral: true, unit: 'secs', tipo: 'movilidad' },
+  { id: 'mov_02', name: 'Estiramiento de flexor de cadera en rodilla (por lado)', muscle: 'Movilidad', group: 'Flexores de cadera', level: 'C', equip: 'Sin equipamiento', alt: 'Estiramiento de cuádriceps de pie (por lado)', secondary: 'Cuádriceps', pattern: 'movilidad', unilateral: true, unit: 'secs', tipo: 'movilidad' },
+  { id: 'mov_03', name: 'Movilidad de tobillo en pared (por lado)', muscle: 'Movilidad', group: 'Tobillo', level: 'C', equip: 'Sin equipamiento', alt: 'Estiramiento de gemelo y sóleo en pared (por lado)', secondary: 'Gemelos', pattern: 'movilidad', unilateral: true, unit: 'secs', tipo: 'movilidad' },
+  { id: 'mov_04', name: 'Rotación torácica en cuadrupedia (por lado)', muscle: 'Movilidad', group: 'Columna torácica', level: 'C', equip: 'Sin equipamiento', alt: 'Gato-vaca', secondary: 'Espalda', pattern: 'movilidad', unilateral: true, unit: 'secs', tipo: 'movilidad' },
+  { id: 'mov_05', name: 'Gato-vaca', muscle: 'Movilidad', group: 'Columna', level: 'C', equip: 'Sin equipamiento', alt: 'Rotación torácica en cuadrupedia (por lado)', secondary: 'Core', pattern: 'movilidad', unilateral: false, unit: 'secs', tipo: 'movilidad' },
+  { id: 'mov_06', name: 'Paloma (por lado)', muscle: 'Movilidad', group: 'Cadera', level: 'C', equip: 'Sin equipamiento', alt: '90/90 de cadera (por lado)', secondary: 'Glúteos', pattern: 'movilidad', unilateral: true, unit: 'secs', tipo: 'movilidad' },
+  { id: 'mov_07', name: 'Estiramiento de isquios (por lado)', muscle: 'Movilidad', group: 'Isquios', level: 'C', equip: 'Sin equipamiento', alt: 'Paloma (por lado)', secondary: 'Gemelos', pattern: 'movilidad', unilateral: true, unit: 'secs', tipo: 'movilidad' },
+  { id: 'mov_08', name: 'Estiramiento de cuádriceps de pie (por lado)', muscle: 'Movilidad', group: 'Cuádriceps', level: 'C', equip: 'Sin equipamiento', alt: 'Estiramiento de flexor de cadera en rodilla (por lado)', secondary: 'Flexores de cadera', pattern: 'movilidad', unilateral: true, unit: 'secs', tipo: 'movilidad' },
+  { id: 'mov_09', name: 'Estiramiento de gemelo y sóleo en pared (por lado)', muscle: 'Movilidad', group: 'Gemelos / Sóleo', level: 'C', equip: 'Sin equipamiento', alt: 'Movilidad de tobillo en pared (por lado)', secondary: 'Tobillo', pattern: 'movilidad', unilateral: true, unit: 'secs', tipo: 'movilidad' },
+  { id: 'mov_10', name: 'Apertura de pecho en pared (por lado)', muscle: 'Movilidad', group: 'Pecho / Hombro', level: 'C', equip: 'Sin equipamiento', alt: 'Estiramiento de hombro cruzado (por lado)', secondary: 'Hombros', pattern: 'movilidad', unilateral: true, unit: 'secs', tipo: 'movilidad' },
+  { id: 'mov_11', name: 'Estiramiento de hombro cruzado (por lado)', muscle: 'Movilidad', group: 'Hombro posterior', level: 'C', equip: 'Sin equipamiento', alt: 'Apertura de pecho en pared (por lado)', secondary: 'Espalda', pattern: 'movilidad', unilateral: true, unit: 'secs', tipo: 'movilidad' },
 ]
+
+export const exercises = CATALOG.map(e => ({ tipo: 'fuerza', runner: false, ...e }))
 
 
 // ─── Alias de ejercicios fusionados ──────────────────────────────────────────────────────────────────────

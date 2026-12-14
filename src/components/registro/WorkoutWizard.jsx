@@ -17,6 +17,7 @@ import FatigueInput from './FatigueInput'
 import { cleanSetsForSave } from '../../utils/progressSet'
 import { toSeconds, computePace, formatPace } from '../../utils/cardio'
 import { FuerzaIcon, CardioIcon, ClaseIcon } from '../icons/WorkoutIcons'
+import { workoutMuscleGroups } from '../../utils/exerciseTipo'
 
 const SESSION_TIMER_KEY = 'workout_start_ts'
 
@@ -111,9 +112,7 @@ export default function WorkoutWizard({ initialType }) {
 
   const getMuscleGroups = () => {
     if (type !== 'fuerza') return []
-    const muscles = new Set()
-    detail.exercises?.forEach(e => { if (e.muscle) muscles.add(e.muscle) })
-    return Array.from(muscles)
+    return workoutMuscleGroups(detail.exercises) // "Movilidad" no cuenta como músculo entrenado
   }
 
   // Limpia flags de UI antes de guardar: _suggested (brillo violeta) por serie y suggestionDismissed

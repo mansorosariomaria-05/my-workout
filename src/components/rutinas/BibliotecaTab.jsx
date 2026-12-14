@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
-import { exercises, MUSCLE_GROUPS } from '../../data/exercises'
+import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS } from '../../data/exercises'
 import { useAuthContext } from '../../context/AuthContext'
 import { saveCustomExercise, getCustomExercises, deleteCustomExercise } from '../../services/db'
 import Card from '../ui/Card'
+import { TIPO_FILTERS, matchesTipoFilter } from '../../utils/exerciseTipo'
 import { getExerciseUnit, formatSetText } from '../../utils/exerciseUnit'
 import Button from '../ui/Button'
 
@@ -20,6 +21,7 @@ const GROUP_COLORS = {
   'Bíceps':             '#2D6A4F',
   'Abdominales':        '#534AB7',
   'Core & Estabilidad': '#1B4332',
+  'Movilidad':          '#B5838D',
 }
 
 const LEVEL_OPTIONS = [
@@ -86,6 +88,7 @@ function ExerciseRow({ ex, isCustom, onDelete, history }) {
 export default function BibliotecaTab({ workouts }) {
   const { user } = useAuthContext()
   const [search, setSearch]             = useState('')
+  const [tipoFilter, setTipoFilter]     = useState('todos')
   const [openGroups, setOpenGroups]     = useState({})
   const [customExercises, setCustomEx]  = useState([])
   const [adding, setAdding]             = useState(false)
@@ -123,12 +126,13 @@ export default function BibliotecaTab({ workouts }) {
   const allExercises = [...exercises, ...customExercises]
   const customIds = new Set(customExercises.map(e => e.id))
 
+  const byTipo = allExercises.filter(e => matchesTipoFilter(e, tipoFilter))
   const filtered = search
-    ? allExercises.filter(e =>
+    ? byTipo.filter(e =>
         e.name.toLowerCase().includes(search.toLowerCase()) ||
         (e.muscle ?? '').toLowerCase().includes(search.toLowerCase())
       )
-    : allExercises
+    : byTipo
 
   const toggleGroup = (g) => setOpenGroups(o => ({ ...o, [g]: !o[g] }))
 
@@ -140,6 +144,24 @@ export default function BibliotecaTab({ workouts }) {
         placeholder="Buscar ejercicio..."
         className="w-full bg-app-surface border border-white/10 rounded-xl px-4 py-2.5 text-app-text text-sm placeholder-app-muted/40 focus:outline-none"
       />
+
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por tipo">
+        {TIPO_FILTERS.map(f => (
+          <button
+            key={f.id}
+            type="button"
+            aria-pressed={tipoFilter === f.id}
+            onClick={() => setTipoFilter(f.id)}
+            className={`px-2.5 py-1.5 rounded-full text-xs border transition-all ${
+              tipoFilter === f.id
+                ? 'border-app-purple bg-app-purple/20 text-app-purple-light'
+                : 'border-white/10 text-app-muted'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
 
       {search ? (
         <Card>
@@ -154,6 +176,8 @@ export default function BibliotecaTab({ workouts }) {
           ))}
           {filtered.length === 0 && <p className="text-app-muted text-sm text-center py-4">Sin resultados</p>}
         </Card>
+      ) : filtered.length === 0 ? (
+        <Card><p className="text-app-muted text-sm text-center py-4">Sin ejercicios de este tipo</p></Card>
       ) : (
         MUSCLE_GROUPS.map(group => {
           const groupEx = filtered.filter(e => (e.muscle ?? e.group) === group)
@@ -211,7 +235,7 @@ export default function BibliotecaTab({ workouts }) {
                 onChange={e => setNewEx(n => ({ ...n, muscle: e.target.value }))}
                 className="w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none"
               >
-                {MUSCLE_GROUPS.map(g => <option key={g} value={g}>{g}</option>)}
+                {STRENGTH_MUSCLE_GROUPS.map(g => <option key={g} value={g}>{g}</option>)}
               </select>
             </div>
             <div>

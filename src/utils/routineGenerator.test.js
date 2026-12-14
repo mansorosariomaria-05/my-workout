@@ -527,7 +527,9 @@ describe('Aductores y patrones nuevos (aduccion, carga)', () => {
       expect(PATTERN_REGION[p], p).toBeTruthy()
       expect(PATTERN_ZONE[p], p).toBeTruthy()
     })
-    expect(new Set(exercises.map(e => e.pattern)).size).toBe(23)
+    // 23 de fuerza + 'salto' (pliometría) + 'movilidad'
+    expect(new Set(exercises.map(e => e.pattern)).size).toBe(25)
+    expect(new Set(exercises.filter(e => e.tipo === 'fuerza').map(e => e.pattern)).size).toBe(23)
   })
 
   it('con Piernas y suficientes ejercicios puede aparecer un ejercicio de aducción (y solo en el hueco 6)', () => {

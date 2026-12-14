@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit 083cdb9
+Última actualización: 2026-12-14 · commit 112ed7f
 
 # Lógica Técnica — My Workout
 
@@ -49,6 +49,14 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
   - Los workouts anteriores al 30-11-2026 pueden traer `fatigue: 5` o `duracion: 60` por defecto. No se distinguen ni se migraron.
 - **Fechas futuras**: se ignoran en racha, progreso, running y rutina de regreso. Excepciones en la sección 24.
 - **Números visibles**: todos pasan por `utils/format.js` (sección 22).
+- **Layout (sin desbordes horizontales)**:
+  - Ancho máximo 430 px (`max-w-mobile`), centrado. Lo respetan `Layout`, `BottomNav`, `Modal` y las barras fijas superiores (sin conexión y entrenamiento en curso: `left-0 right-0 mx-auto max-w-mobile`).
+  - Márgenes laterales simétricos: el contenido va con `px-4` (o `px-6` en onboarding y login) y los campos usan `w-full` dentro de ese padding. `box-sizing: border-box` es global (`index.css`).
+  - Avisos flotantes: `fixed inset-x-0 mx-auto w-fit max-w-[calc(100%-2rem)]`, con texto que puede partirse en varias líneas (nunca `left-1/2 -translate-x-1/2` con `nowrap`).
+  - Filas flex con texto que escribe la persona (nombres propios, actividades, notas): el texto lleva `min-w-0 break-words` para que una palabra larga no estire la fila.
+  - Inputs nativos en iOS (`index.css`): `date` y `time` con `appearance: none`, `display: block`, `min-width: 0`, `max-width: 100%` y `box-sizing: border-box`; texto interno centrado con `::-webkit-date-and-time-value`. Además necesitan alto explícito (`h-9`, `h-[3.25rem]`), porque iOS colapsa el campo vacío. `number` y `select` llevan `min-width: 0` y `max-width: 100%`.
+  - Fecha de nacimiento: `components/ui/DateInput.jsx`. Arranca vacío con "Elegí tu fecha" (iOS no muestra el placeholder nativo). Al enfocarlo vacío precarga hace 30 años (`dateYearsAgo`) para que el selector no abra en hoy; si se cierra sin cambios, vuelve a quedar vacío. Los cambios por precarga llegan con `{ prefill: true }` y los errores se muestran solo después de que la persona elige una fecha.
+  - No se usa `overflow-x: hidden` en `body` ni en contenedores generales para tapar desbordes.
 - **Pruebas**: `npm test` (vitest, entorno Node, `vitest.config.js`). Hay tests para casi todos los `utils/*`.
 
 ---
@@ -693,9 +701,9 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit de la primera línea.
 
 **Inconsistencias entre pantallas**
-- `nivel`: los perfiles anteriores al onboarding de 5 pasos tienen `principiante|intermedio|avanzado` (<6 m, 6 m–2 a, >2 a), pero Configuración ofrece `'Principiante (<1 año)'|'Intermedio (1-3 años)'|'Avanzado (>3 años)'` (`src/components/configuracion/ConfigPage.jsx:16`), con otros rangos de tiempo. `isBeginner` acepta los dos (`src/utils/returnRoutine.js:38`).
+- `nivel`: los perfiles anteriores al onboarding de 5 pasos tienen `principiante|intermedio|avanzado` (<6 m, 6 m–2 a, >2 a), pero Configuración ofrece `'Principiante (<1 año)'|'Intermedio (1-3 años)'|'Avanzado (>3 años)'` (`src/components/configuracion/ConfigPage.jsx:18`), con otros rangos de tiempo. `isBeginner` acepta los dos (`src/utils/returnRoutine.js:38`).
 - `'Gym completo'` está fijo en `src/utils/dailySuggestion.js:183` y `src/utils/returnRoutine.js:123`, y como valor inicial en `GeneradorTab.jsx:24` y `FuerzaFlow.jsx:452`.
-- Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:342`), pero ya no se reducen series; solo hay una línea de referencia de peso.
+- Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:352`), pero ya no se reducen series; solo hay una línea de referencia de peso.
 - "Entrenado recientemente": 72 h en `GeneradorTab.jsx:31` y 48 h en `FuerzaFlow.jsx:486`.
 - Umbrales de cansancio distintos: ≤ 4 / 5–7 / ≥ 8 en `src/components/registro/FatigueInput.jsx:6`, `src/components/registro/WorkoutSummary.jsx:191` y `src/components/historial/MonthCalendar.jsx:159`; < 5 / 5–<7 / ≥ 7 en `src/utils/progressView.js:24-25`.
 - Lista local `REAL = [...]` en el banner de sábado (`src/pages/Inicio.jsx:918`) en lugar de `REAL_WORKOUT_TYPES`.
@@ -703,7 +711,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 **Campos de Firestore que se escriben y no se leen**
 - `profile.fechaNacimiento`, `profile.pesoKg` y `profile.alturaCm`: solo los muestra "Mis datos" (reservados para el plan).
 - `profile.tipoRutina`: ya no se escribe; lo lee solo `getTrainedMusclesRecovery` (`src/hooks/useWorkouts.js:81`), que nadie llama.
-- `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:354`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:479`).
+- `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:364`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:479`).
 - `settings.coverUrl`: solo valor por defecto (`src/services/db.js:28`, `src/utils/profileLoad.js:9`).
 - `workout.muscleGroups` en cardio y clase: siempre `[]`.
 - **Legacy**:
@@ -728,7 +736,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 - Ejercicios propios sin `pattern`, `unilateral` ni `unit` (`FuerzaFlow.jsx:507`): el generador los ignora y `suggestNextExercise` se salta las reglas si el último ejercicio es propio.
 - Dos sesiones del mismo día: el orden por fecha no tiene hora (`useWorkouts.js:21,34,61`), así que la "última sesión" de la precarga y del modo regreso puede ser la más vieja del día.
 - "hace 1 días" y desfase de un día antes del mediodía (`Inicio.jsx:101`, `differenceInDays` sobre las 12:00).
-- UTC en lugar de hora local en el nombre del archivo exportado (`ConfigPage.jsx:146`).
+- UTC en lugar de hora local en el nombre del archivo exportado (`ConfigPage.jsx:155`).
 - `updateProfile` sin `catch` ni rollback (`src/context/AuthContext.jsx:94-99`). `saveInactividad` no espera ni captura (`Inicio.jsx:767`).
 - Fechas futuras: el wizard permite cualquier fecha y `computeInactivityInfo` toma la máxima sin descartar futuras (`Inicio.jsx:214-223`).
 

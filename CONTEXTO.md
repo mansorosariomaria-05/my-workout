@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit 083cdb9
+Última actualización: 2026-12-14 · commit 112ed7f
 
 # Contexto técnico — My Workout
 
@@ -59,6 +59,7 @@ src/
     icons/WorkoutIcons.jsx     # Íconos por tipo de workout (WorkoutIcon)
     ui/
       Button.jsx · Card.jsx · FlipCard.jsx · Modal.jsx     # (no existe RestTimer.jsx)
+      DateInput.jsx            # Fecha que se ve bien en iOS: vacía con texto guía, abre hace 30 años
     layout/
       Layout.jsx               # Shell: <main> con pb-24 + BottomNav
       BottomNav.jsx            # Inicio · Biblioteca · [+] · Historial · Progreso

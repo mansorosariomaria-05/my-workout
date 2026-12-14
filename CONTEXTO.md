@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit 2ba3274
+Última actualización: 2026-12-14 · commit a54a6e0
 
 # Contexto técnico — My Workout
 
@@ -88,7 +88,7 @@ src/
     auth.js                    # Google sign-in
 
   data/
-    exercises.js               # 90 ejercicios, MUSCLE_GROUPS, EXERCISE_ALIASES, canonicalExerciseId
+    exercises.js               # 110 ejercicios, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS, EXERCISE_ALIASES, canonicalExerciseId
     routines.js                # 5 rutinas pre-armadas
     frases.js                  # FRASES_PRE / FRASES_POST
 
@@ -244,13 +244,21 @@ Se siguen editando en Configuración ("Mi perfil") hasta que exista el plan.
   level: 'A',            // A compuesto pesado · B compuesto sec. · C aislado · D core
   equip: 'Barra/Mancuerna', alt: 'Puente de Glúteo', secondary: 'Isquios',
   zone,                  // solo Abdominales: 'Superior' | 'Inferior' | 'Oblicuos'
-  pattern: 'empuje_cadera', unilateral: false, unit: 'reps' | 'secs' }
+  pattern: 'empuje_cadera', unilateral: false, unit: 'reps' | 'secs',
+  tipo: 'fuerza' | 'pliometria' | 'movilidad',   // por defecto 'fuerza'
+  runner: false }        // true en los útiles para corredores
 ```
 
-**90 ejercicios, 13 músculos** (`MUSCLE_GROUPS`, en este orden): Glúteos 10 · Isquios 8 · Cuádriceps 9 · Abductores 8 · Aductores 4 · Gemelos 4 · Espalda 7 · Pecho 5 · Hombros 5 · Tríceps 6 · Bíceps 4 · Abdominales 12 · Core & Estabilidad 8.
+**110 ejercicios, 14 grupos** (`MUSCLE_GROUPS`, en este orden): Glúteos 12 · Isquios 8 · Cuádriceps 12 · Abductores 8 · Aductores 4 · Gemelos 8 · Espalda 7 · Pecho 5 · Hombros 5 · Tríceps 6 · Bíceps 4 · Abdominales 12 · Core & Estabilidad 8 · Movilidad 11. `STRENGTH_MUSCLE_GROUPS` es la misma lista sin "Movilidad".
 
-- **7 por tiempo** (`unit: 'secs'`): `cua_07`, `adu_01`, `obl_03`, `cor_01`, `cor_04`, `cor_05`, `cor_06`.
-- No hay categoría de movilidad ni pliometría.
+- **Campos `tipo` y `runner`**: `exercises` se exporta con `tipo: 'fuerza'` y `runner: false` por defecto. `getExerciseTipo(ex)` (`utils/exerciseTipo.js`) devuelve 'fuerza' si falta el campo (ejercicios propios, datos viejos). 92 de fuerza, 7 de pliometría, 11 de movilidad.
+- **Pliometría** (`tipo: 'pliometria'`, nivel B, `pattern: 'salto'`, runner, conservan su músculo y cuentan en la recuperación): `pli_01` Pogos (saltos de tobillo) · Gemelos · secs; `pli_02` Saltos en sentadilla · Cuádriceps; `pli_03` Saltos al cajón · Cuádriceps · Cajón; `pli_04` Skater (salto lateral a una pierna) · Glúteos · unilateral; `pli_05` Zancadas con salto · Cuádriceps · unilateral; `pli_06` Bounds (zancadas saltadas largas) · Glúteos; `pli_07` Skipping · Gemelos · secs. Todos Sin equipamiento salvo `pli_03`.
+- **Movilidad** (`tipo: 'movilidad'`, músculo "Movilidad", nivel C, secs, Sin equipamiento, `pattern: 'movilidad'`): `mov_01` 90/90 de cadera · `mov_02` Estiramiento de flexor de cadera en rodilla · `mov_03` Movilidad de tobillo en pared · `mov_04` Rotación torácica en cuadrupedia · `mov_05` Gato-vaca · `mov_06` Paloma · `mov_07` Estiramiento de isquios · `mov_08` Estiramiento de cuádriceps de pie · `mov_09` Estiramiento de gemelo y sóleo en pared · `mov_10` Apertura de pecho en pared · `mov_11` Estiramiento de hombro cruzado. Todos menos Gato-vaca son unilaterales y llevan "(por lado)" en el nombre.
+- **Corredores** (`runner: true`, 18): nuevos `gem_05` Elevación de talones a una pierna y `gem_06` Elevación de tibial anterior (fuerza, Gemelos, nivel C, pattern gemelos); además `isq_08`, `adu_01`, `glut_04`, `glut_05`, `glut_02`, `isq_02`, `gem_02`, `gem_03`, `cor_06` y los 7 de pliometría.
+- **Decisión: pliometría y movilidad no entran en las rutinas automáticas** (generador y sus bloques, ✨ Sugerencia, sugerencia diaria, rutina de regreso). Se registran a mano ("Agregar ejercicio" y "Cambiar" en FuerzaFlow) y quedan para el plan futuro. No tienen progresión (ni serie verde ni sugerencias de subir). `gem_05` y `gem_06` son de fuerza: sí entran en el generador.
+- **"Movilidad" no es un músculo entrenado**: no va a `muscleGroups` del workout ni cuenta para recuperación, punto "entrenado recientemente", músculos de la semana o días sin entrenar (`isTrainedMuscle`).
+- **Biblioteca**: filtro por tipo Todos / Fuerza / Pliometría / Movilidad / Corredores (`matchesTipoFilter`).
+- **20 por tiempo** (`unit: 'secs'`): `cua_07`, `adu_01`, `obl_03`, `cor_01`, `cor_04`, `cor_05`, `cor_06`, `pli_01`, `pli_07` y los 11 de movilidad.
 - **Alias** (`EXERCISE_ALIASES`): `glut_11`→`glut_02`, `glut_12`→`glut_05`, `hom_07`→`hom_03`, `bic_05`→`bic_02`, `isq_07`→`isq_06`, `hom_04`→`esp_07`. El historial guarda el id viejo; se traduce al leer (`utils/exerciseAliases.js` en WorkoutsContext, db.js y WorkoutDraftContext).
 - **Decisiones de producto (no marcar como deuda ni como duplicados)**:
   - `abd_04` "Hip Abduction de pie con banda" y `glut_08` "Abducción con banda" son ejercicios distintos. No se fusionan.
@@ -258,7 +266,7 @@ Se siguen editando en Configuración ("Mi perfil") hasta que exista el plan.
   - Los ids no se renombran porque están guardados en los workouts. Incluye los ids cuyo prefijo no coincide con el músculo (`isq_03` en Glúteos; `glut_08`, `glut_09`, `glut_patada_lateral` y `glut_abd_pausa` en Abductores; `obl_04` en Core & Estabilidad) y los que están fuera del esquema `xxx_NN` (`glut_reverse_frog`, `glut_patada_lateral`, `glut_abd_pausa`, `hiperextensiones`, `landmine-rdl`, `cruces-polea`, `plancha-arrastre-mancuerna`).
   - "Reverse Frog" (`glut_reverse_frog`) y "Abducción con pausa" (`glut_abd_pausa`) siguen en el catálogo. Ya no se borran los ejercicios propios con esos nombres.
 - `exDisplayName(e)` (FuerzaFlow, BibliotecaTab) agrega la zona: "Crunch (Superior)".
-- Los ejercicios propios (`customExercises`) no tienen `pattern`: el generador no los usa.
+- Los ejercicios propios (`customExercises`) no tienen `pattern` ni `tipo` (cuentan como fuerza): el generador no los usa. Su músculo se elige entre `STRENGTH_MUSCLE_GROUPS`.
 
 ## Rutinas pre-armadas (`data/routines.js`)
 
@@ -277,12 +285,13 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 ## Generador de rutinas (`utils/routineGenerator.js`)
 
 `generateRoutine({ muscles, blocks?, count, equip, workouts, regenerate, neverIds?, patternsByMuscle?, referenceDate? })`, usado por `GeneradorTab`, el modo Generador de `FuerzaFlow`, la sugerencia diaria y la rutina de regreso.
+- Solo usa ejercicios de tipo 'fuerza' (pool filtrado al importar el catálogo). "Movilidad" no se ofrece como músculo ni se genera.
 - Principal (nivel A/B) por historial de 56 días; accesorios al azar al regenerar.
 - Nunca repite `pattern` consecutivo ni encadena dos unilaterales de tren inferior; compuestos antes que aislados; core al final.
 - Reparto de `count` por bloque: `floor(count/bloques)` + resto a los primeros.
 - Grupos (`MUSCLE_BLOCKS`): Piernas · Tracción · Empuje · Brazos, plantillas de 6 huecos por patrón.
 - Cantidad 3–6 sin grupos, 3–8 con grupos; por defecto 4.
-- Equipamiento: `Gym completo` o `Solo básico` (`isBasicEquip`, 63 de 90). **Se elige en cada pantalla; no usa `profile.equipamiento`.**
+- Equipamiento: `Gym completo` o `Solo básico` (`isBasicEquip`, 65 de los 92 de fuerza). **Se elige en cada pantalla; no usa `profile.equipamiento`.**
 - Aviso de rutina incompleta con `generateRoutineDetailed` + `routineNotices`.
 - Punto ámbar "entrenado recientemente": 72 h en GeneradorTab, 48 h en FuerzaFlow.
 - **✨ Sugerencia** (modo libre de FuerzaFlow, `suggestNextExercise`): recomienda un ejercicio a agregar con la misma lógica de patrón/historial.
@@ -451,4 +460,5 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 - **Favoritos y "nunca"**: no hay UI para marcarlos (la lista `never` se lee pero no se puede editar).
 - **`settings.restTimerSeconds`**: se edita en Configuración pero el timer usa el objetivo.
 - **Esfuerzo por ejercicio o por actividad de cardio**: solo existe el cansancio general de la sesión.
-- **Movilidad / pliometría / running con técnica**: no hay ejercicios ni categorías.
+- **Técnica de carrera** (drills de running): no hay ejercicios ni categoría.
+- **Plan con pliometría, movilidad y corredores**: los ejercicios existen (ver Biblioteca), pero solo se registran a mano.

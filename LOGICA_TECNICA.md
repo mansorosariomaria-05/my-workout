@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit 2ba3274
+Última actualización: 2026-12-14 · commit a54a6e0
 
 # Lógica Técnica — My Workout
 
@@ -74,7 +74,7 @@ Rutas en `users/{uid}/…` (ver `CONTEXTO.md`). Todo pasa por `services/db.js`.
   - `fuerza`: `exercises[{ exerciseId, name, muscle, originalMuscle, originalExerciseId?, unit, sets[{ reps, weight, isExtra? }] }]`, `durationSeconds | null`, `cinta | null` (`{ tipo, min, kmh, inclinacion }`), `regreso?`, `regresoPct?`.
   - `cardio`: `activity`, `durationSeconds`, `tiempo`, `distancia`, `paceSecondsPerKm`, `ritmo`.
   - `clase`: `clase`, `duracion`.
-  - Comunes a todos: `type`, `date`, `fatigue`, `notes`, `deload` (= `settings.deloadActive` al guardar), `muscleGroups` (vacío salvo en fuerza) y `createdAt`.
+  - Comunes a todos: `type`, `date`, `fatigue`, `notes`, `deload` (= `settings.deloadActive` al guardar), `muscleGroups` (vacío salvo en fuerza; en fuerza, `workoutMuscleGroups`: músculos de los ejercicios sin "Movilidad") y `createdAt`.
 - **`customExercises/{id}`**: `{ id: 'custom_' + Date.now(), name, muscle, group = muscle, level: 'C', equip: '', alt: '', custom: true }`. No tiene `pattern`, `unilateral` ni `unit`.
 - **`customRoutines/{id}`**: ordenadas por `createdAt` desc. Al leerlas se normalizan los alias (sección 21).
 - **`data/achievements`**: sin uso desde el 2026-12-14 (se eliminó el sistema de logros). Los documentos quedan en Firestore; la app no los lee ni los escribe.
@@ -235,6 +235,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 
 `utils/weights.js`, `utils/progression.js`.
 
+- **Sin progresión en pliometría y movilidad**: `getProgressionAdvice` devuelve `{ hasHistory, suggest: false, noProgression: true }` si `hasProgression({ exerciseId, name })` es false (`resolveExerciseTipo`: campo propio, catálogo por id o por nombre exacto; por defecto 'fuerza'). FuerzaFlow no agrega la serie verde, no muestra "Objetivo…", "Mantené el peso…" ni el aviso de primera vez, y "+ Serie" copia la última serie sin marcarla como extra. La precarga desde el historial (`buildEntry`) es la misma.
 - **`STANDARD_WEIGHTS`** = `[1, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 9, 10, 12, 12.5, 14, 15, 16, 17.5, 18, 20, 22, 24, 25]`.
 - **`getEquipCategory(equip)`**: devuelve `'bodyweight' | 'barra' | 'maquina' | 'libre'`. Usa una tabla de valores reales y, si no encuentra, un fallback por palabra clave (máquina/polea → maquina, "sin equipamiento" → bodyweight, `=== 'barra'` → barra, resto → libre).
 - **`getLearnedWeights(exerciseId)`** (useWorkouts): pesos distintos > 0 usados en todo el historial, ordenados ascendente.
@@ -289,7 +290,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 - **Disparo** (`getReturnTrigger`): pasaron `RETURN_MIN_DAYS = 15` días o más desde el último workout `type === 'fuerza'`, ignorando fechas futuras. Sin ningún workout de fuerza, no se dispara.
   - Se evalúa después de "ya entrenó hoy" y reemplaza al resto de la sugerencia diaria: `{ type: 'regreso', daysSince, lastStrengthDate, reductionPct, generatedIds, muscles }`.
   - Si no se pudo armar ningún ejercicio, devuelve `null` y sigue la sugerencia normal.
-- **Ejercicios**: `generateRoutine` con `equip: 'Gym completo'`, `neverIds`, `referenceDate = lastStrengthDate` y `patternsByMuscle`. Un ejercicio A/B por hueco:
+- **Ejercicios**: solo de tipo 'fuerza' (el pool de `pickSlotMuscles` y el del generador los filtran). `generateRoutine` con `equip: 'Gym completo'`, `neverIds`, `referenceDate = lastStrengthDate` y `patternsByMuscle`. Un ejercicio A/B por hueco:
 
   | Hueco | Músculo | Patrones |
   |---|---|---|
@@ -387,9 +388,10 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 
 `generateRoutine({ muscles, blocks?, count, equip, workouts, regenerate, neverIds?, patternsByMuscle?, referenceDate? })`. `generateRoutineDetailed` agrega `{ requested, entries }` y `routineNotices(result, equip)` arma los avisos.
 
-- **Etiquetas del catálogo**: `pattern` (23 valores), `unilateral` y `level` (A compuesto pesado, B compuesto secundario, C aislado, D core).
-  - `PATTERN_REGION`: inferior, superior o core.
-  - `PATTERN_ZONE`: rodilla, posterior, abductores, aductores, gemelos, empuje, tracción o core.
+- **Solo fuerza**: el pool del generador, de los bloques y de ✨ Sugerencia es `exercises.filter(isStrengthExercise)` (`getExerciseTipo(ex) === 'fuerza'`, `utils/exerciseTipo.js`). Pliometría y movilidad nunca salen. `generateRoutineDetailed` y `suggestNextExercise` descartan el músculo "Movilidad" (`isTrainedMuscle`); el selector del Generador usa `STRENGTH_MUSCLE_GROUPS`. Tests: `exerciseTipoRoutines.test.js`.
+- **Etiquetas del catálogo**: `pattern` (25 valores: 23 de fuerza más `salto` y `movilidad`), `unilateral` y `level` (A compuesto pesado, B compuesto secundario, C aislado, D core).
+  - `PATTERN_REGION`: inferior, superior o core; `salto` → inferior, `movilidad` → movilidad.
+  - `PATTERN_ZONE`: rodilla, posterior, abductores, aductores, gemelos, empuje, tracción o core; `salto` → pliometria, `movilidad` → movilidad. Los dos patrones nuevos solo existen para que todo patrón tenga región y zona: no los usa ningún generador.
 - **`historyScore`**: sesiones de fuerza con ese ejercicio en los 56 días anteriores a `referenceDate` (por defecto, hoy).
 - **Reparto de `count`**: `floor(count/bloques)` a cada bloque y el resto, de a 1, a los primeros. Los grupos van antes que los músculos sueltos. Un pool agotado deja la cuota incompleta y no se redistribuye.
 - **Músculo suelto**:
@@ -449,7 +451,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
    - `cardioCount === 1 && 7 − getDay() ≤ 2` (`getDay()` con domingo = 0: vale viernes y sábado).
 5. **Fuerza** (`pickStrengthSuggestion`):
    - Candidatos: `LOWER = [Glúteos, Isquios, Cuádriceps]` y `UPPER = [Espalda, Pecho, Hombros]`.
-   - Excluye los músculos de sesiones de fuerza de ayer o anteayer (`originalMuscle ?? muscle` y `muscleGroups`).
+   - Excluye los músculos de sesiones de fuerza de ayer o anteayer (`musclesOfWorkout`: `originalMuscle ?? muscle` y `muscleGroups`, sin "Movilidad"; la pliometría cuenta con su músculo).
    - Orden: `weekCount` asc (días de esta semana con ese músculo) → `daysSince` desc (tope 14; nunca entrenado = 14) → orden fijo.
    - Elige el mejor LOWER y el mejor UPPER; si un lado está vacío, los 2 mejores del otro.
    - Con menos de 2 elegibles → descanso ("Tus músculos se están recuperando…").
@@ -692,7 +694,8 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 - **Esfuerzo por ejercicio o por actividad de cardio**: solo hay un cansancio general por sesión.
 - **Ejercicios propios en el generador**: no tienen `pattern`.
 - **Editar un workout ya guardado**: no existe; solo se retoma el borrador en curso.
-- **Categorías de movilidad, pliometría o técnica de carrera** en la biblioteca.
+- **Técnica de carrera** (drills de running) en la biblioteca.
+- **Pliometría, movilidad y corredores en un plan**: los ejercicios existen, pero ninguna rutina automática los usa.
 
 ---
 
@@ -701,17 +704,17 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit de la primera línea.
 
 **Inconsistencias entre pantallas**
-- `nivel`: los perfiles anteriores al onboarding de 5 pasos tienen `principiante|intermedio|avanzado` (<6 m, 6 m–2 a, >2 a), pero Configuración ofrece `'Principiante (<1 año)'|'Intermedio (1-3 años)'|'Avanzado (>3 años)'` (`src/components/configuracion/ConfigPage.jsx:18`), con otros rangos de tiempo. `isBeginner` acepta los dos (`src/utils/returnRoutine.js:38`).
-- `'Gym completo'` está fijo en `src/utils/dailySuggestion.js:183` y `src/utils/returnRoutine.js:123`, y como valor inicial en `GeneradorTab.jsx:24` y `FuerzaFlow.jsx:452`.
+- `nivel`: los perfiles anteriores al onboarding de 5 pasos tienen `principiante|intermedio|avanzado` (<6 m, 6 m–2 a, >2 a), pero Configuración ofrece `'Principiante (<1 año)'|'Intermedio (1-3 años)'|'Avanzado (>3 años)'` (`src/components/configuracion/ConfigPage.jsx:18`), con otros rangos de tiempo. `isBeginner` acepta los dos (`src/utils/returnRoutine.js:39`).
+- `'Gym completo'` está fijo en `src/utils/dailySuggestion.js:185` y `src/utils/returnRoutine.js:124`, y como valor inicial en `GeneradorTab.jsx:25` y `FuerzaFlow.jsx:458`.
 - Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:352`), pero ya no se reducen series; solo hay una línea de referencia de peso.
-- "Entrenado recientemente": 72 h en `GeneradorTab.jsx:31` y 48 h en `FuerzaFlow.jsx:485`.
+- "Entrenado recientemente": 72 h en `GeneradorTab.jsx:32` y 48 h en `FuerzaFlow.jsx:491`.
 - Umbrales de cansancio distintos: ≤ 4 / 5–7 / ≥ 8 en `src/components/registro/FatigueInput.jsx:6`, `src/components/registro/WorkoutSummary.jsx:191` y `src/components/historial/MonthCalendar.jsx:159`; < 5 / 5–<7 / ≥ 7 en `src/utils/progressView.js:24-25`.
-- Lista local `REAL = [...]` en el banner de sábado (`src/pages/Inicio.jsx:918`) en lugar de `REAL_WORKOUT_TYPES`.
+- Lista local `REAL = [...]` en el banner de sábado (`src/pages/Inicio.jsx:919`) en lugar de `REAL_WORKOUT_TYPES`.
 
 **Campos de Firestore que se escriben y no se leen**
 - `profile.fechaNacimiento`, `profile.pesoKg` y `profile.alturaCm`: solo los muestra "Mis datos" (reservados para el plan).
-- `profile.tipoRutina`: ya no se escribe; lo lee solo `getTrainedMusclesRecovery` (`src/hooks/useWorkouts.js:81`), que nadie llama.
-- `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:364`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:478`).
+- `profile.tipoRutina`: ya no se escribe; lo lee solo `getTrainedMusclesRecovery` (`src/hooks/useWorkouts.js:82`), que nadie llama.
+- `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:364`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:484`).
 - `settings.coverUrl`: solo valor por defecto (`src/services/db.js:28`, `src/utils/profileLoad.js:9`).
 - `workout.muscleGroups` en cardio y clase: siempre `[]`.
 - **Legacy**:
@@ -723,21 +726,21 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 
 **Funciones exportadas sin uso (fuera de tests)**
 - `getWorkouts`, `getFavorites`, `toggleFavorite`, `toggleNever`: `src/services/db.js:79,83,88,103`.
-- `getLastFatigueForExercise`, `getTrainedMusclesRecovery`, `getWeekWorkouts`: `src/hooks/useWorkouts.js:74,81,95`. Las devuelve el hook y nadie las usa.
+- `getLastFatigueForExercise`, `getTrainedMusclesRecovery`, `getWeekWorkouts`: `src/hooks/useWorkouts.js:75,82,96`. Las devuelve el hook y nadie las usa.
 - `weekKey`, `isToday`: `src/utils/dates.js:33,36`. `weekStart` (`:30`) solo la usa `weekKey`.
 - Solo usados en tests: `pctChange`, `computeMayorProgreso`, `computeMasTrabajado`, `computeTotals` (`src/utils/progressStats.js:36,183,209,227`).
-- `OBJETIVO_PARAMS.sets/repsMin/repsMax`: definidos y nunca leídos (`src/utils/progression.js:4-10`).
-- El parámetro `profile` de `computeStrengthAlternative` no se usa (`src/utils/dailySuggestion.js:200`).
+- `OBJETIVO_PARAMS.sets/repsMin/repsMax`: definidos y nunca leídos (`src/utils/progression.js:5-11`).
+- El parámetro `profile` de `computeStrengthAlternative` no se usa (`src/utils/dailySuggestion.js:202`).
 
 **Código muerto o riesgoso**
 - Assets sin referencia: `src/assets/valencia-portada.jpg`, `public/logo-full.png.png`, `public/logo-icon.png.png` (doble extensión).
-- `getTrainedMusclesRecovery` mide horas (48/72) comparando solo días (`useWorkouts.js:85-88`).
-- Ejercicios propios sin `pattern`, `unilateral` ni `unit` (`FuerzaFlow.jsx:506`): el generador los ignora y `suggestNextExercise` se salta las reglas si el último ejercicio es propio.
-- Dos sesiones del mismo día: el orden por fecha no tiene hora (`useWorkouts.js:21,34,61`), así que la "última sesión" de la precarga y del modo regreso puede ser la más vieja del día.
+- `getTrainedMusclesRecovery` mide horas (48/72) comparando solo días (`useWorkouts.js:86-89`).
+- Ejercicios propios sin `pattern`, `unilateral` ni `unit` (`FuerzaFlow.jsx:512`): el generador los ignora y `suggestNextExercise` se salta las reglas si el último ejercicio es propio.
+- Dos sesiones del mismo día: el orden por fecha no tiene hora (`useWorkouts.js:22,35,62`), así que la "última sesión" de la precarga y del modo regreso puede ser la más vieja del día.
 - "hace 1 días" y desfase de un día antes del mediodía (`Inicio.jsx:101`, `differenceInDays` sobre las 12:00).
 - UTC en lugar de hora local en el nombre del archivo exportado (`ConfigPage.jsx:155`).
-- `updateProfile` sin `catch` ni rollback (`src/context/AuthContext.jsx:94-99`). `saveInactividad` no espera ni captura (`Inicio.jsx:767`).
-- Fechas futuras: el wizard permite cualquier fecha y `computeInactivityInfo` toma la máxima sin descartar futuras (`Inicio.jsx:214-223`).
+- `updateProfile` sin `catch` ni rollback (`src/context/AuthContext.jsx:94-99`). `saveInactividad` no espera ni captura (`Inicio.jsx:768`).
+- Fechas futuras: el wizard permite cualquier fecha y `computeInactivityInfo` toma la máxima sin descartar futuras (`Inicio.jsx:215-224`).
 
 **Biblioteca de ejercicios (`src/data/exercises.js`)**
 - Ids, prefijos y los pares abd_04/glut_08 y abd_02/glut_patada_lateral **no son deuda**: son decisiones de producto (ver `CONTEXTO.md` → Biblioteca de ejercicios).

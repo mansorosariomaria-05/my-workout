@@ -235,7 +235,7 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
       <div className="flex items-start justify-between mb-2">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-app-text font-semibold text-sm">{ex.name}</p>
+            <p className="text-app-text font-semibold text-sm min-w-0 break-words">{ex.name}</p>
           </div>
           <div className="flex gap-2 mt-0.5 flex-wrap">
             <span className="text-app-muted text-xs">{ex.muscle}</span>
@@ -813,7 +813,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
                             <div key={re.id} className="flex items-start gap-2">
                               <span className="text-[10px] text-app-purple/60 font-medium w-4 shrink-0 mt-0.5">{i + 1}</span>
                               <div>
-                                <span className="text-white text-xs font-medium">{exName}</span>
+                                <span className="text-white text-xs font-medium min-w-0 break-words">{exName}</span>
                                 <span className="text-xs ml-2" style={{ color: '#94A3B8' }}>{re.muscle}</span>
                                 {re.alt && (
                                   <p className="text-[10px] mt-0.5" style={{ color: '#6B7280' }}>Alt: {re.alt}</p>
@@ -1055,7 +1055,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
                   <div key={i} className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <span className="text-app-purple-light/70 text-xs mr-1.5">{ex.level}</span>
-                      <span className="text-app-text text-xs">{ex.name}</span>
+                      <span className="text-app-text text-xs min-w-0 break-words">{ex.name}</span>
                       <span className="text-app-muted/50 text-[10px] ml-1.5">{ex.muscle}</span>
                     </div>
                     <span className="shrink-0 whitespace-nowrap text-app-muted text-[10px]">{ex.sets}×{ex.repsScheme}</span>
@@ -1245,8 +1245,8 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
             </div>
           ) : (
             <div className="bg-app-purple/10 border border-app-purple/20 rounded-xl p-4 animate-fadeIn">
-              <p className="text-app-text font-semibold text-sm">{suggestion.exercise.name}</p>
-              <p className="text-app-muted text-xs mt-0.5">{suggestion.exercise.muscle} · {suggestion.reason}</p>
+              <p className="text-app-text font-semibold text-sm min-w-0 break-words">{suggestion.exercise.name}</p>
+              <p className="text-app-muted text-xs mt-0.5 min-w-0 break-words">{suggestion.exercise.muscle} · {suggestion.reason}</p>
               <div className="flex gap-2 mt-3">
                 <button onClick={handleAddSuggestion} className="flex-1 py-2 rounded-xl bg-app-purple text-white text-sm font-medium">
                   Agregar

@@ -35,7 +35,7 @@ function RoutineCard({ routine, lastDate, onUse, onDelete, onEdit, onDuplicate }
               <div key={i} className="flex gap-2">
                 <span className="text-app-purple-light/60 text-xs w-4 shrink-0 pt-0.5">{i + 1}</span>
                 <div className="min-w-0">
-                  <p className="text-app-text text-xs font-medium">{ex.name}</p>
+                  <p className="text-app-text text-xs font-medium min-w-0 break-words">{ex.name}</p>
                   {ex.muscle && <p className="text-xs" style={{ color: '#94A3B8' }}>{ex.muscle}</p>}
                   {ex.alt && <p className="text-xs" style={{ color: '#6B7280' }}>Alt: {ex.alt}</p>}
                   {ex.nota && <p className="text-xs mt-0.5" style={{ color: '#D49A3A' }}>{ex.nota}</p>}

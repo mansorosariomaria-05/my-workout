@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import { getFatigueStatus } from '../../utils/progressStats'
 import { formatScore, formatNumber } from '../../utils/format'
 import { lesionesYesFor } from '../../utils/lesiones'
-import { calcAge, validateBasicField, normalizeBasicField, BASIC_FIELDS, GENERO_VALUES } from '../../utils/basicProfile'
+import { calcAge, validateBasicField, normalizeBasicField, dateYearsAgo, BASIC_FIELDS, GENERO_VALUES, AGE_MAX, AGE_MIN } from '../../utils/basicProfile'
 import { useNavigate } from 'react-router-dom'
 import { useAuthContext } from '../../context/AuthContext'
 import { useWorkouts } from '../../hooks/useWorkouts'
@@ -11,6 +11,8 @@ import { logout } from '../../services/auth'
 import { saveWorkout } from '../../services/db'
 import Button from '../ui/Button'
 import Card from '../ui/Card'
+import DateInput from '../ui/DateInput'
+import { getTodayLocal } from '../../utils/dates'
 
 const OBJETIVO_OPTIONS = ['Tonificar', 'Ganar masa muscular', 'Ganar fuerza', 'Mejorar resistencia', 'Bienestar general']
 const NIVEL_OPTIONS    = ['Principiante (<1 año)', 'Intermedio (1-3 años)', 'Avanzado (>3 años)']
@@ -72,6 +74,12 @@ export default function ConfigPage() {
   const [draft, setDraft] = useState(() => pickProfileFields(profile))
   const [editingData, setEditingData] = useState(false)
   const [dataDraft, setDataDraft] = useState({})
+  // Campos que la persona ya tocó: los errores se muestran solo en esos (nunca al abrir el editor).
+  const [dataTouched, setDataTouched] = useState({})
+  const editData = (field, v, touch = true) => {
+    setDataDraft(d => ({ ...d, [field]: v }))
+    if (touch) setDataTouched(t => ({ ...t, [field]: true }))
+  }
   const [saving, setSaving]     = useState(false)
   const [importing, setImporting] = useState(false)
   const [msg, setMsg] = useState('')
@@ -114,6 +122,7 @@ export default function ConfigPage() {
       pesoKg: profile?.pesoKg != null ? String(profile.pesoKg).replace('.', ',') : '',
       alturaCm: profile?.alturaCm != null ? String(profile.alturaCm) : '',
     })
+    setDataTouched({})
     setEditingData(true)
   }
 
@@ -215,43 +224,44 @@ export default function ConfigPage() {
             <div className="space-y-3">
               <div>
                 <label className="text-app-muted text-xs mb-1 block">Nombre</label>
-                <input value={dataDraft.name} onChange={e => setDataDraft(d => ({ ...d, name: e.target.value }))}
+                <input value={dataDraft.name} onChange={e => editData('name', e.target.value)}
                   className={FIELD_CLASS} />
-                <FieldError msg={dataErrors.name} />
+                <FieldError msg={dataTouched.name && dataErrors.name} />
               </div>
               <div>
                 <label className="text-app-muted text-xs mb-1 block">Sexo</label>
                 <div className="flex gap-2">
                   {GENERO_VALUES.map(val => (
-                    <button key={val} onClick={() => setDataDraft(d => ({ ...d, genero: val }))}
+                    <button key={val} onClick={() => editData('genero', val)}
                       className={`flex-1 py-2 rounded-xl text-xs border transition-all ${dataDraft.genero === val ? 'border-app-purple bg-app-purple/20 text-app-purple-light' : 'border-white/10 text-app-muted'}`}>
                       {GENERO_LABEL[val]}
                     </button>
                   ))}
                 </div>
-                <FieldError msg={dataErrors.genero} />
+                <FieldError msg={dataTouched.genero && dataErrors.genero} />
               </div>
               <div>
                 <label className="text-app-muted text-xs mb-1 block">
-                  Fecha de nacimiento{draftAge != null && !dataErrors.fechaNacimiento ? ` · ${draftAge} años` : ''}
+                  Fecha de nacimiento{(dataTouched.fechaNacimiento || profile?.fechaNacimiento) && draftAge != null && !dataErrors.fechaNacimiento ? ` · ${draftAge} años` : ''}
                 </label>
-                <input type="date" value={dataDraft.fechaNacimiento}
-                  onChange={e => setDataDraft(d => ({ ...d, fechaNacimiento: e.target.value }))}
-                  className={FIELD_CLASS} style={{ colorScheme: 'dark' }} />
-                <FieldError msg={dataErrors.fechaNacimiento} />
+                <DateInput value={dataDraft.fechaNacimiento} ariaLabel="Fecha de nacimiento"
+                  onChange={(v, { prefill }) => editData('fechaNacimiento', v, !prefill)}
+                  openAt={dateYearsAgo(getTodayLocal(), 30)} min={dateYearsAgo(getTodayLocal(), AGE_MAX + 1)} max={dateYearsAgo(getTodayLocal(), AGE_MIN)}
+                  className={`${FIELD_CLASS} h-9`} />
+                <FieldError msg={dataTouched.fechaNacimiento && dataErrors.fechaNacimiento} />
               </div>
               <div className="flex gap-3">
                 <div className="flex-1 min-w-0">
                   <label className="text-app-muted text-xs mb-1 block">Peso (kg)</label>
                   <input inputMode="decimal" value={dataDraft.pesoKg}
-                    onChange={e => setDataDraft(d => ({ ...d, pesoKg: e.target.value }))} className={FIELD_CLASS} />
-                  <FieldError msg={dataErrors.pesoKg} />
+                    onChange={e => editData('pesoKg', e.target.value)} className={FIELD_CLASS} />
+                  <FieldError msg={dataTouched.pesoKg && dataErrors.pesoKg} />
                 </div>
                 <div className="flex-1 min-w-0">
                   <label className="text-app-muted text-xs mb-1 block">Altura (cm)</label>
                   <input inputMode="numeric" value={dataDraft.alturaCm}
-                    onChange={e => setDataDraft(d => ({ ...d, alturaCm: e.target.value }))} className={FIELD_CLASS} />
-                  <FieldError msg={dataErrors.alturaCm} />
+                    onChange={e => editData('alturaCm', e.target.value)} className={FIELD_CLASS} />
+                  <FieldError msg={dataTouched.alturaCm && dataErrors.alturaCm} />
                 </div>
               </div>
               <div className="flex gap-2">

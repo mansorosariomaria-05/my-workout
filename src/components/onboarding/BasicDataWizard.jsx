@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import Button from '../ui/Button'
+import DateInput from '../ui/DateInput'
 import { getTodayLocal } from '../../utils/dates'
-import { calcAge, validateBasicField, normalizeBasicField, AGE_MAX, AGE_MIN } from '../../utils/basicProfile'
+import { calcAge, validateBasicField, normalizeBasicField, dateYearsAgo, AGE_MAX, AGE_MIN } from '../../utils/basicProfile'
 
 // Asistente de datos básicos, un paso por campo. Lo usan el onboarding (los 5 campos) y la pantalla de datos
 // faltantes (solo los que faltan). Valida con utils/basicProfile.js y entrega los valores ya normalizados.
@@ -21,8 +22,6 @@ const GENERO_OPTIONS = [
 
 const INPUT_CLASS = 'w-full bg-app-bg border border-white/10 rounded-xl px-4 py-3.5 text-app-text text-base placeholder-app-muted/40 focus:outline-none focus:border-app-purple/60'
 
-// 'YYYY-MM-DD' de hace `years` años (límite del selector de fecha).
-const yearsAgo = (today, years) => `${Number(today.slice(0, 4)) - years}${today.slice(4)}`
 
 export default function BasicDataWizard({ fields, initial = {}, onFinish, finishLabel, intro }) {
   const today = getTodayLocal()
@@ -30,12 +29,15 @@ export default function BasicDataWizard({ fields, initial = {}, onFinish, finish
   const [values, setValues] = useState(() => Object.fromEntries(fields.map(f => [f, initial[f] ?? ''])))
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  // La fecha se valida a la vista recién cuando la persona eligió una (no por la precarga del selector).
+  const [dateTouched, setDateTouched] = useState(!!initial.fechaNacimiento)
 
   const field   = fields[step]
   const value   = values[field]
   const error   = validateBasicField(field, value, today)
   const isLast  = step === fields.length - 1
   const showErr = error && String(value ?? '').trim() !== '' && field !== 'genero'
+    && (field !== 'fechaNacimiento' || dateTouched)
 
   const set = (v) => setValues(prev => ({ ...prev, [field]: v }))
 
@@ -83,10 +85,11 @@ export default function BasicDataWizard({ fields, initial = {}, onFinish, finish
       const age = calcAge(value, today)
       return (
         <div>
-          <input type="date" value={value} onChange={e => set(e.target.value)} onKeyDown={onKeyDown}
-            min={yearsAgo(today, AGE_MAX + 1)} max={yearsAgo(today, AGE_MIN)}
-            className={INPUT_CLASS} style={{ colorScheme: 'dark' }} />
-          {!error && age != null && <p className="text-app-purple-light text-sm mt-3">{age} años</p>}
+          <DateInput value={value} onKeyDown={onKeyDown} ariaLabel="Fecha de nacimiento"
+            onChange={(v, { prefill }) => { set(v); if (!prefill) setDateTouched(true) }}
+            openAt={dateYearsAgo(today, 30)} min={dateYearsAgo(today, AGE_MAX + 1)} max={dateYearsAgo(today, AGE_MIN)}
+            className={`${INPUT_CLASS} h-[3.25rem]`} />
+          {dateTouched && !error && age != null && <p className="text-app-purple-light text-sm mt-3">{age} años</p>}
         </div>
       )
     }

@@ -38,7 +38,7 @@ function WorkoutDetailBlock({ workout }) {
         <div className="space-y-1.5">
           {workout.exercises?.map((e, i) => (
             <p key={i} className="text-app-text text-xs leading-snug">
-              <span className="font-medium">{e.name}</span>
+              <span className="font-medium min-w-0 break-words">{e.name}</span>
               {e.sets?.length > 0 && (
                 <span className="text-app-muted"> — {e.sets.map(s => formatSetText(s, getExerciseUnit(e))).join(' · ')}</span>
               )}
@@ -94,7 +94,7 @@ function WorkoutDetailBlock({ workout }) {
         </p>
       )}
       {workout.notes && (
-        <p className="text-app-muted text-[10px] leading-snug pt-1 border-t border-white/5">{workout.notes}</p>
+        <p className="text-app-muted text-[10px] leading-snug pt-1 border-t border-white/5 min-w-0 break-words">{workout.notes}</p>
       )}
     </div>
   )

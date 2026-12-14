@@ -191,7 +191,7 @@ function WeeklySummaryModal({ stats, onClose, onViewProgress }) {
       {prs.length > 0 && (
         <div className="bg-app-gold/10 border border-app-gold/20 rounded-xl px-4 py-2.5">
           <p className="text-app-gold text-xs font-medium mb-1.5">Superaste {prs.length} récord{prs.length > 1 ? 's' : ''} 🏆</p>
-          {prs.map(([name, { from, to }]) => <p key={name} className="text-app-muted text-xs">{name}: {formatKg(from)} → {formatKg(to)}</p>)}
+          {prs.map(([name, { from, to }]) => <p key={name} className="text-app-muted text-xs min-w-0 break-words">{name}: {formatKg(from)} → {formatKg(to)}</p>)}
         </div>
       )}
       {avgFatigue != null && (

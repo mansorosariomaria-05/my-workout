@@ -12,7 +12,7 @@ const CONFETTI_COLORS = ['#7C5CBF', '#40916C', '#4A9EDB', '#F59E0B', '#E57373', 
 function Confetti() {
   const pieces = Array.from({ length: 24 }, (_, i) => ({
     id: i,
-    left: `${Math.random() * 100}%`,
+    left: `${Math.random() * 92}%`, // ≤ 92 %: el papelito (hasta 14 px) no pasa del borde derecho
     color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
     delay: `${Math.random() * 0.6}s`,
     duration: `${1.5 + Math.random()}s`,

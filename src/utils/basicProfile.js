@@ -36,6 +36,15 @@ export function calcAge(fechaNacimiento, today = getTodayLocal()) {
   return age >= 0 ? age : null
 }
 
+// 'YYYY-MM-DD' de hace `years` años desde `today` (límites y fecha inicial del selector). Un 29/2 pasa al 28/2
+// si ese año no es bisiesto.
+export function dateYearsAgo(today, years) {
+  const y = Number(today.slice(0, 4)) - years
+  let md = today.slice(4)
+  if (md === '-02-29' && !(y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0))) md = '-02-28'
+  return `${y}${md}`
+}
+
 // Texto de un número tal como lo escribe el usuario ("62,5" o "62.5") → número, o null si no es un número.
 export function parseNumberInput(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null

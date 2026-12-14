@@ -36,7 +36,7 @@ export default function Layout() {
         {/* Offline banner */}
         {!isOnline && (
           <div
-            className="fixed top-0 left-0 right-0 z-[55] flex items-center gap-2 px-4"
+            className="fixed top-0 left-0 right-0 mx-auto max-w-mobile z-[55] flex items-center gap-2 px-4"
             style={{ backgroundColor: '#92400e', height: '40px' }}
           >
             <WifiOff size={14} className="text-white/80 shrink-0" />
@@ -48,7 +48,7 @@ export default function Layout() {
         {showBanner && (
           <div
             onClick={() => navigate('/registro')}
-            className="fixed left-0 right-0 z-50 flex items-center justify-between gap-2 px-4 cursor-pointer"
+            className="fixed left-0 right-0 mx-auto max-w-mobile z-50 flex items-center justify-between gap-2 px-4 cursor-pointer"
             style={{ backgroundColor: '#7C5CBF', height: '44px', top: `${offlineBarHeight}px` }}
           >
             <button
@@ -79,8 +79,8 @@ export default function Layout() {
         {/* Connection restored toast */}
         {connectionRestored && (
           <div
-            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-xl text-white text-sm font-medium shadow-lg"
-            style={{ backgroundColor: '#15803d', whiteSpace: 'nowrap' }}
+            className="fixed bottom-24 inset-x-0 mx-auto w-fit max-w-[calc(100%-2rem)] z-[70] px-4 py-2.5 rounded-xl text-white text-sm font-medium text-center shadow-lg"
+            style={{ backgroundColor: '#15803d' }}
           >
             ✓ Conexión restaurada
           </div>

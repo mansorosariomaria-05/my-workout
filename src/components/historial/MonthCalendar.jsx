@@ -98,7 +98,7 @@ export default function MonthCalendar({ workouts }) {
 
             {selectedWorkout.exercises?.map((e, i) => (
               <div key={i} className="bg-app-bg rounded-xl p-3">
-                <p className="text-app-text text-sm font-medium">{e.name}</p>
+                <p className="text-app-text text-sm font-medium min-w-0 break-words">{e.name}</p>
                 <p className="text-app-muted text-xs">{e.muscle}</p>
                 <div className="mt-2 space-y-1">
                   {e.sets?.map((s, j) => (
@@ -133,7 +133,7 @@ export default function MonthCalendar({ workouts }) {
                 : (getEffectivePaceSecondsPerKm(selectedWorkout) != null ? formatPace(getEffectivePaceSecondsPerKm(selectedWorkout)) : null)
               return (
                 <div className="bg-app-bg rounded-xl p-3">
-                  <p className="text-app-text text-sm font-medium">{selectedWorkout.activity}</p>
+                  <p className="text-app-text text-sm font-medium min-w-0 break-words">{selectedWorkout.activity}</p>
                   <p className="text-app-muted text-xs">
                     {[
                       durationSeconds ? formatDuration(durationSeconds) : null,
@@ -147,7 +147,7 @@ export default function MonthCalendar({ workouts }) {
 
             {selectedWorkout.clase && (
               <div className="bg-app-bg rounded-xl p-3">
-                <p className="text-app-text text-sm font-medium">{selectedWorkout.clase}</p>
+                <p className="text-app-text text-sm font-medium min-w-0 break-words">{selectedWorkout.clase}</p>
                 {selectedWorkout.duracion ? <p className="text-app-muted text-xs">{selectedWorkout.duracion} min</p> : null}
               </div>
             )}
@@ -165,7 +165,7 @@ export default function MonthCalendar({ workouts }) {
             {selectedWorkout.notes && (
               <div className="bg-app-bg rounded-xl p-3">
                 <p className="text-app-muted text-xs mb-1">Notas</p>
-                <p className="text-app-text text-sm">{selectedWorkout.notes}</p>
+                <p className="text-app-text text-sm min-w-0 break-words">{selectedWorkout.notes}</p>
               </div>
             )}
           </div>

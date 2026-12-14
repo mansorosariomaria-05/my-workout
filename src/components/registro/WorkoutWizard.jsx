@@ -213,7 +213,9 @@ export default function WorkoutWizard({ initialType }) {
             type="date"
             value={date}
             onChange={e => setDate(e.target.value)}
-            className="min-w-0 bg-app-surface border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none"
+            aria-label="Fecha del entrenamiento"
+            className="w-40 h-9 min-w-0 bg-app-surface border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none"
+            style={{ colorScheme: 'dark' }}
           />
           {settings?.deloadActive && (
             <span className="text-xs bg-app-gold/20 text-app-gold px-2.5 py-1 rounded-full border border-app-gold/30">

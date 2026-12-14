@@ -98,8 +98,8 @@ export default function App() {
           {splashDone && <AppRoutes />}
           {swReady && (
             <div
-              className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[80] px-4 py-2.5 rounded-xl text-white text-sm font-medium shadow-lg"
-              style={{ backgroundColor: '#7C5CBF', whiteSpace: 'nowrap' }}
+              className="fixed bottom-24 inset-x-0 mx-auto w-fit max-w-[calc(100%-2rem)] z-[80] px-4 py-2.5 rounded-xl text-white text-sm font-medium text-center shadow-lg"
+              style={{ backgroundColor: '#7C5CBF' }}
             >
               La app está lista para usar sin conexión
             </div>

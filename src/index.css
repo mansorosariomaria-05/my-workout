@@ -17,6 +17,30 @@ html, body, #root {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Inputs nativos en iOS: Safari le da a date/time un ancho mínimo propio e ignora width: 100 %.
+   Sin apariencia nativa, el campo respeta el ancho del contenedor (los márgenes quedan simétricos).
+   Ver LOGICA_TECNICA.md → Convenciones → Layout. */
+input[type="date"],
+input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value {
+  text-align: center;
+  margin: 0;
+}
+input[type="number"],
+select {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 /* Scrollbar oculto */
 ::-webkit-scrollbar { display: none; }
 * { scrollbar-width: none; }

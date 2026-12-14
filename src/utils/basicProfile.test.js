@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   calcAge, parseNumberInput, validateName, validateGenero, validateFechaNacimiento, validatePesoKg,
-  validateAlturaCm, normalizeBasicField, missingBasicFields,
+  validateAlturaCm, normalizeBasicField, missingBasicFields, dateYearsAgo,
 } from './basicProfile.js'
 
 const TODAY = '2026-12-14'
@@ -86,6 +86,14 @@ describe('parseNumberInput / normalizeBasicField', () => {
     expect(normalizeBasicField('pesoKg', '62,5')).toBe(62.5)
     expect(normalizeBasicField('alturaCm', '165')).toBe(165)
     expect(normalizeBasicField('genero', 'femenino')).toBe('femenino')
+  })
+})
+
+describe('dateYearsAgo', () => {
+  it('resta años manteniendo día y mes; el 29/2 pasa al 28/2 en años no bisiestos', () => {
+    expect(dateYearsAgo('2026-12-14', 30)).toBe('1996-12-14')
+    expect(dateYearsAgo('2028-02-29', 30)).toBe('1998-02-28')
+    expect(dateYearsAgo('2028-02-29', 4)).toBe('2024-02-29')
   })
 })
 

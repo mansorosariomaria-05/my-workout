@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit a54a6e0
+Última actualización: 2026-12-14 · commit f6b0488
 
 # Contexto técnico — My Workout
 
@@ -40,6 +40,7 @@ src/
       CardioFlow.jsx           # Actividad, tiempo h:m:s, distancia; ritmo o velocidad calculados
       ClaseFlow.jsx            # Tipo de clase y duración opcional
       FatigueInput.jsx         # Cansancio general 1-10, opcional
+      RpeInput.jsx             # Esfuerzo de la sesión 1-10 (cardio y clase), opcional
       WorkoutSummary.jsx       # Pantalla de celebración post-guardado (se cierra sola a los 8 s)
     rutinas/
       RutinasPage.jsx          # Tabs: Pre-armadas · Biblioteca · Generador
@@ -169,15 +170,22 @@ users/{uid}/
   distancia,             // km o null
   paceSecondsPerKm,      // derivado
   ritmo,                 // 'm:ss' derivado; null si el ritmo supera 3600 s/km
+  runType,               // solo Running: 'suave' | 'larga' | 'regenerativo' | 'tempo' | 'intervalos' | 'ritmo_carrera' | 'competencia' | null
+  rpe,                   // esfuerzo de la sesión 1-10 | null
   createdAt }
 ```
-Los cardios viejos sin `durationSeconds`/`paceSecondsPerKm` se leen con `getEffectiveDurationSeconds` / `getEffectivePaceSecondsPerKm` (`utils/cardio.js`). Para Bici se muestra velocidad (km/h) en vez de ritmo. El único dato de esfuerzo es el `fatigue` general.
+Los cardios viejos sin `durationSeconds`/`paceSecondsPerKm` se leen con `getEffectiveDurationSeconds` / `getEffectivePaceSecondsPerKm` (`utils/cardio.js`). Para Bici se muestra velocidad (km/h) en vez de ritmo.
+
+**Tipo de salida (`runType`)**: opcional, solo si `activity === 'Running'`. Etiquetas: Rodaje suave, Salida larga, Regenerativo, Tempo / umbral, Intervalos, Ritmo de carrera, Carrera / competencia. En otra actividad no se muestra y se guarda `null`.
+
+**Esfuerzo de la sesión (`rpe`)**: opcional, 1-10 o `null`, en cardio y clase (no en fuerza). Guía: 1-2 Muy fácil · 3-4 Fácil (frases completas) · 5-7 Moderado a exigente (frases cortas) · 8-9 Muy duro (palabras sueltas) · 10 Máximo. Es distinto de `fatigue` ("Cansancio general", cómo llegaste, se pide en el paso final): `rpe` mide lo exigente que fue la sesión y se pide en el paso de detalle. Los dos datos son para el plan de entrenamiento; hoy solo se muestran (Historial, detalle del día en Inicio, resumen post-guardado). Los workouts viejos no tienen `runType` ni `rpe`: se leen como `null` (`readRunType`, `readRpe`), sin migración.
 
 ### Workout de Clase
 ```js
 { type: 'clase', date, fatigue, notes, deload, muscleGroups: [],
   clase,     // Strong | HIIT | Funcional | Hyrox | Crossfit | texto libre ("otra")
   duracion,  // minutos o null
+  rpe,       // esfuerzo de la sesión 1-10 | null
   createdAt }
 ```
 
@@ -459,6 +467,6 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 - **Series y reps por objetivo** (`OBJETIVO_PARAMS.sets/reps`): no se aplican; solo el descanso.
 - **Favoritos y "nunca"**: no hay UI para marcarlos (la lista `never` se lee pero no se puede editar).
 - **`settings.restTimerSeconds`**: se edita en Configuración pero el timer usa el objetivo.
-- **Esfuerzo por ejercicio o por actividad de cardio**: solo existe el cansancio general de la sesión.
+- **Esfuerzo por ejercicio**: en fuerza solo existe el cansancio general de la sesión. Cardio y clase tienen además el esfuerzo de la sesión (`rpe`), que todavía no usa ningún cálculo.
 - **Técnica de carrera** (drills de running): no hay ejercicios ni categoría.
 - **Plan con pliometría, movilidad y corredores**: los ejercicios existen (ver Biblioteca), pero solo se registran a mano.

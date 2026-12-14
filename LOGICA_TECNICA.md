@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit a54a6e0
+Última actualización: 2026-12-14 · commit f6b0488
 
 # Lógica Técnica — My Workout
 
@@ -45,6 +45,7 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
 - **Sin dato = `null`, nunca 0**:
   - Fatiga: `fatigueToSave` deja 1–10, el resto es `null`.
   - Duración de clase: `classMinutesToSave` deja valores > 0, el resto es `null` (`utils/optionalFields.js`).
+  - Esfuerzo de la sesión: `rpeToSave` deja enteros 1–10, el resto es `null`. Tipo de salida: `runTypeToSave` deja un valor de `RUN_TYPES` solo en Running, el resto es `null`.
   - Ningún promedio cuenta un valor faltante.
   - Los workouts anteriores al 30-11-2026 pueden traer `fatigue: 5` o `duracion: 60` por defecto. No se distinguen ni se migraron.
 - **Fechas futuras**: se ignoran en racha, progreso, running y rutina de regreso. Excepciones en la sección 24.
@@ -72,8 +73,9 @@ Rutas en `users/{uid}/…` (ver `CONTEXTO.md`). Todo pasa por `services/db.js`.
   - Lectura: `getWorkoutsSnapshot(uid, limitN = null)` con `orderBy('date','desc')`, sin límite. Devuelve `{ workouts, fromCache }` y propaga errores.
 - **Campos por tipo**:
   - `fuerza`: `exercises[{ exerciseId, name, muscle, originalMuscle, originalExerciseId?, unit, sets[{ reps, weight, isExtra? }] }]`, `durationSeconds | null`, `cinta | null` (`{ tipo, min, kmh, inclinacion }`), `regreso?`, `regresoPct?`.
-  - `cardio`: `activity`, `durationSeconds`, `tiempo`, `distancia`, `paceSecondsPerKm`, `ritmo`.
-  - `clase`: `clase`, `duracion`.
+  - `cardio`: `activity`, `durationSeconds`, `tiempo`, `distancia`, `paceSecondsPerKm`, `ritmo`, `runType`, `rpe`.
+  - `clase`: `clase`, `duracion`, `rpe`.
+  - Los workouts anteriores al 14-12-2026 no tienen `runType` ni `rpe`; se leen como `null`.
   - Comunes a todos: `type`, `date`, `fatigue`, `notes`, `deload` (= `settings.deloadActive` al guardar), `muscleGroups` (vacío salvo en fuerza; en fuerza, `workoutMuscleGroups`: músculos de los ejercicios sin "Movilidad") y `createdAt`.
 - **`customExercises/{id}`**: `{ id: 'custom_' + Date.now(), name, muscle, group = muscle, level: 'C', equip: '', alt: '', custom: true }`. No tiene `pattern`, `unilateral` ni `unit`.
 - **`customRoutines/{id}`**: ordenadas por `createdAt` desc. Al leerlas se normalizan los alias (sección 21).
@@ -362,7 +364,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 
 ## 13. Cardio y clase
 
-`components/registro/CardioFlow.jsx`, `ClaseFlow.jsx`, `utils/cardio.js`.
+`components/registro/CardioFlow.jsx`, `ClaseFlow.jsx`, `RpeInput.jsx`, `utils/cardio.js`, `utils/optionalFields.js`.
 
 - **Cardio, carga de datos**:
   - Actividades (`ACTIVITIES`): Running, Caminata, Rollers, Trekking, Bici, Tenis, o "otra" con texto libre.
@@ -373,7 +375,23 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   - `tiempo = round(seg/60)`.
   - `paceSecondsPerKm` y `ritmo` ('m:ss') solo si el ritmo es ≤ 3600 s/km; si no, `null`.
 - **Compatibilidad**: los cardios viejos se leen con `getEffectiveDurationSeconds` (`durationSeconds` o `tiempo×60`) y `getEffectivePaceSecondsPerKm`.
-- **Esfuerzo**: solo el `fatigue` general (`FatigueInput`, "Cansancio general · Opcional"). No hay esfuerzo por actividad.
+- **Tipo de salida** (`runType`, solo Running, opcional): chips con el estilo del selector de actividades, en el paso de detalle. Tocar el elegido lo quita.
+
+  | Valor | Etiqueta |
+  |---|---|
+  | `suave` | Rodaje suave |
+  | `larga` | Salida larga |
+  | `regenerativo` | Regenerativo |
+  | `tempo` | Tempo / umbral |
+  | `intervalos` | Intervalos |
+  | `ritmo_carrera` | Ritmo de carrera |
+  | `competencia` | Carrera / competencia |
+
+  Al guardar, `runTypeToSave(detail.runType, detail.activity)`: si la actividad no es Running (aunque el borrador haya quedado con un valor), `null`.
+- **Esfuerzo de la sesión** (`rpe`, cardio y clase, opcional): `RpeInput` en el paso de detalle, mismo estilo que `FatigueInput` (botones 1–10, "Sin marcar", "Quitar marca"). Guía según el valor (`rpeGuide`): 1-2 Muy fácil · 3-4 Fácil: podés hablar en frases completas · 5-7 Moderado a exigente: hablás con frases cortas · 8-9 Muy duro: solo palabras sueltas · 10 Máximo. Al guardar, `rpeToSave` (entero 1–10 o `null`). Fuerza no lo tiene.
+- **`rpe` y `fatigue` son datos distintos**: `fatigue` ("Cansancio general", `FatigueInput`, paso final, en los tres tipos) es cómo llegó la persona; `rpe` es lo exigente que fue la sesión. `fatigue` no cambió.
+- **Guardado**: `sessionExtrasToSave(type, detail)` → cardio `{ runType, rpe }`, clase `{ rpe }`, fuerza `{}`. Los dos viven en `detail`, así que el borrador en curso (`WorkoutDraftContext`) los guarda y restaura con el resto del detalle.
+- **Lectura**: `readRunType(w)` y `readRpe(w)` devuelven `null` en workouts viejos o con valores inválidos. Se muestran solo si existen: Historial (`MonthCalendar`), detalle del día en Inicio (`WeekCalendar`) y resumen post-guardado (`WorkoutSummary`): el tipo de salida junto al cardio y "Esfuerzo N/10". No hay edición de workouts guardados (sección 23).
 - **Clase**: `CLASES` = Strong, HIIT, Funcional, Hyrox, Crossfit, u "otra" con texto libre. `duracion` en minutos o `null`.
 - **Helpers**:
   - `formatDuration`: "h:mm:ss" o "mm:ss".
@@ -691,7 +709,8 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 - **Series y reps por objetivo** (`OBJETIVO_PARAMS.sets/repsMin/repsMax`): no se aplican.
 - **UI para favoritos y lista "nunca"**: no existe; solo se lee la lista "never".
 - **`settings.restTimerSeconds` como descanso por defecto**: se edita pero no se usa.
-- **Esfuerzo por ejercicio o por actividad de cardio**: solo hay un cansancio general por sesión.
+- **Esfuerzo por ejercicio** en fuerza: solo hay un cansancio general por sesión.
+- **Uso de `runType` y `rpe`**: se guardan y se muestran, pero ningún cálculo los lee todavía (quedan para el plan).
 - **Ejercicios propios en el generador**: no tienen `pattern`.
 - **Editar un workout ya guardado**: no existe; solo se retoma el borrador en curso.
 - **Técnica de carrera** (drills de running) en la biblioteca.
@@ -708,7 +727,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 - `'Gym completo'` está fijo en `src/utils/dailySuggestion.js:185` y `src/utils/returnRoutine.js:124`, y como valor inicial en `GeneradorTab.jsx:25` y `FuerzaFlow.jsx:458`.
 - Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:352`), pero ya no se reducen series; solo hay una línea de referencia de peso.
 - "Entrenado recientemente": 72 h en `GeneradorTab.jsx:32` y 48 h en `FuerzaFlow.jsx:491`.
-- Umbrales de cansancio distintos: ≤ 4 / 5–7 / ≥ 8 en `src/components/registro/FatigueInput.jsx:6`, `src/components/registro/WorkoutSummary.jsx:191` y `src/components/historial/MonthCalendar.jsx:159`; < 5 / 5–<7 / ≥ 7 en `src/utils/progressView.js:24-25`.
+- Umbrales de cansancio distintos: ≤ 4 / 5–7 / ≥ 8 en `src/components/registro/FatigueInput.jsx:6`, `src/components/registro/WorkoutSummary.jsx:204` y `src/components/historial/MonthCalendar.jsx:168`; < 5 / 5–<7 / ≥ 7 en `src/utils/progressView.js:24-25`.
 - Lista local `REAL = [...]` en el banner de sábado (`src/pages/Inicio.jsx:919`) en lugar de `REAL_WORKOUT_TYPES`.
 
 **Campos de Firestore que se escriben y no se leen**

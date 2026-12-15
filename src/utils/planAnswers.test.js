@@ -149,8 +149,9 @@ describe('preguntas condicionales', () => {
     expect(r.carrera).toMatchObject({ kmSemanaActual: 22.5, largaActualKm: 12, tiempoObjetivo: null, diaLarga: 'dom' })
     expect(r.horizonteSemanas).toBeNull()
   })
-  it('planDoc: versión 1 y estado respuestas', () => {
-    expect(planDoc(base())).toMatchObject({ version: 1, estado: 'respuestas', respuestas: { objetivoPrincipal: 'fuerza' } })
+  it('planDoc: versión 1 y respuestas, sin campos del plan generado', () => {
+    expect(planDoc(base())).toMatchObject({ version: 1, respuestas: { objetivoPrincipal: 'fuerza' } })
+    expect(Object.keys(planDoc(base())).sort()).toEqual(['respuestas', 'version'])
     expect(hasSavedAnswers(planDoc(base()))).toBe(true)
     expect(hasSavedAnswers(null)).toBe(false)
   })

@@ -15,6 +15,8 @@ import Progreso from './pages/Progreso'
 import ProgresoRunning from './pages/ProgresoRunning'
 import ConfigPage from './components/configuracion/ConfigPage'
 import PlanCuestionario from './pages/PlanCuestionario'
+import PlanPlazo from './pages/PlanPlazo'
+import PlanPage from './pages/PlanPage'
 import SplashScreen from './components/SplashScreen'
 import { screenFor } from './utils/profileLoad'
 import { missingBasicFields } from './utils/basicProfile'
@@ -71,9 +73,11 @@ function AppRoutes() {
         <Route path="progreso" element={<Progreso />} />
         <Route path="progreso/running" element={<ProgresoRunning />} />
         <Route path="configuracion" element={<ConfigPage />} />
+        <Route path="plan" element={<PlanPage />} />
       </Route>
       {/* Cuestionario del plan: pantalla completa, sin la barra inferior */}
       <Route path="plan/cuestionario" element={<PlanCuestionario />} />
+      <Route path="plan/plazo" element={<PlanPlazo />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

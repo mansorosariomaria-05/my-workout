@@ -113,6 +113,7 @@ export function emptyRespuestas() {
     actividadesFijas: [],
     carrera: null,
     cardioPreferido: null,
+    aceptaRiesgo: false,
   }
 }
 
@@ -324,11 +325,14 @@ export function normalizeRespuestas(r) {
       diaLarga: c.diaLarga ?? null,
     } : null,
     cardioPreferido: incluyeGrasa(base) ? [...new Set(r?.cardioPreferido ?? [])] : null,
+    // "Seguir igual" con plazo insuficiente (pantalla de plazo del plan de carrera).
+    aceptaRiesgo: principal === 'carrera' && r?.aceptaRiesgo === true,
   }
 }
 
-// Documento completo de users/{uid}/data/plan (actualizadoEl lo pone db.js).
-export const planDoc = (respuestas) => ({ version: PLAN_VERSION, estado: 'respuestas', respuestas: normalizeRespuestas(respuestas) })
+// Campos que escribe guardar el cuestionario en users/{uid}/data/plan (con merge; actualizadoEl lo pone db.js).
+// No incluye estado, semanas ni factibilidad: guardar respuestas nunca borra el plan generado (planEngine).
+export const planDoc = (respuestas) => ({ version: PLAN_VERSION, respuestas: normalizeRespuestas(respuestas) })
 
 // ¿Hay respuestas guardadas? (documento del plan leído de Firestore o del caché)
 export const hasSavedAnswers = (plan) => !!plan?.respuestas?.objetivoPrincipal

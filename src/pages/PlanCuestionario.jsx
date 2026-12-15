@@ -3,21 +3,20 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuthContext } from '../context/AuthContext'
 import { useWorkouts } from '../hooks/useWorkouts'
 import { usePlan } from '../hooks/usePlan'
-import { savePlanAnswers } from '../services/db'
-import { withTimeout } from '../utils/withTimeout'
+import { guardarRespuestasYGenerar, escrituraTolerante } from '../services/planSync'
+import { reiniciaRiesgo } from '../utils/planEngine'
 import { getTodayLocal } from '../utils/dates'
 import {
   initialRespuestas, runningBaseline, profileSyncFor, normalizeRespuestas, readPlanDraft, writePlanDraft,
-  clearPlanDraft, writePlanCache, planDoc,
+  clearPlanDraft,
 } from '../utils/planAnswers'
 import PlanWizard from '../components/plan/PlanWizard'
 import Button from '../components/ui/Button'
 
-const SAVE_TIMEOUT_MS = 8000
-
 // Ruta /plan/cuestionario (fuera de Layout: sin barra inferior). Arranca con las respuestas guardadas, o con el
-// borrador local si la persona elige continuarlo. Al guardar escribe users/{uid}/data/plan y sincroniza el perfil
-// (profileSyncFor). Sin conexión, Firestore encola las dos escrituras: pasado el tope de espera se da por guardado.
+// borrador local si la persona elige continuarlo. Al guardar escribe las respuestas, sincroniza el perfil
+// (profileSyncFor) y genera el plan si el objetivo principal es carrera (planEngine); si el plazo no alcanza, va a
+// /plan/plazo. Sin conexión, Firestore encola las escrituras: pasado el tope de espera se da por guardado.
 export default function PlanCuestionario() {
   const { user, updateProfile } = useAuthContext()
   const { workouts } = useWorkouts()
@@ -37,12 +36,13 @@ export default function PlanCuestionario() {
 
   const save = async (respuestas) => {
     const uid = user.uid
-    const ok = (p) => p.catch(err => { if (err?.code !== 'timeout') throw err })
-    await ok(withTimeout(savePlanAnswers(uid, respuestas), SAVE_TIMEOUT_MS))
-    await ok(withTimeout(updateProfile(profileSyncFor(normalizeRespuestas(respuestas))), SAVE_TIMEOUT_MS))
-    writePlanCache(uid, planDoc(respuestas))
+    // "Seguir igual" vale para una fecha y una distancia: si cambian, se vuelve a preguntar.
+    const r = reiniciaRiesgo(plan?.respuestas, respuestas) ? { ...respuestas, aceptaRiesgo: false } : respuestas
+    const { resultado } = await guardarRespuestasYGenerar({ uid, respuestas: r, workouts, today, previo: plan })
+    await escrituraTolerante(updateProfile(profileSyncFor(normalizeRespuestas(r))))
     clearPlanDraft(uid)
-    exit()
+    if (resultado.estado === 'plazo_insuficiente') navigate('/plan/plazo', { replace: true, state: { from: returnTo } })
+    else exit()
   }
 
   if (mode === 'ask') {

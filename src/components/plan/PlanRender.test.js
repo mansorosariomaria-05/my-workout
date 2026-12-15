@@ -4,6 +4,9 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import PlanCard from '../inicio/PlanCard.jsx'
 import PlanWizard from './PlanWizard.jsx'
+import PlanView from './PlanView.jsx'
+import PlazoView from './PlazoView.jsx'
+import { generarPlan, planGeneradoDoc } from '../../utils/planEngine/index.js'
 import { emptyRespuestas, emptyCarrera, planDoc } from '../../utils/planAnswers.js'
 
 const TODAY = '2026-12-15'
@@ -15,20 +18,82 @@ const full = {
   carrera: { ...emptyCarrera(), distancia: '21K', meta: 'terminar', kmSemanaActual: 20, largaActualKm: 12, yaCorrio21k: false, diaLarga: 'dom' },
 }
 
+const carreraDoc = (opts = {}) => {
+  const respuestas = { ...full, carrera: { ...full.carrera, largaActualKm: opts.larga ?? 12 }, fechaObjetivo: opts.fecha ?? '2027-04-11', aceptaRiesgo: !!opts.acepta }
+  return { ...planDoc(respuestas), ...planGeneradoDoc(generarPlan({ respuestas, workouts: [], today: TODAY })) }
+}
+
 describe('PlanCard (Inicio)', () => {
+  const card = (plan, today = TODAY) => renderToStaticMarkup(h(PlanCard, { plan, today, onOpen: () => {} }))
   it('sin respuestas: "Generar plan"', () => {
-    const html = renderToStaticMarkup(h(PlanCard, { plan: null, onOpen: () => {} }))
+    const html = card(null)
     expect(html).toContain('Generar plan')
     expect(html).toContain('Contanos tu objetivo y armamos tu semana')
     expect(html).not.toContain('Editar respuestas')
     expect(html).toContain('mx-4')
   })
-  it('con respuestas: en preparación + objetivo + "Editar respuestas"', () => {
-    const html = renderToStaticMarkup(h(PlanCard, { plan: planDoc({ ...emptyRespuestas(), objetivoPrincipal: 'masa' }), onOpen: () => {} }))
-    expect(html).toContain('Tu plan está en preparación')
+  it('objetivo sin motor: "llega pronto" + objetivo + "Editar respuestas"', () => {
+    const html = card(planDoc({ ...emptyRespuestas(), objetivoPrincipal: 'masa' }))
+    expect(html).toContain('El plan para este objetivo llega pronto')
     expect(html).toContain('Ganar masa muscular')
     expect(html).toContain('Editar respuestas')
-    expect(html).not.toContain('Generar plan')
+  })
+  it('carrera sin generar todavía: "en preparación"', () => {
+    expect(card(planDoc(full))).toContain('Tu plan está en preparación')
+  })
+  it('plan generado: semana X de Y · fase, resumen y "Ver plan"', () => {
+    const doc = carreraDoc()
+    const html = card(doc)
+    expect(html).toContain(`Semana 1 de ${doc.semanas.length} · Base`)
+    expect(html).toMatch(/\d+(,\d)? km · larga \d+(,\d)? km · 2 fuerza/)
+    expect(html).toContain('Ver plan')
+    expect(html).not.toContain('Plan con riesgo')
+  })
+  it('con riesgo: indicador discreto', () => {
+    expect(card(carreraDoc({ fecha: '2027-01-31', acepta: true }))).toContain('aria-label="Plan con riesgo"')
+  })
+  it('plazo insuficiente: "Revisá el plazo"', () => {
+    const html = card(carreraDoc({ fecha: '2027-01-31' }))
+    expect(html).toContain('Revisá el plazo de tu plan')
+    expect(html).toContain('Ver opciones')
+  })
+})
+
+describe('PlanView (/plan)', () => {
+  it('factibilidad, semanas, semana actual resaltada y pasadas atenuadas', () => {
+    const doc = carreraDoc()
+    const html = renderToStaticMarkup(h(PlanView, { plan: doc, today: '2026-12-23', onBack: () => {}, onEditar: () => {} }))
+    expect(html).toContain('Tu plan · 21K')
+    expect(html).toContain(`${doc.factibilidad.semanasDisponibles}</span> semanas hasta la carrera`)
+    expect(html).toContain('Semana 1')
+    expect(html).toContain('Descarga')
+    expect(html).toContain('Taper')
+    expect(html).toContain('carrera 21,1 km el 11/04')
+    expect((html.match(/aria-current="true"/g) ?? []).length).toBe(1)
+    expect(html).toMatch(/aria-current="true" class="[^"]*border-app-purple/)
+    expect(html).toContain('opacity-50')
+    expect(html).not.toContain('Plan con riesgo')
+  })
+  it('con riesgo muestra el aviso y el pico alcanzable', () => {
+    const html = renderToStaticMarkup(h(PlanView, { plan: carreraDoc({ fecha: '2027-01-31', acepta: true }), today: TODAY }))
+    expect(html).toContain('Plan con riesgo')
+    expect(html).toMatch(/le faltan \d+(,\d)? km a los 18 km recomendados/)
+  })
+})
+
+describe('PlazoView (/plan/plazo)', () => {
+  it('semanas mínimas vs disponibles y las tres opciones', () => {
+    const doc = carreraDoc({ fecha: '2027-01-31' })
+    const respuestas = { ...doc.respuestas, aceptaRiesgo: true }
+    const preview = generarPlan({ respuestas, workouts: [], today: TODAY })
+    const html = renderToStaticMarkup(h(PlazoView, { factibilidad: doc.factibilidad, preview }))
+    expect(html).toContain(`>${doc.factibilidad.semanasMinimas}</p>`)
+    expect(html).toContain('semanas mínimas seguras')
+    expect(html).toContain(`>${doc.factibilidad.semanasDisponibles}</p>`)
+    expect(html).toContain(`Cambiar la fecha al ${doc.factibilidad.opciones.fechaSugerida.split('-').reverse().join('/')}`)
+    expect(html).toContain(`Pasar a ${doc.factibilidad.opciones.distanciaIntermedia}`)
+    expect(html).toContain('Seguir igual')
+    expect(html).toContain(`va a llegar a ${String(preview.factibilidad.picoKm).replace('.', ',')} km`)
   })
 })
 

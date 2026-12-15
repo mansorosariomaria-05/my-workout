@@ -5,7 +5,7 @@
 import { CLASES } from '../data/clases.js'
 import { lesionesYesFor } from './lesiones.js'
 import { parseNumberInput } from './basicProfile.js'
-import { addDays } from './weeks.js'
+import { addDays, mondayOf } from './weeks.js'
 
 export const PLAN_VERSION = 1
 
@@ -79,6 +79,23 @@ export const CARDIO_PREFERIDO = [
   { key: 'hiit',   label: 'HIIT' },
 ]
 
+// Otras carreras antes de la principal (respuestas.otrasCarreras): [{ id, fecha, distanciaKm, nombre }].
+export const OTRAS_CARRERAS_MAX = 6
+export const OTRA_CARRERA_KM_MIN = 3
+export const OTRA_CARRERA_KM_MAX = 42
+export const OTRA_CARRERA_SEMANAS_ANTES = 3
+export const DISTANCIAS_OTRA = [{ key: '5K', km: 5 }, { key: '10K', km: 10 }, { key: '21K', km: 21.1 }]
+export const DISTANCIA_PRINCIPAL_KM = { '5K': 5, '10K': 10, '21K': 21.1, '42K': 42.2 }
+// Nombre corto de una distancia en km: 10 → '10K', 21,1 → '21K', 42,2 → '42K', 7,5 → '7,5K'.
+export function kmCarreraLabel(km) {
+  const n = Number(km)
+  if (!Number.isFinite(n)) return ''
+  if (n >= 21 && n <= 21.2) return '21K'
+  if (n >= 42 && n <= 42.2) return '42K'
+  return `${String(Math.round(n * 10) / 10).replace('.', ',')}K`
+}
+export const nuevoIdCarrera = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
 export const KM_SEMANA_MAX = 200
 export const LARGA_MAX = 50
 export const MAX_SECUNDARIOS = 2
@@ -125,6 +142,7 @@ export function emptyRespuestas() {
     carrera: null,
     cardioPreferido: null,
     aceptaRiesgo: false,
+    otrasCarreras: [],
   }
 }
 
@@ -156,6 +174,7 @@ export const STEP_TEXT = {
   carreraExperiencia:   { title: 'Tu experiencia corriendo', subtitle: '' },
   diaLarga:             { title: '¿Qué día hacés la salida larga?', subtitle: 'Uno de tus días disponibles' },
   cardioPreferido:      { title: '¿Qué cardio te gusta más?', subtitle: 'Elegí uno o más' },
+  otrasCarreras:        { title: '¿Tenés otras carreras antes?', subtitle: 'Opcional: carreras más cortas antes de la principal. El plan se acomoda solo.' },
 }
 
 // Pasos que corresponden a estas respuestas, en orden. Los de carrera aparecen si el principal o un secundario es
@@ -165,6 +184,7 @@ export function planSteps(r) {
     'objetivoPrincipal', 'objetivosSecundarios', 'plazo', 'diasDisponibles', 'minutosPorSesion', 'tipoRutina',
     'nivel', 'equipamiento', 'lesiones', 'actividadesFijas',
     ...(incluyeCarrera(r) ? ['carreraObjetivo', 'carreraVolumen', 'carreraExperiencia', 'diaLarga'] : []),
+    ...(r?.objetivoPrincipal === 'carrera' ? ['otrasCarreras'] : []),
     ...(incluyeGrasa(r) ? ['cardioPreferido'] : []),
   ]
 }
@@ -199,6 +219,24 @@ export function hmsToParts(str) {
 const numIn = (v, min, max) => {
   const n = parseNumberInput(v)
   return n != null && n >= min && n <= max
+}
+
+// Carreras que todavía no pasaron (fecha > hoy). Las de hoy o antes quedan como historia: no se validan.
+export const carrerasProximas = (lista, today) => (lista ?? []).filter(c => typeof c?.fecha === 'string' && c.fecha > today)
+
+// Error de una carrera intermedia (o null). otras: la lista completa (se ignora la misma carrera, por id).
+export function validarOtraCarrera(c, r, today, otras = []) {
+  if (!isRealDate(c?.fecha)) return 'Elegí la fecha de la carrera.'
+  if (c.fecha <= today) return 'La fecha tiene que ser futura.'
+  if (r?.fechaObjetivo && c.fecha > addDays(r.fechaObjetivo, -7 * OTRA_CARRERA_SEMANAS_ANTES)) return 'Tiene que ser al menos 3 semanas antes de tu carrera principal.'
+  const km = parseNumberInput(c.distanciaKm)
+  if (km == null || km < OTRA_CARRERA_KM_MIN || km > OTRA_CARRERA_KM_MAX) return `La distancia va de ${OTRA_CARRERA_KM_MIN} a ${OTRA_CARRERA_KM_MAX} km.`
+  const principal = DISTANCIA_PRINCIPAL_KM[r?.carrera?.distancia]
+  if (principal && km >= principal) return 'Tiene que ser más corta que tu carrera principal.'
+  const resto = carrerasProximas(otras, today).filter(o => o.id !== c.id)
+  if (resto.some(o => mondayOf(o.fecha) === mondayOf(c.fecha))) return 'Ya tenés otra carrera esa semana.'
+  if (resto.length >= OTRAS_CARRERAS_MAX) return `Podés cargar hasta ${OTRAS_CARRERAS_MAX} carreras.`
+  return null
 }
 
 // Error de un paso ('' o null = válido). today: 'YYYY-MM-DD'.
@@ -281,6 +319,11 @@ export function validateStep(step, r, today) {
     }
     case 'diaLarga':
       return dias.includes(r?.carrera?.diaLarga) ? null : 'Elegí uno de tus días disponibles.'
+    case 'otrasCarreras': {
+      const lista = r?.otrasCarreras ?? []
+      for (const c of carrerasProximas(lista, today)) { const e = validarOtraCarrera(c, r, today, lista); if (e) return e }
+      return null
+    }
     case 'cardioPreferido': {
       const c = r?.cardioPreferido ?? []
       if (c.some(k => !CARDIO_PREFERIDO.some(o => o.key === k))) return 'Opción no válida.'
@@ -302,6 +345,13 @@ export function validateRespuestas(r, today) {
 // Siempre devuelve TODAS las claves (las que no corresponden, en null), así el guardado con merge pisa respuestas
 // viejas que ya no aplican (por ejemplo, los datos de carrera si el objetivo dejó de incluirla).
 const num = (v) => { const n = parseNumberInput(v); return n == null ? null : n }
+
+export function normalizeOtrasCarreras(lista) {
+  return (lista ?? [])
+    .filter(c => isRealDate(c?.fecha) && num(c.distanciaKm) != null)
+    .map(c => ({ id: String(c.id ?? `${c.fecha}-${num(c.distanciaKm)}`), fecha: c.fecha, distanciaKm: num(c.distanciaKm), nombre: String(c.nombre ?? '').trim() || null }))
+    .sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0))
+}
 
 export function normalizeRespuestas(r) {
   const principal = r?.objetivoPrincipal ?? null
@@ -342,6 +392,7 @@ export function normalizeRespuestas(r) {
     cardioPreferido: incluyeGrasa(base) ? [...new Set(r?.cardioPreferido ?? [])] : null,
     // "Seguir igual" con plazo insuficiente (pantalla de plazo del plan de carrera).
     aceptaRiesgo: principal === 'carrera' && r?.aceptaRiesgo === true,
+    otrasCarreras: principal === 'carrera' ? normalizeOtrasCarreras(r?.otrasCarreras) : [],
   }
 }
 
@@ -438,8 +489,11 @@ export const REVIEW_LABEL = {
   diasDisponibles: 'Días disponibles', minutosPorSesion: 'Tiempo por sesión', tipoRutina: 'Sesiones de fuerza', nivel: 'Nivel',
   equipamiento: 'Equipamiento', lesiones: 'Lesiones', actividadesFijas: 'Actividades fijas',
   carreraObjetivo: 'Carrera', carreraVolumen: 'Volumen actual', carreraExperiencia: 'Experiencia',
-  diaLarga: 'Salida larga', cardioPreferido: 'Cardio preferido',
+  diaLarga: 'Salida larga', cardioPreferido: 'Cardio preferido', otrasCarreras: 'Otras carreras',
 }
+
+// "Carrera del barrio · 10K · 07/03/2027"
+export const otraCarreraTexto = (c) => [String(c?.nombre ?? '').trim() || null, kmCarreraLabel(parseNumberInput(c?.distanciaKm)), formatDate(c?.fecha)].filter(Boolean).join(' · ')
 
 const formatDate = (s) => (s ? s.split('-').reverse().join('/') : '')
 const kmText = (v) => { const n = parseNumberInput(v); return n == null ? '—' : `${String(n).replace('.', ',')} km` }
@@ -469,6 +523,7 @@ export function stepSummary(step, r) {
     ].filter(Boolean).join(' · ')
     case 'diaLarga': return c.diaLarga ? diaNombre(c.diaLarga) : '—'
     case 'cardioPreferido': return (r?.cardioPreferido ?? []).map(k => label(CARDIO_PREFERIDO, k)).join(' · ') || '—'
+    case 'otrasCarreras': return normalizeOtrasCarreras(r?.otrasCarreras).map(otraCarreraTexto).join(' · ') || 'Ninguna'
     default: return ''
   }
 }

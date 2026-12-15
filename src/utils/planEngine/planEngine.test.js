@@ -12,12 +12,13 @@ import { planDoc, emptyRespuestas } from '../planAnswers'
 const TODAY = '2026-12-15' // martes; lunes de la semana: 2026-12-14
 const DIAS = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom']
 const run = (daysAgo, km, pace = 400) => ({ type: 'cardio', activity: 'Running', date: addDays(TODAY, -daysAgo), distancia: km, paceSecondsPerKm: pace })
-const respuestas = ({ distancia = '21K', fecha = addDays(TODAY, 7 * 20), larga = null, kmSemana = null, dias = 4, acepta = false, reciente = null } = {}) => ({
+const respuestas = ({ distancia = '21K', fecha = addDays(TODAY, 7 * 20), larga = null, kmSemana = null, dias = 4, acepta = false, reciente = null, otras = [] } = {}) => ({
   ...emptyRespuestas(),
   objetivoPrincipal: 'carrera',
   fechaObjetivo: fecha,
   diasDisponibles: DIAS.slice(0, dias),
   aceptaRiesgo: acepta,
+  otrasCarreras: otras,
   carrera: { distancia, meta: 'terminar', tiempoObjetivo: null, kmSemanaActual: kmSemana, largaActualKm: larga, yaCorrio21k: false, tiempoReciente: reciente, diaLarga: 'dom' },
 })
 const plan = (opts = {}, workouts = [], today = TODAY, previo = null) => generarPlan({ respuestas: respuestas(opts), workouts, today, previo })
@@ -53,7 +54,7 @@ function verificarDiezPorCiento(p, workouts, today = TODAY) {
     if (s.fase === 'previa') return
     const m = ventanaMax(p, workouts, i, today)
     for (const c of s.corridas) {
-      if (c.tipo === 'competencia') continue
+      if (c.tipo === 'competencia' || c.tipo === 'carrera_intermedia') continue
       expect(c.km, `semana ${s.n} ${c.tipo}`).toBeLessThanOrEqual(1.10 * m + 1e-9)
       revisadas++
     }
@@ -425,5 +426,124 @@ describe('tarjeta del Inicio', () => {
     const k = (n) => String(n).replace('.', ',')
     expect(resumenSemana(s)).toBe(`Larga ${k(largaDe(s))} km · 2 cortas de ${k(s.corridas[0].km)} km · gimnasio 3`)
     expect(kmSemana(s.corridas)).toBe(s.kmObjetivo)
+  })
+})
+
+describe('carreras intermedias', () => {
+  const oc = (semana, distanciaKm, id = `c${semana}`, nombre = null) => ({ id, fecha: enSemanas(semana), distanciaKm, nombre })
+  const semDe = (p, n) => p.semanas[n - 1]
+  const carreraDe = (s) => s.corridas.find(c => c.tipo === 'carrera_intermedia')
+  const normalesAntes = (p, n) => p.semanas.slice(0, n - 1).filter(s => s.tipo === 'normal')
+  const MARATON = { distancia: '42K', larga: 10, fecha: enSemanas(30), dias: 4 }
+
+  it('semana liviana con etiqueta propia; un 10K más corto que la larga reemplaza a una corta', () => {
+    const p = plan({ ...MARATON, otras: [oc(8, 10, 'a', 'Carrera del parque')] })
+    const s = semDe(p, 8)
+    expect(s).toMatchObject({ tipo: 'liviana', etiqueta: 'carrera_intermedia' })
+    expect(carreraDe(s)).toEqual({ tipo: 'carrera_intermedia', km: 10, ritmoMin: null, ritmoMax: null, fecha: enSemanas(8), carreraId: 'a', nombre: 'Carrera del parque' })
+    expect(s.corridas.filter(c => c.tipo === 'corta')).toHaveLength(0) // 4 días: 1 corta, que pasa a ser la carrera
+    const ultimaNormal = largaDe(normalesAntes(p, 8).at(-1))
+    expect(largaDe(s)).toBe(r05(0.75 * ultimaNormal))
+    expect(s.kmObjetivo).toBe(largaDe(s))
+    const seis = semDe(plan({ ...MARATON, dias: 6, otras: [oc(8, 10)] }), 8)
+    expect(seis.corridas.map(c => c.tipo)).toEqual(['corta', 'carrera_intermedia', 'larga'])
+  })
+  it('si es igual o más larga que la larga de la semana, reemplaza a la larga', () => {
+    const s = semDe(plan({ ...MARATON, otras: [oc(18, 21.1)] }), 18)
+    expect(s.corridas.map(c => c.tipo)).toEqual(['corta', 'carrera_intermedia'])
+    expect(largaDe(s)).toBe(0)
+    expect(s.etiqueta).toBe('carrera_intermedia')
+  })
+  it('su etiqueta reemplaza a cualquier otra (taper, liviana, previa)', () => {
+    const p = plan({ distancia: '21K', larga: 0, fecha: enSemanas(40), otras: [oc(3, 3)] })
+    expect(semDe(p, 3)).toMatchObject({ fase: 'previa', etiqueta: 'carrera_intermedia' })
+    expect(semDe(p, 3).corridas.filter(c => c.tipo === 'caminar_trotar')).toHaveLength(1)
+    const q = plan({ ...MARATON, otras: [oc(28, 10)] })
+    expect(semDe(q, 28)).toMatchObject({ fase: 'taper', etiqueta: 'carrera_intermedia' })
+  })
+  it('preparación con tiempo: la larga llega a distancia / 1,10 antes de la carrera, sin nota', () => {
+    const sin = plan({ distancia: '21K', larga: 6, fecha: enSemanas(30) })
+    const con = plan({ distancia: '21K', larga: 6, fecha: enSemanas(30), otras: [oc(16, 18)] })
+    const maxAntes = (p) => Math.max(...p.semanas.slice(0, 15).map(largaDe))
+    expect(maxAntes(sin)).toBeLessThan(18 / 1.1)
+    expect(maxAntes(con)).toBeGreaterThanOrEqual(18 / 1.1)
+    expect(semDe(con, 16).nota).toBeUndefined()
+    // Con el plazo justo, el tope del 10 % la deja a 0,04 km: lleva la nota.
+    expect(semDe(plan({ distancia: '21K', larga: 6, fecha: enSemanas(20), otras: [oc(12, 15)] }), 12).nota).toBeDefined()
+    verificarDiezPorCiento(con, [])
+  })
+  it('sin tiempo: la carrera se mantiene con la nota "tomala tranquila"', () => {
+    const p = plan({ distancia: '21K', larga: 6, fecha: enSemanas(20), otras: [oc(3, 15)] })
+    const s = semDe(p, 3)
+    expect(carreraDe(s).km).toBe(15)
+    expect(s.nota).toBe('Es más larga que lo que venís corriendo: tomala tranquila')
+    verificarDiezPorCiento(p, [])
+  })
+  it('después de un 21K o más, la semana siguiente también es liviana; con menos, no', () => {
+    const p = plan({ ...MARATON, otras: [oc(18, 21.1)] })
+    expect(semDe(p, 19)).toMatchObject({ tipo: 'liviana', etiqueta: 'liviana' })
+    expect(largaDe(semDe(p, 19))).toBe(r05(0.75 * largaDe(normalesAntes(p, 18).at(-1))))
+    expect(semDe(plan({ ...MARATON, otras: [oc(18, 15)] }), 19).tipo).toBe('normal')
+  })
+  it('una carrera real de 21K o más reemplaza al hito "21K de práctica" (también si ya pasó)', () => {
+    expect(plan(MARATON).semanas.some(s => s.etiqueta === 'practica_21k')).toBe(true)
+    expect(plan({ ...MARATON, otras: [oc(18, 21.1)] }).semanas.some(s => s.etiqueta === 'practica_21k')).toBe(false)
+    expect(plan({ ...MARATON, otras: [{ id: 'x', fecha: '2026-11-01', distanciaKm: 21.1 }] }).semanas.some(s => s.etiqueta === 'practica_21k')).toBe(false)
+    expect(plan({ ...MARATON, otras: [oc(8, 15)] }).semanas.some(s => s.etiqueta === 'practica_21k')).toBe(true)
+  })
+  it('las livianas de cada 4 nunca quedan pegadas a la semana de una carrera', () => {
+    let revisadas = 0
+    for (const d of DISTANCIAS) {
+      for (let n = 2; n <= 26; n++) {
+        const km = { '5K': 3, '10K': 5, '21K': 15, '42K': 21.1 }[d]
+        const p = plan({ distancia: d, larga: 8, fecha: enSemanas(30), otras: [oc(n, km)] })
+        p.semanas.forEach((s, i) => {
+          const prev = p.semanas[i - 1]
+          if (!prev || prev.tipo !== 'liviana' || s.tipo !== 'liviana') return
+          revisadas++
+          // Solo pueden ir seguidas la de la carrera y la siguiente a una de 21K o más.
+          expect(prev.etiqueta, `${d} carrera en ${n}, semana ${s.n}`).toBe('carrera_intermedia')
+          expect(carreraDe(prev).km).toBeGreaterThanOrEqual(21)
+        })
+      }
+    }
+    expect(revisadas).toBeGreaterThan(0)
+  })
+  it('una por semana y nunca en la semana de la carrera principal; fuera del plan se ignoran', () => {
+    const p = plan({ ...MARATON, otras: [oc(8, 10, 'a'), { id: 'b', fecha: addDays(enSemanas(8), -1), distanciaKm: 5 }, oc(30, 10, 'c'), { id: 'd', fecha: '2026-11-01', distanciaKm: 10 }] })
+    expect(p.semanas.flatMap(s => s.corridas).filter(c => c.tipo === 'carrera_intermedia').map(c => c.carreraId)).toEqual(['a'])
+  })
+  it('regla del 10 % con carreras intermedias (144 planes más): la carrera es excepción y cuenta como referencia después', () => {
+    let total = 0
+    let conCarrera = 0
+    for (const [nombre, h] of Object.entries(HISTORIALES)) {
+      for (const distancia of DISTANCIAS) {
+        [3, 8, 14, 20, 30, 45].forEach((semanas, k) => {
+          const dias = 2 + ((k + DISTANCIAS.indexOf(distancia)) % 6)
+          const kms = { '5K': [3, 4], '10K': [5, 8], '21K': [10, 15], '42K': [10, 21.1] }[distancia]
+          const otras = [oc(Math.max(1, Math.round(semanas * 0.3)), kms[0], 'x'), oc(Math.max(2, Math.round(semanas * 0.6)), kms[1], 'y')]
+          const p = plan({ distancia, fecha: enSemanas(semanas), larga: h.larga, kmSemana: 20, acepta: true, dias, otras }, h.workouts)
+          expect(p.estado, nombre).toBe('generado')
+          total += verificarDiezPorCiento(p, h.workouts)
+          conCarrera += p.semanas.filter(s => s.etiqueta === 'carrera_intermedia').length
+        })
+      }
+    }
+    expect(total).toBeGreaterThan(1000)
+    expect(conCarrera).toBeGreaterThan(200)
+  })
+  it('después de la carrera, la ventana del 10 % la incluye', () => {
+    const p = plan({ distancia: '21K', larga: 6, fecha: enSemanas(20), otras: [oc(3, 15)] })
+    expect(largaDe(semDe(p, 4))).toBeGreaterThan(1.1 * Math.max(largaDe(semDe(p, 2)), largaDe(semDe(p, 1))))
+  })
+  it('agregar una carrera y regenerar conserva las semanas pasadas tal cual', () => {
+    const previo = plan({ ...MARATON, otras: [oc(2, 5, 'p')] })
+    const hoy2 = addDays(TODAY, 21)
+    const r = respuestas({ ...MARATON, otras: [oc(2, 5, 'p'), oc(10, 10, 'n')] })
+    const nuevo = generarPlan({ respuestas: r, workouts: [], today: hoy2, previo })
+    expect(nuevo.semanas.slice(0, 3)).toEqual(previo.semanas.slice(0, 3))
+    expect(carreraDe(nuevo.semanas[1]).carreraId).toBe('p')
+    expect(carreraDe(nuevo.semanas[9]).carreraId).toBe('n')
+    expect(nuevo.semanas).toHaveLength(previo.semanas.length)
   })
 })

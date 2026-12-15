@@ -1,9 +1,9 @@
-import { addDays, mondayOf } from '../weeks'
+import { addDays, mondayOf, daysBetween } from '../weeks'
 import {
   LARGA_OBJETIVO_KM, DISTANCIA_KM, TAPER_FACTORES, PROGRESION_MAX, VENTANA_DIAS, VENTANA_SEMANAS, LIVIANA_CADA,
   LIVIANA_FACTOR, PICO_SEMANAS_ANTES, CONSOLIDACION_FACTOR, CORTA_FRACCION, CORTA_MIN_KM, CORTA_MAX_KM,
   PREVIA_SEMANAS, PREVIA_PROGRAMA, HITO_21K_KM, REPARTO_SEMANA, GIMNASIO_ULTIMAS_SEMANAS, GIMNASIO_ULTIMAS_MAX,
-  GIMNASIO_TAPER, MOTOR_VERSION,
+  GIMNASIO_TAPER, MOTOR_VERSION, CARRERA_LARGA_DESPUES_KM, NOTA_CARRERA_SIN_PREPARACION,
 } from './constantes'
 import { referencias, corridasReales, round1, floor1 } from './historial'
 import { evaluarFactibilidad } from './factibilidad'
@@ -17,8 +17,8 @@ import { calcularRitmoBase, rangoRitmo } from './ritmos'
 export const round05 = (x) => Math.round(x * 2) / 2
 export const floor05 = (x) => Math.floor(x * 2 + 1e-6) / 2
 
-// km de la semana (sin la competencia).
-export const kmSemana = (corridas) => round1(corridas.filter(c => c.tipo !== 'competencia').reduce((a, c) => a + c.km, 0))
+// km de entrenamiento de la semana (sin la competencia ni las carreras intermedias).
+export const kmSemana = (corridas) => round1(corridas.filter(c => c.tipo !== 'competencia' && c.tipo !== 'carrera_intermedia').reduce((a, c) => a + c.km, 0))
 // km de la larga (o del 21K de práctica) de una semana; 0 si no tiene.
 export const largaDe = (semana) => semana?.corridas?.find(c => c.tipo === 'larga' || c.tipo === 'practica_21k')?.km ?? 0
 
@@ -71,7 +71,24 @@ export function estructuraSemanas(minimo, disponibles, conRiesgo) {
   return { slots, taperLen, previaLen, consolidacion }
 }
 
-function generarSemanas({ distancia, fechaCarrera, today, largaRef, runs, reparto, minimo, disponibles, conRiesgo, nInicial, hitoPrevio, ritmoBase }) {
+const ceil05 = (x) => Math.ceil(x * 2 - 1e-6) / 2
+const esBuild = (slot) => slot && (slot.fase === 'base' || slot.fase === 'construccion' || slot.pico)
+
+// Carreras intermedias que caen en las semanas nuevas del plan, por índice de semana (una por semana; nunca en la
+// semana de la carrera principal). Se ignoran las de fecha inválida o sin distancia.
+function carrerasPorSemana(otras, lunesActual, slots) {
+  const porSemana = new Map()
+  for (const oc of otras ?? []) {
+    const km = Number(oc?.distanciaKm)
+    if (typeof oc?.fecha !== 'string' || !(km > 0)) continue
+    const i = daysBetween(lunesActual, mondayOf(oc.fecha)) / 7
+    if (i < 0 || i >= slots.length || slots[i].fase === 'carrera' || porSemana.has(i)) continue
+    porSemana.set(i, { ...oc, km })
+  }
+  return porSemana
+}
+
+function generarSemanas({ distancia, fechaCarrera, today, largaRef, runs, reparto, minimo, disponibles, conRiesgo, nInicial, hitoPrevio, ritmoBase, otras }) {
   const O = LARGA_OBJETIVO_KM[distancia]
   const lunesActual = mondayOf(today)
   const { slots, taperLen } = estructuraSemanas(minimo, disponibles, conRiesgo)
@@ -81,30 +98,47 @@ function generarSemanas({ distancia, fechaCarrera, today, largaRef, runs, repart
   const nuevas = []
   let hito = hitoPrevio
   let nivel = Math.min(minimo.inicio, O) // larga de la última semana normal
+  let maxNormal = 0
   let picoKm = null
   let desdeLiviana = 0 // semanas normales seguidas desde la última liviana
+
+  // Semanas livianas fijas: la de cada carrera intermedia y, si es de 21K o más, la siguiente.
+  const carreraEn = carrerasPorSemana(otras, lunesActual, slots)
+  const despues = new Set()
+  for (const [i, oc] of carreraEn) {
+    const j = i + 1
+    if (oc.km >= CARRERA_LARGA_DESPUES_KM && j < slots.length && slots[j].fase !== 'carrera' && !carreraEn.has(j)) despues.add(j)
+  }
+  const fija = (j) => carreraEn.has(j) || despues.has(j)
+  // Liviana de cada 4: después de 3 semanas normales, salvo que la semana siguiente sea una liviana fija (así nunca
+  // quedan dos livianas seguidas).
+  const tocaCadencia = (j, d) => esBuild(slots[j]) && !slots[j].pico && d === LIVIANA_CADA - 1 && !fija(j + 1)
 
   const ventanaMax = (i, lunes) => {
     const desde = addDays(lunes, -VENTANA_DIAS)
     let m = 0
     for (const r of runs) if (r.date >= desde) m = Math.max(m, r.km)
     if (today >= desde) m = Math.max(m, largaRef)
+    // Las carreras intermedias planificadas cuentan como referencia; la competencia principal, no.
     for (let j = Math.max(0, i - VENTANA_SEMANAS); j < i; j++) {
       for (const c of nuevas[j].corridas) if (c.tipo !== 'competencia') m = Math.max(m, c.km)
     }
     return m
   }
-  // Semanas normales (sin livianas) que quedan desde i hasta el pico, inclusive, con la cadencia actual.
-  const restantes = (i) => {
+  // Semanas normales que quedan desde i hasta `hasta`, inclusive (sin livianas de cada 4 ni livianas fijas).
+  const restantes = (i, hasta) => {
     let n = 0
     let d = desdeLiviana
-    for (let j = i; j <= iPico; j++) {
-      if (!slots[j].pico && d === LIVIANA_CADA - 1) { d = 0; continue }
+    for (let j = i; j <= hasta; j++) {
+      if (!esBuild(slots[j])) continue
+      if (fija(j)) { d = 0; continue }
+      if (tocaCadencia(j, d)) { d = 0; continue }
       n++; d++
     }
     return Math.max(1, n)
   }
   const corrida = (tipo, km, extra = {}) => ({ tipo, km, ...rangoRitmo(ritmoBase, tipo), ...extra })
+  const cortasDe = (larga, tope) => Array.from({ length: reparto.cortas }, () => corrida('corta', cortaKm(larga, tope)))
 
   slots.forEach((slot, i) => {
     const lunes = addDays(lunesActual, 7 * i)
@@ -116,6 +150,7 @@ function generarSemanas({ distancia, fechaCarrera, today, largaRef, runs, repart
     let etiqueta = null
     let larga = 0
     let corridas
+    let nota = null
 
     if (slot.fase === 'previa') {
       const p = PREVIA_PROGRAMA[slot.k - 1]
@@ -124,43 +159,79 @@ function generarSemanas({ distancia, fechaCarrera, today, largaRef, runs, repart
       corridas = Array.from({ length: reparto.cortas + 1 }, () => corrida('caminar_trotar', p.km, { minutos: p.minutos, nota: p.nota }))
     } else if (slot.fase === 'taper' || slot.fase === 'carrera') {
       const f = factores[slot.k - 1]
-      const ref = picoKm ?? Math.min(O, tope)
+      const ref = picoKm ?? (maxNormal || Math.min(O, tope))
       larga = round05(f * ref)
-      const cortas = Array.from({ length: reparto.cortas }, () => corrida('corta', cortaKm(larga, tope)))
       if (slot.fase === 'carrera') {
         tipo = 'carrera'
         etiqueta = 'carrera'
-        corridas = [...cortas, { tipo: 'competencia', km: DISTANCIA_KM[distancia], ritmoMin: null, ritmoMax: null, fecha: fechaCarrera, nota: `Carrera de ${distancia}` }]
+        corridas = [...cortasDe(larga, tope), { tipo: 'competencia', km: DISTANCIA_KM[distancia], ritmoMin: null, ritmoMax: null, fecha: fechaCarrera, nota: `Carrera de ${distancia}` }]
       } else {
         tipo = 'taper'
         etiqueta = 'bajamos'
-        corridas = [...cortas, corrida('larga', Math.min(larga, tope))]
+        if (fija(i)) larga = round05(LIVIANA_FACTOR * larga)
+        larga = Math.min(larga, tope)
+        corridas = [...cortasDe(larga, tope), corrida('larga', larga)]
       }
     } else if (slot.consolidacion) {
-      larga = Math.min(round05(CONSOLIDACION_FACTOR * picoKm), tope)
-      corridas = [...Array.from({ length: reparto.cortas }, () => corrida('corta', cortaKm(larga, tope))), corrida('larga', larga)]
+      larga = Math.min(round05(CONSOLIDACION_FACTOR * (picoKm ?? maxNormal)), tope)
+      if (fija(i)) { larga = round05(LIVIANA_FACTOR * larga); tipo = 'liviana'; etiqueta = 'liviana' }
+      corridas = [...cortasDe(larga, tope), corrida('larga', larga)]
+    } else if (fija(i)) {
+      // Semana de una carrera intermedia (o la siguiente a una de 21K o más): liviana, × 0,75 de la última larga normal.
+      larga = Math.min(round05(LIVIANA_FACTOR * nivel), tope)
+      tipo = 'liviana'
+      etiqueta = 'liviana'
+      desdeLiviana = 0
+      corridas = [...cortasDe(larga, tope), corrida('larga', larga)]
     } else {
       // Base, construcción y pico: progresión pareja hacia el pico, con el tope del 10 % mandando.
-      const cadencia = !slot.pico && desdeLiviana === LIVIANA_CADA - 1
-      const candidata = Math.min(O, round05(nivel + (O - nivel) / restantes(i)), tope)
+      const cadencia = tocaCadencia(i, desdeLiviana)
+      let candidata = Math.min(O, round05(nivel + (O - nivel) / restantes(i, iPico)))
+      // Preparación para las carreras intermedias que vienen: llegar al menos a distancia / 1,10 antes de cada una.
+      for (const [ir, oc] of carreraEn) {
+        const objetivo = oc.km / PROGRESION_MAX
+        if (ir <= i || objetivo <= nivel) continue
+        const hasta = Math.min(ir - 1, iPico)
+        if (hasta < i) continue
+        candidata = Math.max(candidata, ceil05(nivel + (objetivo - nivel) / restantes(i, hasta)))
+      }
+      candidata = Math.min(candidata, tope)
       // Hito 21K de práctica (42K): la semana anterior tiene que ser liviana; si no lo es, esta pasa a liviana.
-      const antesDelHito = !cadencia && !slot.pico && !hito && distancia === '42K' && candidata >= HITO_21K_KM && nuevas[i - 1]?.tipo !== 'liviana'
+      const antesDelHito = !cadencia && !slot.pico && !hito && distancia === '42K' && candidata >= HITO_21K_KM &&
+        nuevas[i - 1]?.tipo !== 'liviana' && !fija(i + 1)
       if (cadencia || antesDelHito) {
         const prev = largaDe(nuevas[i - 1]) || nivel
         larga = round05(LIVIANA_FACTOR * prev)
         tipo = 'liviana'
         etiqueta = 'liviana'
         desdeLiviana = 0
-        corridas = [...Array.from({ length: reparto.cortas }, () => corrida('corta', cortaKm(larga, tope))), corrida('larga', larga)]
+        corridas = [...cortasDe(larga, tope), corrida('larga', larga)]
       } else {
         larga = candidata
         nivel = larga
+        maxNormal = Math.max(maxNormal, larga)
         desdeLiviana++
         const esHito = !hito && distancia === '42K' && larga >= HITO_21K_KM
         if (esHito) { hito = true; etiqueta = 'practica_21k' }
         if (slot.pico) picoKm = larga
-        corridas = [...Array.from({ length: reparto.cortas }, () => corrida('corta', cortaKm(larga, tope))), corrida(esHito ? 'practica_21k' : 'larga', larga)]
+        corridas = [...cortasDe(larga, tope), corrida(esHito ? 'practica_21k' : 'larga', larga)]
       }
+    }
+
+    // La carrera intermedia reemplaza a la larga si es igual o más larga; si no, a una corta (en la fase previa, a una
+    // salida de caminar y trotar). Su etiqueta reemplaza a cualquier otra de la semana. Es excepción a la regla del 10 %.
+    const oc = carreraEn.get(i)
+    if (oc) {
+      const rc = { tipo: 'carrera_intermedia', km: oc.km, ritmoMin: null, ritmoMax: null, fecha: oc.fecha, carreraId: String(oc.id ?? ''), nombre: oc.nombre ?? null }
+      const lg = corridas.find(c => c.tipo === 'larga' || c.tipo === 'practica_21k')
+      if (slot.fase === 'previa') corridas = [...corridas.slice(1), rc]
+      else if (!lg || oc.km >= lg.km) corridas = [...corridas.filter(c => c !== lg), rc]
+      else {
+        const k = corridas.findIndex(c => c.tipo === 'corta')
+        corridas = [...corridas.filter((_, j) => j !== k && corridas[j] !== lg), rc, lg]
+      }
+      etiqueta = 'carrera_intermedia'
+      if (PROGRESION_MAX * ventanaMax(i, lunes) < oc.km - 1e-9) nota = NOTA_CARRERA_SIN_PREPARACION
     }
 
     nuevas.push({
@@ -172,6 +243,7 @@ function generarSemanas({ distancia, fechaCarrera, today, largaRef, runs, repart
       kmObjetivo: kmSemana(corridas),
       corridas,
       gimnasio: gimnasioSemana(reparto, momento),
+      ...(nota ? { nota } : {}),
     })
   })
   return nuevas
@@ -189,6 +261,7 @@ export function planCarrera({ respuestas, workouts, today, previo = null }) {
   const pasadas = (previo?.semanas ?? []).filter(s => typeof s?.lunes === 'string' && s.lunes < lunesActual)
   const reparto = repartoSemana(respuestas.diasDisponibles)
   const ritmo = calcularRitmoBase(workouts, today, c)
+  const otras = Array.isArray(respuestas.otrasCarreras) ? respuestas.otrasCarreras : []
   const base = {
     distancia,
     fechaCarrera,
@@ -209,8 +282,10 @@ export function planCarrera({ respuestas, workouts, today, previo = null }) {
     distancia, fechaCarrera, today, largaRef: refs.largaRef, runs: corridasReales(workouts, today), reparto,
     minimo: ev.minimo, disponibles: ev.disponibles, conRiesgo: ev.insuficiente, nInicial: pasadas.length + 1,
     // Sin hito si la larga ya pasó los 21 km antes (historial o semanas pasadas del plan): nunca "llega" a 21 en el plan.
-    hitoPrevio: refs.largaRef >= HITO_21K_KM || pasadas.some(s => s.etiqueta === 'practica_21k' || s.hito || largaDe(s) >= HITO_21K_KM),
-    ritmoBase: ritmo.segundos,
+    // Tampoco si hay una carrera intermedia real de 21K o más antes de la principal.
+    hitoPrevio: refs.largaRef >= HITO_21K_KM || pasadas.some(s => s.etiqueta === 'practica_21k' || s.hito || largaDe(s) >= HITO_21K_KM) ||
+      otras.some(oc => Number(oc?.distanciaKm) >= HITO_21K_KM && typeof oc?.fecha === 'string' && oc.fecha < fechaCarrera),
+    ritmoBase: ritmo.segundos, otras,
   })
   const picoKm = Math.max(0, ...nuevas.map(largaDe))
   return {

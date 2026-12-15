@@ -3,6 +3,7 @@ import {
   OBJETIVOS, emptyRespuestas, emptyCarrera, planSteps, validateStep, validateRespuestas, normalizeRespuestas, planDoc,
   profileSyncFor, OBJETIVO_PERFIL, runningBaseline, initialRespuestas, mostrarNotaCombinacion, hmsToSeconds,
   partsToHms, hmsToParts, readPlanDraft, writePlanDraft, clearPlanDraft, PLAN_DRAFT_KEY, hasSavedAnswers,
+  validarOtraCarrera, stepSummary, kmCarreraLabel,
 } from './planAnswers.js'
 
 const TODAY = '2026-12-15'
@@ -126,7 +127,7 @@ describe('preguntas condicionales', () => {
   })
   it('carrera como principal o secundario agrega las de carrera', () => {
     const extra = ['carreraObjetivo', 'carreraVolumen', 'carreraExperiencia', 'diaLarga']
-    expect(planSteps(base({ objetivoPrincipal: 'carrera' })).slice(-4)).toEqual(extra)
+    expect(planSteps(base({ objetivoPrincipal: 'carrera' })).slice(-5)).toEqual([...extra, 'otrasCarreras'])
     expect(planSteps(base({ objetivosSecundarios: ['carrera'] })).slice(-4)).toEqual(extra)
   })
   it('reducir_grasa como principal o secundario agrega cardio preferido', () => {
@@ -284,5 +285,74 @@ describe('tipoRutina (organización de las sesiones de fuerza)', () => {
   it('aparece en la revisión', () => {
     expect(stepSummary('tipoRutina', base({ tipoRutina: 'split' }))).toBe('Dividido')
     expect(stepSummary('tipoRutina', base({ tipoRutina: null }))).toBe('—')
+  })
+})
+
+describe('otras carreras (respuestas.otrasCarreras)', () => {
+  const carrera = (over = {}) => ({
+    ...emptyRespuestas(), objetivoPrincipal: 'carrera', fechaObjetivo: '2027-05-02', diasDisponibles: ['mar', 'jue', 'dom'],
+    minutosPorSesion: 60, tipoRutina: 'fullbody', nivel: 'intermedio', equipamiento: 'gym', lesiones: { tiene: false, detalle: '' },
+    carrera: { ...emptyCarrera(), distancia: '42K', meta: 'terminar', kmSemanaActual: 20, largaActualKm: 12, yaCorrio21k: false, diaLarga: 'dom' },
+    ...over,
+  })
+  const c = (fecha, distanciaKm, id = fecha, nombre = null) => ({ id, fecha, distanciaKm, nombre })
+  const v = (x, r = carrera(), otras = []) => validarOtraCarrera(x, r, TODAY, otras)
+
+  it('el paso aparece solo con objetivo principal carrera, al final de los de carrera', () => {
+    const steps = planSteps(carrera())
+    expect(steps[steps.length - 1]).toBe('otrasCarreras')
+    expect(planSteps(base({ objetivosSecundarios: ['carrera'] }))).not.toContain('otrasCarreras')
+  })
+  it('válida: futura, 3 semanas antes, más corta y sola en su semana', () => {
+    expect(v(c('2027-03-07', 10))).toBe(null)
+    expect(v(c('2027-04-11', 21.1))).toBe(null) // justo 3 semanas antes
+  })
+  it('fecha futura', () => {
+    expect(v(c('2026-12-15', 10))).toBe('La fecha tiene que ser futura.')
+    expect(v(c('2026-12-01', 10))).toBe('La fecha tiene que ser futura.')
+    expect(v(c('2027-02-30', 10))).toBe('Elegí la fecha de la carrera.')
+  })
+  it('al menos 3 semanas antes de la principal', () => {
+    expect(v(c('2027-04-12', 10))).toBe('Tiene que ser al menos 3 semanas antes de tu carrera principal.')
+  })
+  it('distancia: entre 3 y 42 km y menor que la principal', () => {
+    expect(v(c('2027-03-07', 2))).toBe('La distancia va de 3 a 42 km.')
+    expect(v(c('2027-03-07', 43))).toBe('La distancia va de 3 a 42 km.')
+    expect(v(c('2027-03-07', 42.2))).toBe('La distancia va de 3 a 42 km.')
+    const r21 = carrera({ carrera: { ...carrera().carrera, distancia: '21K' } })
+    expect(v(c('2027-03-07', 21.1), r21)).toBe('Tiene que ser más corta que tu carrera principal.')
+    expect(v(c('2027-03-07', 15), r21)).toBe(null)
+  })
+  it('sin dos carreras en la misma semana (la misma carrera no choca consigo)', () => {
+    const otras = [c('2027-03-06', 10, 'a')]
+    expect(v(c('2027-03-07', 5, 'b'), carrera(), otras)).toBe('Ya tenés otra carrera esa semana.')
+    expect(v(c('2027-03-07', 5, 'a'), carrera(), otras)).toBe(null)
+    expect(v(c('2027-03-08', 5, 'b'), carrera(), otras)).toBe(null)
+  })
+  it('máximo 6 próximas', () => {
+    const otras = ['2027-01-10', '2027-01-17', '2027-01-24', '2027-01-31', '2027-02-07', '2027-02-14'].map(f => c(f, 5))
+    expect(v(c('2027-03-07', 10, 'x'), carrera(), otras)).toBe('Podés cargar hasta 6 carreras.')
+    expect(v(c('2027-03-07', 10, 'x'), carrera(), otras.slice(1))).toBe(null)
+  })
+  it('las pasadas se conservan como historia y no se validan', () => {
+    const r = carrera({ otrasCarreras: [c('2026-11-01', 50, 'vieja'), c('2026-12-15', 10, 'hoy'), c('2027-03-07', 10, 'ok')] })
+    expect(validateStep('otrasCarreras', r, TODAY)).toBe(null)
+    expect(normalizeRespuestas(r).otrasCarreras.map(x => x.id)).toEqual(['vieja', 'hoy', 'ok'])
+    expect(validateStep('otrasCarreras', carrera({ otrasCarreras: [c('2027-04-30', 10)] }), TODAY)).toBe('Tiene que ser al menos 3 semanas antes de tu carrera principal.')
+  })
+  it('normalización: números, nombre sin espacios, orden por fecha; sin carrera principal queda vacía', () => {
+    const r = carrera({ otrasCarreras: [{ id: 'b', fecha: '2027-03-07', distanciaKm: '15,5', nombre: '  Carrera del barrio ' }, c('2027-01-10', 10, 'a')] })
+    expect(normalizeRespuestas(r).otrasCarreras).toEqual([
+      { id: 'a', fecha: '2027-01-10', distanciaKm: 10, nombre: null },
+      { id: 'b', fecha: '2027-03-07', distanciaKm: 15.5, nombre: 'Carrera del barrio' },
+    ])
+    expect(normalizeRespuestas({ ...r, objetivoPrincipal: 'masa' }).otrasCarreras).toEqual([])
+    expect(emptyRespuestas().otrasCarreras).toEqual([])
+  })
+  it('resumen para la revisión y nombre de la distancia', () => {
+    expect(stepSummary('otrasCarreras', carrera())).toBe('Ninguna')
+    expect(stepSummary('otrasCarreras', carrera({ otrasCarreras: [c('2027-03-07', 21.1, 'a', 'Media de BA'), c('2027-01-10', 7.5)] }))).toBe('7,5K · 10/01/2027 · Media de BA · 21K · 07/03/2027')
+    expect(kmCarreraLabel(10)).toBe('10K')
+    expect(kmCarreraLabel(42.2)).toBe('42K')
   })
 })

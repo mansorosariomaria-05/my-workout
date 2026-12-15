@@ -1,7 +1,7 @@
 import { objetivoLabel } from '../../utils/planAnswers'
-import { estadoTarjetaPlan, etiquetaLabel } from '../../utils/planEngine'
+import { estadoTarjetaPlan } from '../../utils/planEngine'
 import { progresoSemana, proximaSesion } from '../../utils/planEngine/progresoSemana'
-import { nombreDistancia } from '../../utils/planEngine/textos'
+import { nombreDistancia, etiquetaSemana } from '../../utils/planEngine/textos'
 
 // Tarjeta del plan en el Inicio (entre StatsCards y la frase del día). Compacta: una fila con el texto a la
 // izquierda y el botón a la derecha. onOpen(kind) decide a dónde ir: cuestionario, /plan o /plan/plazo (Inicio.jsx).
@@ -13,7 +13,7 @@ export default function PlanCard({ plan, today, workouts = [], onOpen }) {
   if (e.kind === 'semana') {
     const p = progresoSemana(e.semana, workouts, plan.respuestas)
     const prox = proximaSesion(p)
-    semana = { hechas: `${p.hechas} de ${p.total} hechas`, linea: prox ? `Próxima: ${prox.titulo}` : 'Semana completa', etiqueta: etiquetaLabel(e.semana.etiqueta) }
+    semana = { hechas: `${p.hechas} de ${p.total} hechas`, linea: prox ? `Próxima: ${prox.proxima ?? prox.titulo}` : 'Semana completa', etiqueta: etiquetaSemana(e.semana) }
   }
   const t = {
     vacio: ['Generar plan', 'Contanos tu objetivo y armamos tu semana', 'Empezar'],

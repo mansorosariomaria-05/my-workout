@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import { ChevronLeft, ChevronDown, Check } from 'lucide-react'
+import OtraCarreraForm from './OtraCarreraForm'
+import Button from '../ui/Button'
 import { mondayOf, addDays, daysBetween } from '../../utils/weeks'
-import { etiquetaLabel } from '../../utils/planEngine'
 import { progresoSemana } from '../../utils/planEngine/progresoSemana'
-import { sesionesSemana, resumenSemanaCorto, kmTotalSemana, nombreDistancia, fechaCorta, fechaLarga } from '../../utils/planEngine/textos'
+import { sesionesSemana, resumenSemanaCorto, kmTotalSemana, nombreDistancia, fechaCorta, fechaLarga, etiquetaSemana } from '../../utils/planEngine/textos'
+import { kmCarreraLabel } from '../../utils/planAnswers'
 import { formatKm } from '../../utils/format'
 
 export const ETIQUETA_CLS = {
@@ -11,16 +14,37 @@ export const ETIQUETA_CLS = {
   bajamos: 'bg-app-purple/15 text-app-purple-light border-app-purple/30',
   carrera: 'bg-app-coral/15 text-app-coral border-app-coral/30',
   previa: 'bg-app-green-light/15 text-app-green-light border-app-green-light/30',
+  carrera_intermedia: 'bg-app-blue/20 text-app-blue-light border-app-blue-light/40',
 }
 
-export function EtiquetaChip({ etiqueta, className = '' }) {
-  const texto = etiquetaLabel(etiqueta)
+export function EtiquetaChip({ semana, className = '' }) {
+  const texto = etiquetaSemana(semana)
   if (!texto) return null
-  return <span className={`inline-block max-w-full text-[11px] font-medium leading-tight rounded-md px-2 py-0.5 border break-words ${ETIQUETA_CLS[etiqueta] ?? ''} ${className}`}>{texto}</span>
+  return <span className={`inline-block max-w-full text-[11px] font-medium leading-tight rounded-md px-2 py-0.5 border break-words ${ETIQUETA_CLS[semana.etiqueta] ?? ''} ${className}`}>{texto}</span>
+}
+
+// Botón para borrar una carrera intermedia, con confirmación en la misma fila.
+function BorrarCarrera({ onBorrar }) {
+  const [confirmar, setConfirmar] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const borrar = async () => {
+    setBusy(true); setError('')
+    try { await onBorrar() } catch { setError('No pudimos borrarla. Probá de nuevo.'); setBusy(false) }
+  }
+  if (!confirmar) return <button type="button" onClick={() => setConfirmar(true)} className="text-app-muted text-xs underline mt-0.5">Borrar carrera</button>
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs">
+      <span className="text-app-text">¿Borrar esta carrera?</span>
+      <button type="button" onClick={borrar} disabled={busy} className="text-app-coral underline">{busy ? 'Borrando...' : 'Sí, borrar'}</button>
+      {!busy && <button type="button" onClick={() => setConfirmar(false)} className="text-app-muted underline">No</button>}
+      {error && <span className="text-app-coral w-full">{error}</span>}
+    </div>
+  )
 }
 
 // Lista de sesiones de una semana. Con conCirculo, cada fila lleva un círculo que se tilda cuando está hecha.
-export function SesionesLista({ sesiones, conCirculo = false }) {
+export function SesionesLista({ sesiones, conCirculo = false, today = null, onBorrarCarrera = null }) {
   return (
     <ul className="space-y-2">
       {sesiones.map((s, i) => (
@@ -34,6 +58,10 @@ export function SesionesLista({ sesiones, conCirculo = false }) {
           <div className="min-w-0">
             <p className={`text-sm font-medium break-words ${s.hecha ? 'text-app-muted line-through' : 'text-app-text'}`}>{s.titulo}</p>
             {s.detalle && <p className="text-app-muted text-xs break-words">{s.detalle}</p>}
+            {s.nota && <p className="text-app-amber text-xs break-words">{s.nota}</p>}
+            {s.tipo === 'carrera_intermedia' && onBorrarCarrera && s.carreraId && (!today || !s.fecha || s.fecha > today) && (
+              <BorrarCarrera onBorrar={() => onBorrarCarrera(s.carreraId)} />
+            )}
           </div>
         </li>
       ))}
@@ -49,13 +77,16 @@ function BarraProgreso({ semanas, today, fechaCarrera }) {
   const pos = (d) => `${Math.min(100, Math.max(0, (daysBetween(inicio, d) / total) * 100))}%`
   const hito = semanas.find(s => s.etiqueta === 'practica_21k')
   const hitoFecha = hito ? addDays(hito.lunes, 6) : null
+  // Carreras intermedias que todavía no pasaron.
+  const carreras = semanas.flatMap(s => s.corridas.filter(c => c.tipo === 'carrera_intermedia' && c.fecha && c.fecha >= today))
   return (
     <div className="space-y-2">
       <div className="px-1.5">
         <div className="relative h-2 rounded-full bg-white/10" role="img"
-          aria-label={`Hoy, ${fechaCorta(today)}${hito ? `; 21K de práctica, ${fechaCorta(hitoFecha)}` : ''}; carrera, ${fechaCorta(fechaCarrera)}`}>
+          aria-label={`Hoy, ${fechaCorta(today)}${hito ? `; 21K de práctica, ${fechaCorta(hitoFecha)}` : ''}${carreras.map(c => `; carrera ${kmCarreraLabel(c.km)}, ${fechaCorta(c.fecha)}`).join('')}; carrera, ${fechaCorta(fechaCarrera)}`}>
           <div className="absolute inset-y-0 left-0 rounded-full bg-app-purple" style={{ width: pos(today) }} />
           {hito && <span className="absolute top-1/2 w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-app-gold border-2 border-app-surface" style={{ left: pos(hitoFecha) }} />}
+          {carreras.map(c => <span key={c.carreraId || c.fecha} className="absolute top-1/2 w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-app-blue-light border-2 border-app-surface" style={{ left: pos(c.fecha) }} />)}
           <span className="absolute top-1/2 w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-app-coral border-2 border-app-surface" style={{ left: '100%' }} />
           <span className="absolute top-1/2 w-1 h-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-app-text" style={{ left: pos(today) }} />
         </div>
@@ -63,6 +94,9 @@ function BarraProgreso({ semanas, today, fechaCarrera }) {
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-app-muted">
         <span className="flex items-center gap-1"><span className="w-1 h-3 rounded-full bg-app-text" />Hoy</span>
         {hito && <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-app-gold" />21K de práctica · {fechaCorta(hitoFecha)}</span>}
+        {carreras.map(c => (
+          <span key={c.carreraId || c.fecha} className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-app-blue-light" />{String(c.nombre ?? '').trim() || `Carrera ${kmCarreraLabel(c.km)}`} · {fechaCorta(c.fecha)}</span>
+        ))}
         <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-app-coral" />Carrera · {fechaCorta(fechaCarrera)}</span>
       </div>
     </div>
@@ -78,19 +112,19 @@ function faltanTexto(today, fechaCarrera) {
 }
 
 // Fila plegable de una semana (próximas y anteriores): al tocarla se despliega su lista de sesiones, sin círculos.
-function SemanaFila({ semana, respuestas, derecha }) {
+function SemanaFila({ semana, respuestas, derecha, today, onBorrarCarrera }) {
   return (
     <details className="group bg-app-surface rounded-xl border border-white/5 min-w-0">
       <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer px-3 py-2.5 flex items-start justify-between gap-2 min-w-0">
         <div className="min-w-0">
           <p className="text-app-text text-sm font-semibold">Sem {semana.n} · {fechaCorta(semana.lunes)}</p>
           <p className="text-app-muted text-xs break-words">{derecha ?? resumenSemanaCorto(semana)}</p>
-          {semana.etiqueta && <EtiquetaChip etiqueta={semana.etiqueta} className="mt-1" />}
+          {semana.etiqueta && <EtiquetaChip semana={semana} className="mt-1" />}
         </div>
         <ChevronDown size={18} className="shrink-0 mt-0.5 text-app-muted transition-transform group-open:rotate-180" />
       </summary>
       <div className="px-3 pb-3 pt-1 border-t border-white/5 space-y-2">
-        <SesionesLista sesiones={sesionesSemana(semana, respuestas)} />
+        <SesionesLista sesiones={sesionesSemana(semana, respuestas)} today={today} onBorrarCarrera={onBorrarCarrera} />
         <p className="text-app-muted text-xs">{pie(semana)}</p>
       </div>
     </details>
@@ -99,7 +133,10 @@ function SemanaFila({ semana, respuestas, derecha }) {
 
 // Pantalla /plan: encabezado (distancia, semanas que faltan y barra de progreso), la tarjeta "Esta semana" con lo que
 // toca y lo hecho, las próximas semanas y, plegadas al final, las anteriores. Solo lectura.
-export default function PlanView({ plan, today, workouts = [], onBack, onEditar }) {
+export default function PlanView({ plan, today, workouts = [], onBack, onEditar, onAgregarCarrera = null, onBorrarCarrera = null, agregarAbierto = false }) {
+  const [agregando, setAgregando] = useState(agregarAbierto)
+  const [guardando, setGuardando] = useState(false)
+  const [errorCarrera, setErrorCarrera] = useState('')
   const f = plan?.factibilidad ?? {}
   const respuestas = plan?.respuestas ?? null
   const semanas = plan?.semanas ?? []
@@ -109,6 +146,12 @@ export default function PlanView({ plan, today, workouts = [], onBack, onEditar 
   const anteriores = semanas.filter(s => s.lunes < lunesHoy).reverse()
   const fechaCarrera = f.fechaCarrera ?? respuestas?.fechaObjetivo ?? null
   const progreso = actual ? progresoSemana(actual, workouts, respuestas) : null
+  const agregarCarrera = async (oc) => {
+    setGuardando(true); setErrorCarrera('')
+    try { await onAgregarCarrera(oc); setAgregando(false) }
+    catch { setErrorCarrera('No pudimos guardar. Revisá tu conexión e intentá de nuevo.') }
+    finally { setGuardando(false) }
+  }
 
   return (
     <div className="min-h-screen bg-app-bg">
@@ -130,16 +173,23 @@ export default function PlanView({ plan, today, workouts = [], onBack, onEditar 
           </div>
         )}
 
+        {onAgregarCarrera && respuestas && (agregando ? (
+          <OtraCarreraForm respuestas={respuestas} today={today} otras={respuestas.otrasCarreras ?? []} busy={guardando} error={errorCarrera}
+            onGuardar={agregarCarrera} onCancelar={() => { setAgregando(false); setErrorCarrera('') }} />
+        ) : (
+          <Button variant="secondary" size="md" className="w-full" onClick={() => setAgregando(true)}>Agregar carrera</Button>
+        ))}
+
         {actual && (
           <section aria-label="Esta semana" className="rounded-2xl p-4 border border-app-purple bg-app-purple/10 space-y-3 min-w-0">
             <div className="flex items-start justify-between gap-2 min-w-0">
               <div className="min-w-0">
                 <h2 className="text-app-text text-lg font-bold">Esta semana</h2>
-                {actual.etiqueta && <EtiquetaChip etiqueta={actual.etiqueta} className="mt-1" />}
+                {actual.etiqueta && <EtiquetaChip semana={actual} className="mt-1" />}
               </div>
               <p className="shrink-0 text-app-text text-sm font-semibold">{progreso.hechas} de {progreso.total} hechas</p>
             </div>
-            <SesionesLista sesiones={progreso.sesiones} conCirculo />
+            <SesionesLista sesiones={progreso.sesiones} conCirculo today={today} onBorrarCarrera={onBorrarCarrera} />
             <p className="text-app-muted text-xs">{pie(actual)}</p>
           </section>
         )}
@@ -147,7 +197,7 @@ export default function PlanView({ plan, today, workouts = [], onBack, onEditar 
         {proximas.length > 0 && (
           <div className="space-y-2">
             <h2 className="text-app-text text-base font-semibold">Próximas semanas</h2>
-            {proximas.map(s => <SemanaFila key={s.lunes} semana={s} respuestas={respuestas} />)}
+            {proximas.map(s => <SemanaFila key={s.lunes} semana={s} respuestas={respuestas} today={today} onBorrarCarrera={onBorrarCarrera} />)}
           </div>
         )}
 

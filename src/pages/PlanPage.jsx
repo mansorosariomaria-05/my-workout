@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { useAuthContext } from '../context/AuthContext'
 import { usePlan } from '../hooks/usePlan'
 import { useWorkouts } from '../hooks/useWorkouts'
-import { generarYGuardar } from '../services/planSync'
+import { generarYGuardar, guardarRespuestasYGenerar } from '../services/planSync'
 import { tienePlanGenerado, necesitaRegenerar } from '../utils/planEngine'
 import { getTodayLocal } from '../utils/dates'
 import PlanView from '../components/plan/PlanView'
@@ -25,6 +25,14 @@ export default function PlanPage() {
     generarYGuardar({ uid: user.uid, plan, workouts, today: getTodayLocal() }).then(setPlan).catch(() => setFallo(true))
   }, [loaded, loading, pendiente, plan, workouts, user?.uid, setPlan])
 
+  // Agregar o borrar una carrera intermedia: actualiza las respuestas y regenera desde la semana actual (las semanas
+  // pasadas no cambian).
+  const guardarCarreras = async (lista) => {
+    const { plan: nuevo } = await guardarRespuestasYGenerar({ uid: user.uid, respuestas: { ...plan.respuestas, otrasCarreras: lista }, workouts, today: getTodayLocal(), previo: plan })
+    setPlan(nuevo)
+  }
+  const otras = plan?.respuestas?.otrasCarreras ?? []
+
   const cargando = <div className="min-h-[60vh] flex items-center justify-center"><div className="text-app-muted text-sm animate-pulse-slow">Cargando…</div></div>
   if (!plan && !loaded) return cargando
   if (pendiente && !regenerado.current && (!loaded || loading)) return cargando
@@ -32,6 +40,8 @@ export default function PlanPage() {
   if (!tienePlanGenerado(plan)) return pendiente ? cargando : <Navigate to="/" replace />
   return (
     <PlanView plan={plan} today={getTodayLocal()} workouts={workouts} onBack={() => navigate('/')}
+      onAgregarCarrera={(oc) => guardarCarreras([...otras, oc])}
+      onBorrarCarrera={(id) => guardarCarreras(otras.filter(x => x.id !== id))}
       onEditar={() => navigate('/plan/cuestionario', { state: { from: '/plan' } })} />
   )
 }

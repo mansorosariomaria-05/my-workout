@@ -2,11 +2,12 @@ import { useState, useEffect } from 'react'
 import Button from '../ui/Button'
 import DateInput from '../ui/DateInput'
 import { addDays } from '../../utils/weeks'
+import OtraCarreraForm from './OtraCarreraForm'
 import {
   OBJETIVOS, HORIZONTES, DIAS, MINUTOS, TIPOS_RUTINA, NIVELES, EQUIPAMIENTO, ACTIVIDAD_TIPOS, CLASES, DISTANCIAS_CARRERA,
   DISTANCIAS_RECIENTE, CARDIO_PREFERIDO, MAX_SECUNDARIOS, STEP_TEXT, COMBINACION_NOTA, REVIEW_LABEL,
   planSteps, validateStep, validateRespuestas, mostrarNotaCombinacion, emptyCarrera, sortDias, partsToHms,
-  hmsToParts, stepSummary,
+  hmsToParts, stepSummary, otraCarreraTexto,
 } from '../../utils/planAnswers'
 
 // Cuestionario "Generar plan": una pregunta por pantalla (mismo diseño, barra de progreso y botón volver que
@@ -67,6 +68,7 @@ export default function PlanWizard({ initial, baseline = null, today, startStep 
   const [touched, setTouched] = useState({})
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [agregandoCarrera, setAgregandoCarrera] = useState(false)
 
   const steps = planSteps(r)
   const isReview = step === REVIEW
@@ -315,6 +317,26 @@ export default function PlanWizard({ initial, baseline = null, today, startStep 
           ))}
         </div>
       )
+      case 'otrasCarreras': {
+        const lista = r.otrasCarreras ?? []
+        return (
+          <div className="space-y-3">
+            {lista.map(oc => (
+              <div key={oc.id} className="bg-app-surface rounded-xl px-3 py-2.5 flex items-center justify-between gap-3 border border-white/5 min-w-0">
+                <p className="text-app-text text-sm min-w-0 break-words">{otraCarreraTexto(oc)}</p>
+                <button type="button" onClick={() => update({ otrasCarreras: lista.filter(x => x.id !== oc.id) })} className="text-app-muted text-xs underline shrink-0">Quitar</button>
+              </div>
+            ))}
+            {agregandoCarrera ? (
+              <OtraCarreraForm respuestas={r} today={today} otras={lista} onCancelar={() => setAgregandoCarrera(false)}
+                onGuardar={(oc) => { update({ otrasCarreras: [...lista, oc].sort((a, b) => (a.fecha < b.fecha ? -1 : 1)) }); setAgregandoCarrera(false) }} />
+            ) : (
+              <Button variant="secondary" size="md" className="w-full" onClick={() => setAgregandoCarrera(true)}>+ Agregar carrera</Button>
+            )}
+            {!lista.length && !agregandoCarrera && <p className="text-app-muted/70 text-xs text-center">Si no tenés ninguna, seguí.</p>}
+          </div>
+        )
+      }
       case 'cardioPreferido': return (
         <div className="grid grid-cols-2 gap-2">
           {CARDIO_PREFERIDO.map(o => (

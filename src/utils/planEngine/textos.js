@@ -1,6 +1,7 @@
 import { formatKm } from '../format'
 import { formatRitmo } from './ritmos'
-import { RITMO_TEXTO_SIN_DATOS } from './constantes'
+import { RITMO_TEXTO_SIN_DATOS, ETIQUETA_LABEL } from './constantes'
+import { kmCarreraLabel } from '../planAnswers'
 
 // Textos de las pantallas del plan (/plan, /plan/plazo y la tarjeta del Inicio). Lenguaje simple: nunca nombres de
 // fases ni términos técnicos (ver TERMINOS_PROHIBIDOS). Solo presentación: no cambia el plan.
@@ -22,6 +23,19 @@ export const nombreDistancia = (d, forma = 'nombre') => DISTANCIA_NOMBRE[d]?.[fo
 // 'YYYY-MM-DD' → 'DD/MM' y 'DD/MM/AAAA'.
 export const fechaCorta = (s) => { if (!s) return ''; const [, m, d] = s.split('-'); return `${d}/${m}` }
 export const fechaLarga = (s) => (s ? s.split('-').reverse().join('/') : '')
+const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+// 'YYYY-MM-DD' → 'sábado 07/03'.
+export const diaYFecha = (s) => { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); return `${DIAS_SEMANA[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${fechaCorta(s)}` }
+
+// Etiqueta de una semana para mostrar. La de una carrera intermedia lleva su nombre o su distancia: "Carrera: 10K".
+export function etiquetaSemana(s) {
+  if (!s?.etiqueta) return null
+  if (s.etiqueta === 'carrera_intermedia') {
+    const c = (s.corridas ?? []).find(x => x.tipo === 'carrera_intermedia')
+    return `Carrera: ${String(c?.nombre ?? '').trim() || kmCarreraLabel(c?.km)}`
+  }
+  return ETIQUETA_LABEL[s.etiqueta] ?? null
+}
 
 // "entre 6:30 y 6:50 por km" o "a ritmo cómodo, que puedas hablar".
 export const ritmoRango = (c) => (c?.ritmoMin && c?.ritmoMax
@@ -32,7 +46,7 @@ const PRINCIPALES = ['larga', 'competencia', 'practica_21k']
 export const esPrincipal = (tipo) => PRINCIPALES.includes(tipo)
 // Tipos de corrida para mostrar: los de las semanas pasadas del motor 1 (suave, tempo, intervalos, regenerativo,
 // ritmo_carrera) se muestran como corrida corta.
-export const tipoVisible = (tipo) => (esPrincipal(tipo) || tipo === 'caminar_trotar' ? tipo : 'corta')
+export const tipoVisible = (tipo) => (esPrincipal(tipo) || tipo === 'caminar_trotar' || tipo === 'carrera_intermedia' ? tipo : 'corta')
 
 // Sesiones de gimnasio de una semana (las semanas pasadas del motor 1 tienen fuerza en lugar de gimnasio).
 export const gimnasioSemana = (s) => s?.gimnasio ?? { sesiones: s?.fuerza?.sesiones ?? 0, enfoque: s?.fuerza?.enfoque ?? null, combinadas: 0 }
@@ -42,6 +56,15 @@ function corridaSesion(c) {
   const km = Number(c.km) || 0
   if (tipo === 'caminar_trotar') return { tipo, km, titulo: `Caminar y trotar · ${c.minutos} min`, detalle: c.nota ?? '' }
   if (tipo === 'competencia') return { tipo, km, titulo: `Carrera · ${formatKm(km)}`, detalle: c.fecha ? `el ${fechaCorta(c.fecha)}` : '' }
+  if (tipo === 'carrera_intermedia') {
+    const nombre = String(c.nombre ?? '').trim()
+    return {
+      tipo, km, carreraId: c.carreraId ?? null, fecha: c.fecha ?? null,
+      titulo: `Carrera · ${formatKm(km)}`,
+      detalle: [diaYFecha(c.fecha), nombre].filter(Boolean).join(' · '),
+      proxima: `Carrera ${kmCarreraLabel(km)} · ${diaYFecha(c.fecha)}`,
+    }
+  }
   const nombre = { corta: 'Corrida corta', larga: 'Corrida larga', practica_21k: '21K de práctica' }[tipo]
   return { tipo, km, titulo: `${nombre} · ${formatKm(km)}`, detalle: ritmoRango(c) }
 }
@@ -58,7 +81,8 @@ export function sesionesSemana(semana, respuestas) {
     out.push({ tipo: 'gimnasio', titulo: 'Gimnasio', detalle: `${rutina}${n ? ` · ${n} ejercicios` : ''}${combinada ? ' + corrida corta después' : ''}`, combinada })
   }
   const corridas = semana?.corridas ?? []
-  for (const c of corridas) if (!esPrincipal(c.tipo)) out.push(corridaSesion(c))
+  for (const c of corridas) if (!esPrincipal(c.tipo) && c.tipo !== 'carrera_intermedia') out.push(corridaSesion(c))
+  for (const c of corridas) if (c.tipo === 'carrera_intermedia') out.push({ ...corridaSesion(c), ...(semana.nota ? { nota: semana.nota } : {}) })
   for (const c of corridas) if (esPrincipal(c.tipo)) out.push(corridaSesion(c))
   return out
 }
@@ -81,6 +105,7 @@ export function resumenSemanaCorto(semana) {
     if (c.tipo === 'larga') partes.push(`larga ${formatKm(c.km)}`)
     if (c.tipo === 'practica_21k') partes.push(`21K de práctica ${formatKm(c.km)}`)
     if (c.tipo === 'competencia') partes.push(`carrera ${formatKm(c.km)}`)
+    if (c.tipo === 'carrera_intermedia') partes.push(`carrera ${kmCarreraLabel(c.km)}`)
   }
   return partes.join(' · ')
 }

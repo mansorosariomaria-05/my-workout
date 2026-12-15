@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { progresoSemana, proximaSesion } from './progresoSemana'
-import { sesionesSemana, resumenSemanaCorto, kmTotalSemana, ritmoRango, nombreDistancia } from './textos'
+import { sesionesSemana, resumenSemanaCorto, kmTotalSemana, ritmoRango, nombreDistancia, etiquetaSemana } from './textos'
 import { formatKm } from '../format'
 
 const LUNES = '2026-12-14'
@@ -91,5 +91,36 @@ describe('progresoSemana', () => {
   it('semana completa: sin próxima sesión', () => {
     const c = semana([corta(5), larga(10)], { sesiones: 1, combinadas: 1 })
     expect(proximaSesion(progresoSemana(c, [fuerza('2026-12-14'), run('2026-12-14', 5), run('2026-12-19', 10)], R))).toBe(null)
+  })
+})
+
+describe('carrera intermedia en la semana', () => {
+  const rc = (km, nombre = null) => ({ tipo: 'carrera_intermedia', km, ritmoMin: null, ritmoMax: null, fecha: '2026-12-19', carreraId: 'a', nombre })
+  const s = semana([corta(5), rc(10, 'Carrera del parque'), larga(12)], { sesiones: 1, enfoque: 'pesada', combinadas: 1 }, { etiqueta: 'carrera_intermedia', tipo: 'liviana' })
+  it('fila propia con distancia, día y nombre; etiqueta y resumen', () => {
+    const fila = sesionesSemana(s, R).find(x => x.tipo === 'carrera_intermedia')
+    expect(fila).toMatchObject({ titulo: `Carrera · ${formatKm(10)}`, detalle: 'sábado 19/12 · Carrera del parque', proxima: 'Carrera 10K · sábado 19/12' })
+    expect(sesionesSemana(s, R).map(x => x.tipo)).toEqual(['gimnasio', 'corta', 'carrera_intermedia', 'larga'])
+    expect(etiquetaSemana(s)).toBe('Carrera: Carrera del parque')
+    expect(etiquetaSemana({ ...s, corridas: [rc(21.1)] })).toBe('Carrera: 21K')
+    expect(etiquetaSemana({ etiqueta: 'liviana' })).toBe('Semana liviana')
+    expect(resumenSemanaCorto(s)).toBe(`1 gimnasio · corta ${formatKm(5)} · carrera 10K · larga ${formatKm(12)}`)
+  })
+  it('la nota de la semana va en la fila de la carrera', () => {
+    const fila = sesionesSemana({ ...s, nota: 'Es más larga que lo que venís corriendo: tomala tranquila' }, R).find(x => x.tipo === 'carrera_intermedia')
+    expect(fila.nota).toBe('Es más larga que lo que venís corriendo: tomala tranquila')
+  })
+  it('la tilda una corrida con runType competencia, aunque sea corta', () => {
+    expect(hechas(progresoSemana(s, [{ ...run('2026-12-19', 6), runType: 'competencia' }], R))).toBe('0010')
+  })
+  it('o una que mida al menos el 80 % de la carrera; las demás siguen las reglas de siempre', () => {
+    expect(hechas(progresoSemana(s, [run('2026-12-19', 8)], R))).toBe('0010')
+    expect(hechas(progresoSemana(s, [run('2026-12-19', 7.9)], R))).toBe('0100')
+    expect(hechas(progresoSemana(s, [run('2026-12-16', 5), run('2026-12-19', 10), run('2026-12-20', 12)], R))).toBe('0111')
+  })
+  it('sin corridas no se tilda; próxima sesión de la carrera', () => {
+    const p = progresoSemana(s, [fuerza('2026-12-14'), run('2026-12-15', 5)], R)
+    expect(hechas(p)).toBe('1100')
+    expect(proximaSesion(p).proxima).toBe('Carrera 10K · sábado 19/12')
   })
 })

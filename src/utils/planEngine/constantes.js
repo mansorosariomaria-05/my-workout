@@ -103,7 +103,7 @@ export const FASE_LABEL = {
   previa: 'Empezar a correr', base: 'Base', construccion: 'Construcción', pico: 'Pico', taper: 'Taper', carrera: 'Semana de la carrera',
 }
 export const CORRIDA_LABEL = {
-  corta: 'Corrida corta', larga: 'Corrida larga', competencia: 'Carrera', practica_21k: '21K de práctica', caminar_trotar: 'Caminar y trotar',
+  corta: 'Corrida corta', larga: 'Corrida larga', competencia: 'Carrera', carrera_intermedia: 'Carrera', practica_21k: '21K de práctica', caminar_trotar: 'Caminar y trotar',
 }
 export const ETIQUETA_LABEL = {
   liviana: 'Semana liviana',
@@ -111,4 +111,10 @@ export const ETIQUETA_LABEL = {
   bajamos: 'Bajamos la carga para llegar descansada',
   carrera: 'Semana de la carrera',
   previa: 'Empezar a correr',
+  carrera_intermedia: 'Carrera', // en pantalla: "Carrera: 10K" o el nombre que puso la usuaria (textos.js)
 }
+
+// Carreras intermedias (respuestas.otrasCarreras) [C]: su semana es liviana; con 21K o más, la siguiente también.
+// Antes, la larga sube para llegar al menos a distancia / 1,10 (siempre con el tope del 10 %).
+export const CARRERA_LARGA_DESPUES_KM = 21
+export const NOTA_CARRERA_SIN_PREPARACION = 'Es más larga que lo que venís corriendo: tomala tranquila'

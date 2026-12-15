@@ -6,6 +6,7 @@ import PlanCard from '../inicio/PlanCard.jsx'
 import PlanWizard from './PlanWizard.jsx'
 import PlanView from './PlanView.jsx'
 import PlazoView from './PlazoView.jsx'
+import OtraCarreraForm from './OtraCarreraForm.jsx'
 import { generarPlan, planGeneradoDoc } from '../../utils/planEngine/index.js'
 import { TERMINOS_PROHIBIDOS, fechaCorta } from '../../utils/planEngine/textos.js'
 import { formatKm } from '../../utils/format.js'
@@ -185,8 +186,8 @@ describe('PlanWizard', () => {
     expect(html).toContain('1 / 10')
     expect(html).toContain('Salir')
   })
-  it('con carrera las preguntas suben a 14 y la nota de combinación aparece en secundarios', () => {
-    expect(wizard({ initial: full })).toContain('1 / 14')
+  it('con carrera las preguntas suben a 15 y la nota de combinación aparece en secundarios', () => {
+    expect(wizard({ initial: full })).toContain('1 / 15')
     const html = wizard({ initial: full, startStep: 'objetivosSecundarios' })
     expect(html).toContain('Tu objetivo principal manda; el secundario se suma sin competir con él.')
   })
@@ -206,7 +207,7 @@ describe('PlanWizard', () => {
     expect(html).toContain('Correr una carrera')
     expect(html).toContain('12/04/2027')
     expect(html).toContain('Mar · Jue · Dom')
-    expect((html.match(/>Editar</g) ?? []).length).toBe(14)
+    expect((html.match(/>Editar</g) ?? []).length).toBe(15)
     expect(html).toContain('Sesiones de fuerza')
     expect(html).toContain('Dividido')
     expect(html).toMatch(/<button[^>]*>Guardar respuestas<\/button>/)
@@ -241,7 +242,7 @@ describe('PlanWizard: organización de la fuerza', () => {
     const html = wizard({ initial: full, startStep: 'tipoRutina' })
     expect(html).toContain('¿Cómo te gusta organizar tus sesiones de fuerza?')
     for (const t of ['Cuerpo completo', 'Tren inferior y superior en cada sesión', 'Dividido', 'Algunos días tren inferior y otros superior', 'Me da igual', 'El plan elige según tus días']) expect(html).toContain(t)
-    expect(html).toContain('6 / 14')
+    expect(html).toContain('6 / 15')
   })
   it('respuestas viejas sin el campo: la tarjeta del Inicio no cambia', () => {
     const vieja = { ...full }
@@ -282,5 +283,90 @@ describe('pantallas del plan: sin términos técnicos', () => {
     pantallas.push(renderToStaticMarkup(h(PlazoView, { factibilidad: plazo.factibilidad, preview: generarPlan({ respuestas: { ...plazo.respuestas, aceptaRiesgo: true }, workouts: [], today: TODAY }) })))
     for (const html of pantallas) expect(prohibido(visible(html))).toEqual([])
     expect(pantallas.length).toBeGreaterThan(100)
+  })
+})
+
+describe('carreras intermedias en las pantallas', () => {
+  const conCarreras = (otras, today = TODAY) => {
+    const respuestas = { ...full, otrasCarreras: otras }
+    return { ...planDoc(respuestas), ...planGeneradoDoc(generarPlan({ respuestas, workouts: [], today })) }
+  }
+  const view = (plan, today = TODAY, extra = {}) => renderToStaticMarkup(h(PlanView, { plan, today, workouts: [], onBack: () => {}, onEditar: () => {}, onAgregarCarrera: async () => {}, onBorrarCarrera: async () => {}, ...extra }))
+  const DIEZ = { id: 'a', fecha: '2026-12-19', distanciaKm: 10, nombre: null }
+  const QUINCE = { id: 'b', fecha: '2027-02-13', distanciaKm: 15, nombre: 'Quince del río' }
+
+  it('paso del cuestionario: lista con "Quitar", botón para agregar y resumen en la revisión', () => {
+    const r = { ...full, otrasCarreras: [QUINCE] }
+    const html = wizard({ initial: r, startStep: 'otrasCarreras' })
+    expect(html).toContain('¿Tenés otras carreras antes?')
+    expect(html).toContain('15 / 15')
+    expect(html).toContain('Quince del río · 15K · 13/02/2027')
+    expect(html).toContain('Quitar')
+    expect(html).toContain('+ Agregar carrera')
+    const rev = wizard({ initial: r, startStep: 'revision' })
+    expect(rev).toContain('Otras carreras')
+    expect(rev).toContain('Quince del río · 15K · 13/02/2027')
+    expect(wizard({ initial: full, startStep: 'revision' })).toContain('Ninguna')
+  })
+  it('formulario: fecha, distancias 5K / 10K / 21K / Otra, nombre y guardar', () => {
+    const html = renderToStaticMarkup(h(OtraCarreraForm, { respuestas: full, today: TODAY, otras: [], onGuardar: () => {}, onCancelar: () => {} }))
+    expect(html).toContain('aria-label="Fecha de la carrera"')
+    expect(html).toContain('max="2027-03-22"') // 3 semanas antes del 12/04
+    for (const d of ['>5K<', '>10K<', '>21K<', '>Otra<']) expect(html).toContain(d)
+    expect(html).toContain('placeholder="Nombre (opcional)"')
+    expect(html).toContain('Guardar carrera')
+    expect(html).toContain('Cancelar')
+  })
+  it('/plan: botón "Agregar carrera" debajo del encabezado y el formulario al abrirlo', () => {
+    const doc = carreraDoc()
+    const html = view(doc)
+    expect(html.indexOf('Agregar carrera')).toBeGreaterThan(html.indexOf('Faltan '))
+    expect(html.indexOf('Agregar carrera')).toBeLessThan(html.indexOf('aria-label="Esta semana"'))
+    expect(view(doc, TODAY, { agregarAbierto: true })).toContain('Guardar carrera')
+    expect(renderToStaticMarkup(h(PlanView, { plan: doc, today: TODAY }))).not.toContain('Agregar carrera')
+  })
+  it('esta semana: la carrera es una fila más, con fecha, nombre y "Borrar carrera"; marca en la barra', () => {
+    const doc = conCarreras([{ ...DIEZ, nombre: 'Carrera del parque' }, QUINCE])
+    const html = view(doc)
+    const sec = html.slice(html.indexOf('aria-label="Esta semana"'), html.indexOf('Próximas semanas'))
+    expect(sec).toContain('Carrera: Carrera del parque')
+    expect(sec).toContain('Carrera · ' + formatKm(10))
+    expect(sec).toContain('sábado 19/12 · Carrera del parque')
+    expect(sec).toContain('Borrar carrera')
+    expect(sec).toContain('0 de 4 hechas')
+    expect(html).toContain('; carrera 10K, 19/12; carrera 15K, 13/02;')
+    expect(html).toContain('Quince del río · 13/02')
+  })
+  it('próximas semanas: "carrera 15K" en el resumen y la etiqueta con el nombre', () => {
+    const html = view(conCarreras([QUINCE]))
+    const prox = html.slice(html.indexOf('Próximas semanas'))
+    expect(prox).toMatch(/Sem \d+ · 08\/02/)
+    expect(prox).toContain('carrera 15K')
+    expect(prox).toContain('Carrera: Quince del río')
+  })
+  it('una carrera que ya pasó no se puede borrar ni marca la barra', () => {
+    const doc = conCarreras([DIEZ])
+    const html = view(doc, '2026-12-20')
+    expect(html).not.toContain('Borrar carrera')
+    expect(html).not.toContain('carrera 10K, 19/12')
+  })
+  it('Inicio: "Próxima: Carrera 10K · sábado 19/12" cuando la próxima sesión es la carrera', () => {
+    const doc = conCarreras([DIEZ])
+    const w = [{ type: 'fuerza', date: '2026-12-14' }, { type: 'fuerza', date: '2026-12-15' }, run('2026-12-16', 5)]
+    const html = renderToStaticMarkup(h(PlanCard, { plan: doc, today: TODAY, workouts: w, onOpen: () => {} }))
+    expect(html).toContain('Próxima: Carrera 10K · sábado 19/12')
+    expect(html).toContain('Carrera: 10K')
+  })
+  it('sin términos técnicos con carreras intermedias', () => {
+    const visible = (x) => x.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ')
+    const doc = conCarreras([DIEZ, QUINCE])
+    for (const s of doc.semanas) {
+      for (const html of [view(doc, s.lunes), renderToStaticMarkup(h(PlanCard, { plan: doc, today: s.lunes, workouts: [], onOpen: () => {} }))]) {
+        const t = visible(html)
+        for (const term of TERMINOS_PROHIBIDOS) expect(new RegExp('(^|[^a-záéíóúüñ])' + term + '([^a-záéíóúüñ]|$)', 'i').test(t), term).toBe(false)
+      }
+    }
+    const form = visible(renderToStaticMarkup(h(OtraCarreraForm, { respuestas: full, today: TODAY, onGuardar: () => {} })))
+    for (const term of TERMINOS_PROHIBIDOS) expect(form.toLowerCase()).not.toMatch(new RegExp('(^|[^a-záéíóúüñ])' + term + '([^a-záéíóúüñ]|$)'))
   })
 })

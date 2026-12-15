@@ -972,7 +972,7 @@ export default function Inicio() {
             </div>
           </div>
         )}
-        <div className="mb-2"><PlanCard plan={plan} today={getTodayLocal()} onOpen={openPlan} /></div>
+        <div className="mb-2"><PlanCard plan={plan} today={getTodayLocal()} workouts={workouts} onOpen={openPlan} /></div>
         <div className="mb-2"><FraseDiariaCard workouts={workouts} /></div>
         <div className="mb-3"><WeekCalendar workouts={workouts} /></div>
         <div className="mb-2"><LastAndSuggestion workouts={workouts} /></div>

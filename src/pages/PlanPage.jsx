@@ -31,7 +31,7 @@ export default function PlanPage() {
   if (plan?.estado === 'plazo_insuficiente') return <Navigate to="/plan/plazo" replace />
   if (!tienePlanGenerado(plan)) return pendiente ? cargando : <Navigate to="/" replace />
   return (
-    <PlanView plan={plan} today={getTodayLocal()} onBack={() => navigate('/')}
+    <PlanView plan={plan} today={getTodayLocal()} workouts={workouts} onBack={() => navigate('/')}
       onEditar={() => navigate('/plan/cuestionario', { state: { from: '/plan' } })} />
   )
 }

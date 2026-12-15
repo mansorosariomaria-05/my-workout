@@ -1,4 +1,4 @@
-Última actualización: 2026-12-15 · commit 74f0939
+Última actualización: 2026-12-15 · commit 9890577
 
 # Contexto técnico — My Workout
 
@@ -28,6 +28,7 @@ src/
   pages/                       # Wrappers finos de cada ruta
     Inicio.jsx                 # Home completa (~44 KB: tarjetas, sugerencia diaria, avisos y modales)
     Registro.jsx               # WorkoutWizard (lee location.state)
+    PlanCuestionario.jsx       # /plan/cuestionario (sin barra inferior): carga, borrador y guardado del cuestionario
     Rutinas.jsx                # → components/rutinas/RutinasPage.jsx
     Historial.jsx              # → components/historial/HistorialPage.jsx
     Progreso.jsx               # → components/progreso/ProgresoPage.jsx
@@ -70,6 +71,8 @@ src/
       BasicDataWizard.jsx      # Asistente de un paso por campo (onboarding y datos faltantes)
       MissingDataScreen.jsx    # Pide solo los datos básicos que faltan
     configuracion/ConfigPage.jsx
+    plan/PlanWizard.jsx        # Cuestionario "Generar plan": una pregunta por pantalla + revisión
+    inicio/PlanCard.jsx        # Tarjeta "Generar plan" / "Tu plan está en preparación" del Inicio
     SplashScreen.jsx
 
   context/
@@ -83,6 +86,7 @@ src/
     useDeload.js               # { isActive, shouldSuggestDeload }
     useExercises.js            # exercises.js + ejercicios propios
     useOnlineStatus.js
+    usePlan.js                 # data/plan con caché local (plan_cache_{uid})
 
   services/
     db.js                      # Todas las operaciones Firestore
@@ -92,6 +96,7 @@ src/
     exercises.js               # 110 ejercicios, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS, EXERCISE_ALIASES, canonicalExerciseId
     routines.js                # 5 rutinas pre-armadas
     frases.js                  # FRASES_PRE / FRASES_POST
+    clases.js                  # CLASES (registro de clase y actividades fijas del plan)
 
   utils/
     progression.js             # OBJETIVO_PARAMS, REP_RANGES, getRestTimer, getProgressionAdvice, Epley, bono por salto
@@ -116,6 +121,7 @@ src/
     exerciseUnit.js            # getExerciseUnit: 'reps' | 'secs'
     sessionDuration.js         # Duración real de la sesión de fuerza
     optionalFields.js          # Fatiga / duración sin cargar → null
+    planAnswers.js             # Cuestionario del plan: opciones, validaciones, condicionales, sync con el perfil, borrador
     workoutSave.js · draftQueue.js · draftResolution.js · workoutCache.js · withTimeout.js
     workoutOrder.js            # compareWorkoutsDesc: fecha y, a igual fecha, momento de creación
     profileLoad.js             # Estados de carga del perfil + screenFor
@@ -133,6 +139,7 @@ src/
 users/{uid}/
   data/profile           → perfil (ver tabla de campos)
   data/settings          → { deloadActive, deloadsCompleted, restTimerSeconds, coverUrl }
+  data/plan              → { version: 1, estado: 'respuestas', respuestas, actualizadoEl } (cuestionario; todavía no hay plan generado)
   data/achievements      → SIN USO desde 2026-12-14 (logros eliminados). Los datos quedan; nadie los lee ni escribe
   data/favorites         → { ids: [...] }   (sin UI: nadie lo lee ni escribe hoy)
   data/never             → { ids: [...] }   (se lee; no hay UI que lo escriba)
@@ -223,7 +230,7 @@ Fatiga y duraciones son opcionales: sin cargar se guardan `null` y ningún cálc
 | `diasSemana` | Sugerencia diaria (descanso), anillo de Inicio, objetivo semanal de Progreso | 3 |
 | `lesiones` / `lesionesYes` | `FuerzaFlow`: aviso en cada ejercicio (`getLesionNotice`: texto real y `lesionesYes` no `false`) | sin aviso |
 
-Se siguen editando en Configuración ("Mi perfil") hasta que exista el plan.
+Desde el 15-12-2026 los escribe el **cuestionario del plan** al guardar (ver "Cuestionario del plan"): `diasSemana` (cantidad de días disponibles), `nivel` (`'principiante' | 'intermedio' | 'avanzado'`), `lesiones` + `lesionesYes` y `objetivo` (mapeo provisorio). Configuración ya no los edita. Quien todavía no respondió el cuestionario sigue con los valores de la tabla (o los que eligió antes en "Mi perfil").
 
 **Campos sin uso** (quedan en Firestore de perfiles viejos; la app no los lee ni los escribe): `objectives`, `tiposPreferidos`, `sesionesFuerzaObjetivo`, `equipamiento`, `pausa`. `tipoRutina` solo lo lee `getTrainedMusclesRecovery` (useWorkouts), que nadie llama.
 
@@ -238,13 +245,23 @@ Se siguen editando en Configuración ("Mi perfil") hasta que exista el plan.
 
 **Configuración** (`ConfigPage.jsx`):
 - **Mis datos** (arriba): nombre, sexo, fecha de nacimiento (con la edad calculada), peso y altura. Usa las mismas validaciones que el onboarding y guarda solo esos 5 campos.
-- **Mi perfil**: objetivo (lista de etiquetas), nivel (lista distinta a la del onboarding viejo), días por semana y lesiones (al cambiar el texto también escribe `lesionesYes`). Escribe solo los campos que cambiaron: un usuario nuevo sigue sin `nivel`, `objetivo` o `diasSemana` hasta que los elija.
+- **Plan**: botón "Editar respuestas del plan", que abre el cuestionario. La sección "Mi perfil" (objetivo, nivel, días por semana y lesiones) ya no existe.
 - Ya no edita objectives, tipos preferidos, sesiones de fuerza, tipo de rutina ni equipamiento.
 - Además: semana de descarga; segundos de descanso (`settings.restTimerSeconds`, que hoy nadie usa para el timer); exportar/importar JSON; cerrar sesión.
 
 **Settings**: `deloadActive`, `deloadsCompleted` (legacy: ya no se incrementa ni se lee), `restTimerSeconds` (default 90), `coverUrl` (sin uso).
 
 ---
+
+## Cuestionario del plan ("Generar plan")
+
+Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/PlanWizard.jsx`), fuera de `Layout` (sin barra inferior). Se abre desde la tarjeta del Inicio y desde Configuración → "Editar respuestas del plan"; al terminar o salir vuelve a donde estaba. **En este paso no se genera ningún plan**: solo se guardan las respuestas y se sincronizan campos del perfil.
+
+- Una pregunta por pantalla, con el diseño, la barra de progreso y el botón volver de `BasicDataWizard`. "Salir" deja el borrador.
+- Al final, "Revisá tus respuestas": todo resumido, con "Editar" en cada una. Recién ahí se guarda. Editando desde la revisión, "Volver al resumen" va a la próxima pregunta pendiente si el cambio sumó alguna.
+- Arranca con las respuestas guardadas. Si hay un borrador (`plan_draft_{uid}`, se escribe desde el primer cambio), ofrece "Continuar" o "Empezar de nuevo".
+- Preguntas (`respuestas.*`): `objetivoPrincipal` (9 opciones), `objetivosSecundarios` (hasta 2), plazo (`fechaObjetivo` / `horizonteSemanas`), `diasDisponibles`, `minutosPorSesion`, `nivel`, `equipamiento`, `lesiones`, `actividadesFijas`; `carrera` (4 pantallas) si el principal o un secundario es carrera; `cardioPreferido` si alguno es reducir_grasa. Detalle y validaciones: `LOGICA_TECNICA.md`.
+- Al guardar escribe `data/plan` y el perfil (`diasSemana`, `nivel`, `lesiones`, `lesionesYes`, `objetivo`). El `objetivo` del perfil sale de un **mapeo provisorio** (solo decide el descanso entre series) hasta que exista el motor del plan.
 
 ## Biblioteca de ejercicios (`data/exercises.js`)
 
@@ -337,9 +354,10 @@ Orden de arriba hacia abajo:
 2. Banner "Semana de descarga activa" (si `settings.deloadActive`).
 3. **StatsCards**: 2 tarjetas de 140 px. La primera es "Esta semana", un anillo de días entrenados que se llena con `diasSemana`; la segunda es "Racha semanal" (FlipCard, dorso "Tus mejores rachas").
 4. Banner de los lunes "Entrenaste el sábado…" (si hubo entrenamiento real el sábado; una vez por semana).
-5. **FraseDiariaCard**: frase pre o post entrenamiento del día.
-6. **WeekCalendar**: tira lunes–domingo.
-7. **LastAndSuggestion**: último entrenamiento + **DailySuggestionCard**.
+5. **PlanCard** (una fila, `mx-4`, dentro de un `mb-2`): sin respuestas, "Generar plan" + "Contanos tu objetivo y armamos tu semana"; con respuestas, "Tu plan está en preparación" + el objetivo principal + "Editar respuestas". Abre `/plan/cuestionario`.
+6. **FraseDiariaCard**: frase pre o post entrenamiento del día.
+7. **WeekCalendar**: tira lunes–domingo.
+8. **LastAndSuggestion**: último entrenamiento + **DailySuggestionCard**.
 
 Avisos/modales (`homeNotices.js`, uno por vez, cada uno una vez por carga de la app), en este orden de prioridad:
 1. Borrador en curso.
@@ -440,6 +458,8 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 | `weekly_summary_{lunes}` | Resumen semanal ya mostrado |
 | `saturday_banner_{lunes}` | Banner de sábado ya mostrado |
 | `post_frase_{fecha}` | Frase del día |
+| `plan_draft_{uid}` | Borrador del cuestionario del plan (`{ step, respuestas, savedAt }`) |
+| `plan_cache_{uid}` | Último `data/plan` leído o guardado (tarjeta del Inicio al instante) |
 
 ---
 
@@ -461,9 +481,9 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 
 ## Pendiente / no implementado
 
-- **Plan semanal**: no existe ni se genera los lunes. Solo hay sugerencia diaria calculada desde el historial.
+- **Generación del plan**: el cuestionario guarda las respuestas, pero todavía no se genera ningún plan (llega en el paso siguiente). Solo hay sugerencia diaria calculada desde el historial.
 - **Ubicación del cardio en la semana** y reglas de frecuencia por músculo/objetivo: no existen (solo la regla de balance de la sugerencia diaria).
-- **Filtrar por equipamiento**: ningún generador ni sugerencia filtra por equipo disponible (el onboarding ya no lo pide).
+- **Filtrar por equipamiento**: el cuestionario guarda `respuestas.equipamiento`, pero ningún generador ni sugerencia lo usa todavía (llega con la generación del plan).
 - **Uso de `fechaNacimiento`, `pesoKg` y `alturaCm`**: se piden y se guardan, pero ningún cálculo los usa todavía.
 - **Series y reps por objetivo** (`OBJETIVO_PARAMS.sets/reps`): no se aplican; solo el descanso.
 - **Favoritos y "nunca"**: no hay UI para marcarlos (la lista `never` se lee pero no se puede editar).

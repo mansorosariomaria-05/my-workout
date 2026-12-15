@@ -1,4 +1,4 @@
-Última actualización: 2026-12-15 · commit 74f0939
+Última actualización: 2026-12-15 · commit 9890577
 
 # Lógica Técnica — My Workout
 
@@ -29,6 +29,7 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
 22. Formato de números
 23. Pendiente / no implementado
 24. Deuda técnica detectada
+25. Cuestionario del plan
 
 ---
 
@@ -85,6 +86,7 @@ Rutas en `users/{uid}/…` (ver `CONTEXTO.md`). Todo pasa por `services/db.js`.
 - **`customExercises/{id}`**: `{ id: 'custom_' + Date.now(), name, muscle, group = muscle, level: 'C', equip: '', alt: '', custom: true }`. No tiene `pattern`, `unilateral` ni `unit`.
 - **`customRoutines/{id}`**: ordenadas por `createdAt` desc. Al leerlas se normalizan los alias (sección 21).
 - **`data/achievements`**: sin uso desde el 2026-12-14 (se eliminó el sistema de logros). Los documentos quedan en Firestore; la app no los lee ni los escribe.
+- **`data/plan`**: `{ version: 1, estado: 'respuestas', respuestas, actualizadoEl }` (sección 25). `getPlan` y `savePlanAnswers` (setDoc con merge; `actualizadoEl` = `serverTimestamp()`).
 - **`data/settings`**: `{ deloadActive, restTimerSeconds, coverUrl }` (+ `deloadsCompleted` legacy, que ya no se escribe ni se lee). Si no existe se usa `DEFAULT_SETTINGS` (`utils/profileLoad.js`): `{ deloadActive: false, restTimerSeconds: 90, coverUrl: '' }`.
 - **`data/profile`**: lo escriben `updateProfile` (solo los campos recibidos, `setDoc` merge) y `completeOnboarding`. Campos y lectores en `CONTEXTO.md`.
   - `inactividad = { motivo: 'enfermedad'|'lesion'|'estres'|'descanso'|'sin_respuesta', lastWorkoutDate, days, answeredAt }`.
@@ -124,7 +126,7 @@ Rutas en `users/{uid}/…` (ver `CONTEXTO.md`). Todo pasa por `services/db.js`.
   - `calcAge(fecha, today)`: años cumplidos; resta uno si todavía no llegó el día y mes de este año (el 29/2 cumple el 1/3 en años no bisiestos). Fecha inválida o futura → `null`.
   - `missingBasicFields(profile)`: los campos de `BASIC_FIELDS` que no pasan su validación (ausente, fuera de rango o `genero: 'otro'`).
 - **Pantalla de datos faltantes**: en `App.jsx`, después de `screenFor` y solo cuando da `app`. Si `missingBasicFields(profile)` no está vacío, muestra `MissingDataScreen` con esos campos y guarda con `updateProfile`. Como `updateProfile` es optimista, al guardar desaparece y no vuelve. `screenFor` y `loadProfileState` no cambiaron.
-- **Valores por defecto** (los usuarios nuevos no tienen `nivel`, `diasSemana`, `objetivo` ni `lesiones`): `getWeeklyGoal` y la sugerencia diaria usan 3 días; `getRestTimer(undefined)` = 90 s; `isBeginner(undefined)` = false; sin `lesiones` no hay aviso. Cubierto por `profileDefaults.test.js`.
+- **Valores por defecto** (los usuarios nuevos no tienen `nivel`, `diasSemana`, `objetivo` ni `lesiones` hasta que guardan el cuestionario del plan, sección 25): `getWeeklyGoal` y la sugerencia diaria usan 3 días; `getRestTimer(undefined)` = 90 s; `isBeginner(undefined)` = false; sin `lesiones` no hay aviso. Cubierto por `profileDefaults.test.js`.
 - **`textoGenero(genero, masc, fem, neutro)`**: `'masculino'` → masc, `'femenino'` → fem; `'otro'` (perfiles viejos) o sin dato → neutro (o masc si no se pasa). HeroPortada: "¡Bienvenido/a, N!" y "¡Hola, N!" con `'otro'`.
 
 ---
@@ -707,9 +709,9 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 
 ## 23. Pendiente / no implementado
 
-- **Plan semanal**: no existe. No hay generación de un plan los lunes, ni días asignados, ni distribución del cardio en la semana. Solo existe la sugerencia diaria (sección 15), recalculada cada día desde el historial.
+- **Generación del plan** (llega en el paso siguiente): el cuestionario (sección 25) guarda las respuestas, pero todavía no hay plan semanal, días asignados ni distribución del cardio. Solo existe la sugerencia diaria (sección 15), recalculada cada día desde el historial.
 - **Reglas de frecuencia por músculo u objetivo** (volumen semanal objetivo, fatiga acumulada, tiempo desde el último récord): no implementadas.
-- **Filtro por equipamiento disponible**: ningún generador ni sugerencia lo usa (todos usan 'Gym completo' o la elección en pantalla) y el onboarding ya no lo pide.
+- **Filtro por equipamiento disponible** (llega con la generación del plan): `respuestas.equipamiento` se guarda, pero ningún generador ni sugerencia lo usa (todos usan 'Gym completo' o la elección en pantalla).
 - **Uso de `fechaNacimiento`, `pesoKg` y `alturaCm`** en cualquier cálculo: se piden y se guardan, pero todavía nadie los lee fuera de "Mis datos".
 - **Series y reps por objetivo** (`OBJETIVO_PARAMS.sets/repsMin/repsMax`): no se aplican.
 - **UI para favoritos y lista "nunca"**: no existe; solo se lee la lista "never".
@@ -728,17 +730,17 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit de la primera línea.
 
 **Inconsistencias entre pantallas**
-- `nivel`: los perfiles anteriores al onboarding de 5 pasos tienen `principiante|intermedio|avanzado` (<6 m, 6 m–2 a, >2 a), pero Configuración ofrece `'Principiante (<1 año)'|'Intermedio (1-3 años)'|'Avanzado (>3 años)'` (`src/components/configuracion/ConfigPage.jsx:18`), con otros rangos de tiempo. `isBeginner` acepta los dos (`src/utils/returnRoutine.js:39`).
+- `nivel`: el cuestionario del plan y el onboarding viejo escriben `principiante|intermedio|avanzado`, pero los perfiles que lo eligieron en el "Mi perfil" que ya no existe tienen `'Principiante (<1 año)'|'Intermedio (1-3 años)'|'Avanzado (>3 años)'`, con otros rangos de tiempo. `isBeginner` acepta los dos (`src/utils/returnRoutine.js:39`); se unifican cuando esa persona guarda el cuestionario.
 - `'Gym completo'` está fijo en `src/utils/dailySuggestion.js:185` y `src/utils/returnRoutine.js:124`, y como valor inicial en `GeneradorTab.jsx:25` y `FuerzaFlow.jsx:458`.
-- Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:352`), pero ya no se reducen series; solo hay una línea de referencia de peso.
+- Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:270`), pero ya no se reducen series; solo hay una línea de referencia de peso.
 - "Entrenado recientemente": 72 h en `GeneradorTab.jsx:32` y 48 h en `FuerzaFlow.jsx:491`.
 - Umbrales de cansancio distintos: ≤ 4 / 5–7 / ≥ 8 en `src/components/registro/FatigueInput.jsx:6`, `src/components/registro/WorkoutSummary.jsx:204` y `src/components/historial/MonthCalendar.jsx:168`; < 5 / 5–<7 / ≥ 7 en `src/utils/progressView.js:25-26`.
-- Lista local `REAL = [...]` en el banner de sábado (`src/pages/Inicio.jsx:919`) en lugar de `REAL_WORKOUT_TYPES`.
+- Lista local `REAL = [...]` en el banner de sábado (`src/pages/Inicio.jsx:922`) en lugar de `REAL_WORKOUT_TYPES`.
 
 **Campos de Firestore que se escriben y no se leen**
 - `profile.fechaNacimiento`, `profile.pesoKg` y `profile.alturaCm`: solo los muestra "Mis datos" (reservados para el plan).
 - `profile.tipoRutina`: ya no se escribe; lo lee solo `getTrainedMusclesRecovery` (`src/hooks/useWorkouts.js:69`), que nadie llama.
-- `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:364`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:484`).
+- `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:282`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:484`).
 - `settings.coverUrl`: solo valor por defecto (`src/services/db.js:28`, `src/utils/profileLoad.js:9`).
 - `workout.muscleGroups` en cardio y clase: siempre `[]`.
 - **Legacy**:
@@ -760,12 +762,53 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 - Assets sin referencia: `src/assets/valencia-portada.jpg`, `public/logo-full.png.png`, `public/logo-icon.png.png` (doble extensión).
 - `getTrainedMusclesRecovery` mide horas (48/72) comparando solo días (`useWorkouts.js:72-75`).
 - Ejercicios propios sin `pattern`, `unilateral` ni `unit` (`FuerzaFlow.jsx:512`): el generador los ignora y `suggestNextExercise` se salta las reglas si el último ejercicio es propio.
-- "hace 1 días" y desfase de un día antes del mediodía (`Inicio.jsx:101`, `differenceInDays` sobre las 12:00).
-- UTC en lugar de hora local en el nombre del archivo exportado (`ConfigPage.jsx:155`).
-- `updateProfile` sin `catch` ni rollback (`src/context/AuthContext.jsx:94-99`). `saveInactividad` no espera ni captura (`Inicio.jsx:768`).
-- Fechas futuras: el wizard permite cualquier fecha y `computeInactivityInfo` toma la máxima sin descartar futuras (`Inicio.jsx:215-224`).
+- "hace 1 días" y desfase de un día antes del mediodía (`Inicio.jsx:103`, `differenceInDays` sobre las 12:00).
+- UTC en lugar de hora local en el nombre del archivo exportado (`ConfigPage.jsx:125`).
+- `updateProfile` sin `catch` ni rollback (`src/context/AuthContext.jsx:94-99`). `saveInactividad` no espera ni captura (`Inicio.jsx:771`).
+- Fechas futuras: el wizard permite cualquier fecha y `computeInactivityInfo` toma la máxima sin descartar futuras (`Inicio.jsx:217-226`).
 
 **Biblioteca de ejercicios (`src/data/exercises.js`)**
 - Ids, prefijos y los pares abd_04/glut_08 y abd_02/glut_patada_lateral **no son deuda**: son decisiones de producto (ver `CONTEXTO.md` → Biblioteca de ejercicios).
 - Comparten músculo, patrón y equipo, sin una decisión tomada: `glut_01`/`glut_02`, `cua_02`/`cua_09`, `cua_04`/`cua_05`, `bic_02`/`bic_03`.
 - Los `muscles` de las rutinas pre-armadas (`src/data/routines.js`) no reflejan que esos ejercicios pasaron a Abductores (se dejó así a propósito por la sugerencia diaria).
+
+---
+
+## 25. Cuestionario del plan
+
+`utils/planAnswers.js` (lógica pura), `components/plan/PlanWizard.jsx`, `pages/PlanCuestionario.jsx` (ruta `/plan/cuestionario`, fuera de `Layout`), `hooks/usePlan.js`, `components/inicio/PlanCard.jsx`, `services/db.js` (`getPlan`, `savePlanAnswers`). **No genera ningún plan**: guarda respuestas y sincroniza el perfil.
+
+- **Documento**: `users/{uid}/data/plan = { version: 1, estado: 'respuestas', respuestas, actualizadoEl }`. Se guarda con merge; `normalizeRespuestas` devuelve siempre todas las claves (las que no corresponden en `null`) para que el merge no conserve respuestas viejas (por ejemplo, la carrera si se quitó ese objetivo). Números como número (acepta coma), días en orden de la semana, textos sin espacios sobrantes.
+- **Preguntas** (`planSteps(r)`, una por pantalla, en este orden):
+
+  | Paso | Campo | Valores | Validación (`validateStep`) |
+  |---|---|---|---|
+  | objetivoPrincipal | `objetivoPrincipal` | carrera, reducir_grasa, masa, fuerza, resistencia, hiit, salud, movilidad, volver | obligatorio |
+  | objetivosSecundarios | `objetivosSecundarios` | la misma lista sin el principal | hasta 2, sin repetir, nunca el principal |
+  | plazo | `fechaObjetivo`, `horizonteSemanas` | fecha 'YYYY-MM-DD' / 8, 12, 16 | carrera principal: fecha obligatoria y futura (> hoy). Otros: fecha futura **o** "Sin fecha" con 8/12/16 semanas |
+  | diasDisponibles | `diasDisponibles` | lun…dom | mínimo 2 |
+  | minutosPorSesion | `minutosPorSesion` | 30, 45, 60, 75, 90 | obligatorio |
+  | nivel | `nivel` | principiante (< 6 meses de fuerza regular), intermedio (6 meses a 2 años), avanzado (> 2 años) | obligatorio |
+  | equipamiento | `equipamiento` | gym, basico, sin_equipo | obligatorio |
+  | lesiones | `lesiones: { tiene, detalle }` | sí/no + texto | "Sí" necesita texto |
+  | actividadesFijas | `actividadesFijas: [{ dia, tipo, nombre, minutos }]` | clase (`CLASES`, `data/clases.js`) o deporte (texto) | opcional; cada día dentro de `diasDisponibles`; minutos opcionales, enteros 1–300 |
+  | carreraObjetivo | `carrera.distancia`, `meta`, `tiempoObjetivo` | 5K/10K/21K/42K; 'terminar' o 'tiempo' (h:mm:ss) | distancia y meta; con 'tiempo', h:mm:ss > 0 |
+  | carreraVolumen | `carrera.kmSemanaActual`, `largaActualKm` | km | 0–200 y 0–50 |
+  | carreraExperiencia | `carrera.yaCorrio21k`, `tiempoReciente` | sí/no; `{ distancia: 5K/10K/21K, tiempo }` opcional | sí/no obligatorio; el tiempo reciente, si está, completo |
+  | diaLarga | `carrera.diaLarga` | un día | dentro de `diasDisponibles` |
+  | cardioPreferido | `cardioPreferido` | correr, bici, clases, hiit | al menos uno |
+
+- **Condicionales**: las 4 de carrera aparecen si el principal **o** un secundario es carrera; `cardioPreferido`, si alguno es reducir_grasa (no se pregunta peso objetivo ni calorías). Si combinan carrera con masa o fuerza (en cualquier orden) se muestra "Tu objetivo principal manda; el secundario se suma sin competir con él" (`mostrarNotaCombinacion`). Elegir carrera como principal la saca de los secundarios y borra el horizonte.
+- **Precarga de running** (`runningBaseline(workouts, today)`): Running (`type: 'cardio'`, actividad "running" sin distinguir mayúsculas) con distancia > 0 entre hoy−29 y hoy. `kmSemanaActual` = total × 7 / 30 y `largaActualKm` = la más larga, con un decimal y topes 200/50. Sin carreras → `null`. Se usa solo si esos campos están vacíos (`initialRespuestas`, `emptyCarrera`); la persona puede corregirlos.
+- **Asistente**: mismo diseño, barra de progreso y botón volver que `BasicDataWizard`. "Continuar" queda deshabilitado con error; el error se muestra después de tocar la pregunta. Al final, "Revisá tus respuestas" (`stepSummary`) con "Editar" por respuesta y los errores de `validateRespuestas`; "Guardar respuestas" se habilita sin errores. Editando desde la revisión, "Volver al resumen" va primero a la próxima pregunta inválida (por ejemplo, las de carrera recién sumadas).
+- **Arranque**: con las respuestas guardadas (`usePlan`: caché `plan_cache_{uid}` y después Firestore, con tope de 6 s). Si existe `plan_draft_{uid}` (`{ step, respuestas, savedAt }`, se escribe desde el primer cambio), ofrece "Continuar" (mismo paso) o "Empezar de nuevo" (lo borra). Al guardar se borra el borrador.
+- **Guardado**: `savePlanAnswers` y `updateProfile(profileSyncFor(...))`, cada uno con tope de 8 s. Pasado el tope (sin conexión) se da por guardado: Firestore deja las dos escrituras encoladas en su caché persistente. Otro error muestra "No pudimos guardar…" y no sale.
+- **Sincronización con el perfil** (`profileSyncFor`, una sola fuente de verdad: Configuración ya no edita estos campos):
+  - `diasSemana` = cantidad de `diasDisponibles`.
+  - `nivel` = 'principiante' | 'intermedio' | 'avanzado' (`isBeginner` sigue funcionando).
+  - `lesiones` = el texto, o 'Ninguna' si respondió que no; `lesionesYes` = `lesionesYesFor(lesiones)`.
+  - `objetivo` (etiqueta de `OBJETIVO_PARAMS`, solo para el descanso entre series). **Mapeo provisorio hasta el motor del plan** (`OBJETIVO_PERFIL`): fuerza y carrera → 'Ganar fuerza'; masa → 'Ganar masa muscular'; reducir_grasa → 'Tonificar'; resistencia y hiit → 'Mejorar resistencia'; salud, movilidad y volver → 'Bienestar general'.
+  - Sin respuestas, la app sigue con los valores por defecto (sección 3).
+- **Tarjeta del Inicio** (`PlanCard`, entre StatsCards y la frase del día, `mx-4` dentro de un `mb-2`, una fila): sin respuestas (`hasSavedAnswers`), "Generar plan" + "Contanos tu objetivo y armamos tu semana" y "Empezar"; con respuestas, "Tu plan está en preparación" + el objetivo principal y "Editar respuestas".
+- **Configuración**: la sección "Plan" tiene "Editar respuestas del plan". La sección "Mi perfil" se eliminó.
+- **Tests**: `planAnswers.test.js` y `components/plan/PlanRender.test.js`.

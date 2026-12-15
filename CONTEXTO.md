@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit f6b0488
+Última actualización: 2026-12-15 · commit 74f0939
 
 # Contexto técnico — My Workout
 
@@ -117,6 +117,7 @@ src/
     sessionDuration.js         # Duración real de la sesión de fuerza
     optionalFields.js          # Fatiga / duración sin cargar → null
     workoutSave.js · draftQueue.js · draftResolution.js · workoutCache.js · withTimeout.js
+    workoutOrder.js            # compareWorkoutsDesc: fecha y, a igual fecha, momento de creación
     profileLoad.js             # Estados de carga del perfil + screenFor
     basicProfile.js            # Datos básicos: calcAge, validaciones por campo, missingBasicFields
     lesiones.js                # lesionesYesFor, getLesionNotice (aviso de lesión en FuerzaFlow)
@@ -423,7 +424,7 @@ Caché por día en `daily_suggestion_{uid}`. Con cardio o descanso, el botón "R
 
 ## Fechas — convención
 
-Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como strings. `getTodayLocal()` / `dateToLocal()` (`utils/dates.js`); semanas lunes–domingo (`getWeekStartLocal`, `utils/weeks.js`).
+Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como strings. Para ordenar workouts ("la última sesión") se usa `compareWorkoutsDesc` (`utils/workoutOrder.js`): a igual fecha, desempata por `createdAt` (Timestamp, caché serializado o ms) o `_draftCreatedAt`; sin ese dato, queda como más viejo. `getTodayLocal()` / `dateToLocal()` (`utils/dates.js`); semanas lunes–domingo (`getWeekStartLocal`, `utils/weeks.js`).
 
 ## localStorage
 

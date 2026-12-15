@@ -1,4 +1,4 @@
-Última actualización: 2026-12-14 · commit f6b0488
+Última actualización: 2026-12-15 · commit 74f0939
 
 # Lógica Técnica — My Workout
 
@@ -39,6 +39,11 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
   - Nunca se usa `toISOString()` para fechas locales.
   - `utils/weeks.js` hace aritmética pura sobre strings (`addDays`, `mondayOf`, …).
 - **Semanas**: van de lunes a domingo.
+- **Orden de workouts** (`utils/workoutOrder.js`): `date` no tiene hora, así que a igual fecha se desempata por el momento de creación. `compareWorkoutsDesc` (más reciente primero) y `compareWorkoutsAsc` (cronológico, su inverso exacto).
+  - Momento de creación (`workoutCreatedMs`): `createdAt` de Firestore (`toMillis()`), `createdAt` serializado por el caché de localStorage (`{ seconds, nanoseconds }`), `createdAt` numérico (ms, workouts recién guardados en esta sesión) o `_draftCreatedAt` de un borrador pendiente.
+  - Al que le falta el dato queda como más viejo que el que lo tiene. Si les falta a los dos, el comparador da 0 y se conserva el orden de entrada (sort estable); los que ordenan una lista con índice desempatan por ese índice.
+  - Los importados tienen `createdAt` a la medianoche local de su fecha: entre ellos el orden no cambia. No hubo migración.
+  - Lo usan todos los lugares que eligen "la última sesión" o recorren el historial en orden: `composeWorkoutList` (la lista `workouts` de toda la app), `exerciseSessions` (precarga con `getLastWeightsForExercise`, doble progresión con las 2 primeras, modo regreso con `getExerciseSessions`), `getReturnState`, `getLearnedWeights`, `getLastFatigueForExercise`, `detectImprovements`, el orden del día en `WeekCalendar`, Historial (`findPRWorkouts`, `computeSessionList`), Progreso (`groupExercises`, `strengthSessions`, `strengthHistory`) y running (`validRuns`). `detectPRs` usa el máximo de todo el historial y no depende del orden.
 - **Tipos reales**: `REAL_WORKOUT_TYPES = ['fuerza','cardio','clase','tabata']` (`utils/streak.js`).
   - `pausa` y `descanso` (legacy) se ignoran en todos lados.
   - `tabata` solo existe en datos viejos; la app ya no lo crea.
@@ -141,7 +146,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   - El contador `loadSeq` descarta respuestas viejas.
   - `refresh()` lee como máximo una vez por minuto (`REFRESH_MIN_INTERVAL_MS = 60000`). Inicio lo llama al volver a primer plano y al cambiar el día (chequeo cada 60 s).
   - `forceReload()` relee al instante (importación en Configuración).
-- **Componer la lista** (`composeWorkoutList`): borradores pendientes + `recent` (subidos en esta sesión que el servidor todavía no devolvió) + servidor, deduplicado por ID y ordenado por fecha desc (estable). `reconcileWithServer` limpia `recent`.
+- **Componer la lista** (`composeWorkoutList`): borradores pendientes + `recent` (subidos en esta sesión que el servidor todavía no devolvió) + servidor, deduplicado por ID y ordenado con `compareWorkoutsDesc` (sección 1). Los workouts de `recent` llevan `createdAt` en ms (el mismo `createdAtMs` que se escribió, también al sincronizar un borrador) para ordenarse contra los del servidor del mismo día. `reconcileWithServer` limpia `recent`.
 - **Caché** (`workouts_cache_{uid}`): servidor + recientes, sin borradores. `writeWorkoutCache` nunca lanza: si no entra, recorta a 300, luego a 100 y si no, borra la clave (`FALLBACK_SIZES`).
 - **Cambio de usuario**: invalida las lecturas en vuelo y limpia `recent`.
 - **Alias**: `WorkoutsContext` entrega `workouts` ya normalizados (sección 21).
@@ -177,7 +182,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 
 - **`buildEntry(ex)`**: es el único punto que arma un ejercicio con series. Lo usan `addExercise`, `loadRoutine`, `useGeneratedRoutine`, `swapToAlt`, `replaceWithExercise` y `pendingGeneratedIds`.
   - **Sin historial**: 3 series de 10 reps (nivel A/B) o 12 (C/D), o de 30 s (`DEFAULT_SECS`) si `unit === 'secs'`. Peso vacío.
-  - **Con historial**: la última sesión real tal cual (`getLastWeightsForExercise`), pasada por `selectPreloadSets`.
+  - **Con historial**: la última sesión real tal cual (`getLastWeightsForExercise` → `exerciseSessions`: fecha y, a igual fecha, momento de creación), pasada por `selectPreloadSets`.
 - **`selectPreloadSets`**: si la última sesión tuvo series `isExtra`, precarga solo la cantidad base (total − extras).
   - Descarta las series más livianas; desempata por menos reps y luego la más temprana.
   - Conserva el orden de las que quedan y no copia el flag.
@@ -250,7 +255,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 - **`applyDeloadMultiplier(w, learned)`** = `floorWeight(w×0.65, learned)`.
 - **`REP_RANGES`**: A/B 6–10, C/D 10–15. `repsThreshold = max`, `repsMin = min`.
 - **Epley**: `estimateRepsAtWeight(pw, pr, nw) = floor(30×(pw×(1+pr/30)/nw − 1) + 1e-9)`.
-- **`getProgressionAdvice(...)`** compara las 2 últimas sesiones reales del ejercicio:
+- **`getProgressionAdvice(...)`** compara las 2 últimas sesiones reales del ejercicio (las 2 primeras de `getLastWeightsForExercise`; con dos sesiones el mismo día, la creada después es la última):
   - `detectPattern`: `pyramid` compara la última serie y el peso máximo; `fixed` compara promedios.
   - `currentWeight` sale de la sesión más reciente; `nextWeight = getNextWeight(currentWeight)`.
   - **`getJumpRepBonus(cur, next)`**: salto ≤ 15 % → +0; ≤ 25 % → +2; mayor → +4. Devuelve 0 si algún peso es 0.
@@ -268,7 +273,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 
 ## 8. Modo regreso (por ejercicio)
 
-`utils/reentry.js` → `getReturnState(exerciseSessions, today, inactividad)`. Es un detector y no toca la precarga.
+`utils/reentry.js` → `getReturnState(exerciseSessions, today, inactividad)`. Es un detector y no toca la precarga. Ordena las sesiones con `compareWorkoutsDesc` (sección 1).
 
 - **Detección**:
   1. Ordena las sesiones por fecha desc y busca el gap más reciente de **14 días o más** entre sesiones consecutivas.
@@ -536,7 +541,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 `utils/prUtils.js`.
 
 - **`detectPRs(workout, history)`**: PR de un ejercicio si el peso máximo de la sesión supera el máximo histórico (todas las sesiones de fuerza anteriores) y ese máximo previo es > 0. Devuelve `[{ name, weight }]`.
-- **`detectImprovements(workout, history)`**: contra la sesión anterior del ejercicio.
+- **`detectImprovements(workout, history)`**: contra la sesión anterior del ejercicio (la primera según `compareWorkoutsDesc`).
   - Peso máximo mayor → `{ type: 'weight', deltaW }`.
   - Mismo peso con más reps a ese peso → `{ type: 'reps', deltaR, unit }`.
 - **Usos**:
@@ -727,12 +732,12 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 - `'Gym completo'` está fijo en `src/utils/dailySuggestion.js:185` y `src/utils/returnRoutine.js:124`, y como valor inicial en `GeneradorTab.jsx:25` y `FuerzaFlow.jsx:458`.
 - Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:352`), pero ya no se reducen series; solo hay una línea de referencia de peso.
 - "Entrenado recientemente": 72 h en `GeneradorTab.jsx:32` y 48 h en `FuerzaFlow.jsx:491`.
-- Umbrales de cansancio distintos: ≤ 4 / 5–7 / ≥ 8 en `src/components/registro/FatigueInput.jsx:6`, `src/components/registro/WorkoutSummary.jsx:204` y `src/components/historial/MonthCalendar.jsx:168`; < 5 / 5–<7 / ≥ 7 en `src/utils/progressView.js:24-25`.
+- Umbrales de cansancio distintos: ≤ 4 / 5–7 / ≥ 8 en `src/components/registro/FatigueInput.jsx:6`, `src/components/registro/WorkoutSummary.jsx:204` y `src/components/historial/MonthCalendar.jsx:168`; < 5 / 5–<7 / ≥ 7 en `src/utils/progressView.js:25-26`.
 - Lista local `REAL = [...]` en el banner de sábado (`src/pages/Inicio.jsx:919`) en lugar de `REAL_WORKOUT_TYPES`.
 
 **Campos de Firestore que se escriben y no se leen**
 - `profile.fechaNacimiento`, `profile.pesoKg` y `profile.alturaCm`: solo los muestra "Mis datos" (reservados para el plan).
-- `profile.tipoRutina`: ya no se escribe; lo lee solo `getTrainedMusclesRecovery` (`src/hooks/useWorkouts.js:82`), que nadie llama.
+- `profile.tipoRutina`: ya no se escribe; lo lee solo `getTrainedMusclesRecovery` (`src/hooks/useWorkouts.js:69`), que nadie llama.
 - `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:364`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:484`).
 - `settings.coverUrl`: solo valor por defecto (`src/services/db.js:28`, `src/utils/profileLoad.js:9`).
 - `workout.muscleGroups` en cardio y clase: siempre `[]`.
@@ -745,17 +750,16 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 
 **Funciones exportadas sin uso (fuera de tests)**
 - `getWorkouts`, `getFavorites`, `toggleFavorite`, `toggleNever`: `src/services/db.js:79,83,88,103`.
-- `getLastFatigueForExercise`, `getTrainedMusclesRecovery`, `getWeekWorkouts`: `src/hooks/useWorkouts.js:75,82,96`. Las devuelve el hook y nadie las usa.
+- `getLastFatigueForExercise`, `getTrainedMusclesRecovery`, `getWeekWorkouts`: `src/hooks/useWorkouts.js:60,68,82`. Las devuelve el hook y nadie las usa.
 - `weekKey`, `isToday`: `src/utils/dates.js:33,36`. `weekStart` (`:30`) solo la usa `weekKey`.
-- Solo usados en tests: `pctChange`, `computeMayorProgreso`, `computeMasTrabajado`, `computeTotals` (`src/utils/progressStats.js:36,183,209,227`).
+- Solo usados en tests: `pctChange`, `computeMayorProgreso`, `computeMasTrabajado`, `computeTotals` (`src/utils/progressStats.js:37,184,210,228`).
 - `OBJETIVO_PARAMS.sets/repsMin/repsMax`: definidos y nunca leídos (`src/utils/progression.js:5-11`).
 - El parámetro `profile` de `computeStrengthAlternative` no se usa (`src/utils/dailySuggestion.js:202`).
 
 **Código muerto o riesgoso**
 - Assets sin referencia: `src/assets/valencia-portada.jpg`, `public/logo-full.png.png`, `public/logo-icon.png.png` (doble extensión).
-- `getTrainedMusclesRecovery` mide horas (48/72) comparando solo días (`useWorkouts.js:86-89`).
+- `getTrainedMusclesRecovery` mide horas (48/72) comparando solo días (`useWorkouts.js:72-75`).
 - Ejercicios propios sin `pattern`, `unilateral` ni `unit` (`FuerzaFlow.jsx:512`): el generador los ignora y `suggestNextExercise` se salta las reglas si el último ejercicio es propio.
-- Dos sesiones del mismo día: el orden por fecha no tiene hora (`useWorkouts.js:22,35,62`), así que la "última sesión" de la precarga y del modo regreso puede ser la más vieja del día.
 - "hace 1 días" y desfase de un día antes del mediodía (`Inicio.jsx:101`, `differenceInDays` sobre las 12:00).
 - UTC en lugar de hora local en el nombre del archivo exportado (`ConfigPage.jsx:155`).
 - `updateProfile` sin `catch` ni rollback (`src/context/AuthContext.jsx:94-99`). `saveInactividad` no espera ni captura (`Inicio.jsx:768`).

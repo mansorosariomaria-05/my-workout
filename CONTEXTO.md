@@ -1,4 +1,4 @@
-Última actualización: 2026-12-15 · commit b6e1306
+Última actualización: 2026-12-15 · commit a3a2209
 
 # Contexto técnico — My Workout
 
@@ -240,7 +240,7 @@ Fatiga y duraciones son opcionales: sin cargar se guardan `null` y ningún cálc
 
 Desde el 15-12-2026 los escribe el **cuestionario del plan** al guardar (ver "Cuestionario del plan"): `diasSemana` (cantidad de días disponibles), `nivel` (`'principiante' | 'intermedio' | 'avanzado'`), `lesiones` + `lesionesYes` y `objetivo` (mapeo provisorio). Configuración ya no los edita. Quien todavía no respondió el cuestionario sigue con los valores de la tabla (o los que eligió antes en "Mi perfil").
 
-**Campos sin uso** (quedan en Firestore de perfiles viejos; la app no los lee ni los escribe): `objectives`, `tiposPreferidos`, `sesionesFuerzaObjetivo`, `equipamiento`, `pausa`. `tipoRutina` solo lo lee `getTrainedMusclesRecovery` (useWorkouts), que nadie llama.
+**Campos sin uso** (quedan en Firestore de perfiles viejos; la app no los lee ni los escribe): `objectives`, `tiposPreferidos`, `sesionesFuerzaObjetivo`, `equipamiento`, `pausa`. (No confundir `profile.tipoRutina` con `respuestas.tipoRutina` del cuestionario del plan.) `tipoRutina` solo lo lee `getTrainedMusclesRecovery` (useWorkouts), que nadie llama.
 
 **Otros campos**:
 
@@ -268,7 +268,7 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
 - Una pregunta por pantalla, con el diseño, la barra de progreso y el botón volver de `BasicDataWizard`. "Salir" deja el borrador.
 - Al final, "Revisá tus respuestas": todo resumido, con "Editar" en cada una. Recién ahí se guarda. Editando desde la revisión, "Volver al resumen" va a la próxima pregunta pendiente si el cambio sumó alguna.
 - Arranca con las respuestas guardadas. Si hay un borrador (`plan_draft_{uid}`, se escribe desde el primer cambio), ofrece "Continuar" o "Empezar de nuevo".
-- Preguntas (`respuestas.*`): `objetivoPrincipal` (9 opciones), `objetivosSecundarios` (hasta 2), plazo (`fechaObjetivo` / `horizonteSemanas`), `diasDisponibles`, `minutosPorSesion`, `nivel`, `equipamiento`, `lesiones`, `actividadesFijas`; `carrera` (4 pantallas) si el principal o un secundario es carrera; `cardioPreferido` si alguno es reducir_grasa. Detalle y validaciones: `LOGICA_TECNICA.md`.
+- Preguntas (`respuestas.*`): `objetivoPrincipal` (9 opciones), `objetivosSecundarios` (hasta 2), plazo (`fechaObjetivo` / `horizonteSemanas`), `diasDisponibles`, `minutosPorSesion`, `tipoRutina` (cómo organiza la fuerza: cuerpo completo, dividido o me da igual; todavía no la usa nada), `nivel`, `equipamiento`, `lesiones`, `actividadesFijas`; `carrera` (4 pantallas) si el principal o un secundario es carrera; `cardioPreferido` si alguno es reducir_grasa. Detalle y validaciones: `LOGICA_TECNICA.md`.
 - Al guardar escribe `data/plan` y el perfil (`diasSemana`, `nivel`, `lesiones`, `lesionesYes`, `objetivo`). El `objetivo` del perfil sale de un **mapeo provisorio** (solo decide el descanso entre series) hasta que el motor cubra todos los objetivos.
 
 ## Plan de carrera

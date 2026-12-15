@@ -1,4 +1,4 @@
-Última actualización: 2026-12-15 · commit b6e1306
+Última actualización: 2026-12-15 · commit a3a2209
 
 # Lógica Técnica — My Workout
 
@@ -710,7 +710,7 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 
 ## 23. Pendiente / no implementado
 
-- **Asignación de días y ejercicios**: el plan de carrera (sección 26) da km, larga, calidad y fuerza por semana, sin días concretos ni ejercicios.
+- **Asignación de días y ejercicios**: el plan de carrera (sección 26) da km, larga, calidad y fuerza por semana, sin días concretos ni ejercicios. Cuando exista, va a usar `respuestas.tipoRutina` (cuerpo completo o dividido).
 - **Sugerencia diaria desde el plan**: la sugerencia (sección 15) sigue recalculándose cada día solo desde el historial.
 - **Otros objetivos**: solo el objetivo principal carrera tiene motor; para los demás no se genera nada. Los objetivos secundarios no modifican el plan de carrera.
 - **Reglas de frecuencia por músculo u objetivo** (volumen semanal objetivo, fatiga acumulada, tiempo desde el último récord): no implementadas.
@@ -742,7 +742,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 
 **Campos de Firestore que se escriben y no se leen**
 - `profile.fechaNacimiento`, `profile.pesoKg` y `profile.alturaCm`: solo los muestra "Mis datos" (reservados para el plan).
-- `profile.tipoRutina`: ya no se escribe; lo lee solo `getTrainedMusclesRecovery` (`src/hooks/useWorkouts.js:69`), que nadie llama.
+- `profile.tipoRutina` (campo viejo del perfil, distinto de `respuestas.tipoRutina`): ya no se escribe; lo lee solo `getTrainedMusclesRecovery` (`src/hooks/useWorkouts.js:69`), que nadie llama.
 - `settings.restTimerSeconds`: se edita en `ConfigPage.jsx:282`, pero el timer usa `getRestTimer(objetivo)` (`FuerzaFlow.jsx:484`).
 - `settings.coverUrl`: solo valor por defecto (`src/services/db.js:28`, `src/utils/profileLoad.js:9`).
 - `workout.muscleGroups` en cardio y clase: siempre `[]`.
@@ -791,6 +791,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
   | plazo | `fechaObjetivo`, `horizonteSemanas` | fecha 'YYYY-MM-DD' / 8, 12, 16 | carrera principal: fecha obligatoria y futura (> hoy). Otros: fecha futura **o** "Sin fecha" con 8/12/16 semanas |
   | diasDisponibles | `diasDisponibles` | lun…dom | mínimo 2 |
   | minutosPorSesion | `minutosPorSesion` | 30, 45, 60, 75, 90 | obligatorio |
+  | tipoRutina | `tipoRutina` | fullbody (cuerpo completo: tren inferior y superior en cada sesión), split (dividido: días de tren inferior y días de superior), indistinto (me da igual: el plan elige según los días) | obligatorio |
   | nivel | `nivel` | principiante (< 6 meses de fuerza regular), intermedio (6 meses a 2 años), avanzado (> 2 años) | obligatorio |
   | equipamiento | `equipamiento` | gym, basico, sin_equipo | obligatorio |
   | lesiones | `lesiones: { tiene, detalle }` | sí/no + texto | "Sí" necesita texto |
@@ -801,6 +802,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
   | diaLarga | `carrera.diaLarga` | un día | dentro de `diasDisponibles` |
   | cardioPreferido | `cardioPreferido` | correr, bici, clases, hiit | al menos uno |
 
+- **`respuestas.tipoRutina`** (`TIPOS_RUTINA`): **todavía no la usa nada**; ni el motor del plan ni la sugerencia diaria la leen. Es para el paso de asignación de días y ejercicios. Quien guardó el cuestionario antes de esta pregunta no la tiene: `validateRespuestas` la marca como faltante y `initialRespuestas` la precarga en 'fullbody' (`TIPO_RUTINA_DEFAULT`) al abrir el asistente. No se migra nada en Firestore y la tarjeta del Inicio no cambia.
 - **Condicionales**: las 4 de carrera aparecen si el principal **o** un secundario es carrera; `cardioPreferido`, si alguno es reducir_grasa (no se pregunta peso objetivo ni calorías). Si combinan carrera con masa o fuerza (en cualquier orden) se muestra "Tu objetivo principal manda; el secundario se suma sin competir con él" (`mostrarNotaCombinacion`). Elegir carrera como principal la saca de los secundarios y borra el horizonte.
 - **Precarga de running** (`runningBaseline(workouts, today)`): Running (`type: 'cardio'`, actividad "running" sin distinguir mayúsculas) con distancia > 0 entre hoy−29 y hoy. `kmSemanaActual` = total × 7 / 30 y `largaActualKm` = la más larga, con un decimal y topes 200/50. Sin carreras → `null`. Se usa solo si esos campos están vacíos (`initialRespuestas`, `emptyCarrera`); la persona puede corregirlos.
 - **Asistente**: mismo diseño, barra de progreso y botón volver que `BasicDataWizard`. "Continuar" queda deshabilitado con error; el error se muestra después de tocar la pregunta. Al final, "Revisá tus respuestas" (`stepSummary`) con "Editar" por respuesta y los errores de `validateRespuestas`; "Guardar respuestas" se habilita sin errores. Editando desde la revisión, "Volver al resumen" va primero a la próxima pregunta inválida (por ejemplo, las de carrera recién sumadas).

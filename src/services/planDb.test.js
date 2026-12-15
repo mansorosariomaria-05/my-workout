@@ -24,7 +24,7 @@ describe('guardado del plan en Firestore', () => {
   it('plan generado: estado, factibilidad, semanas y generadoEl, con merge y sin respuestas', async () => {
     await savePlanGenerado('u1', { estado: 'generado', factibilidad: { riesgo: false }, semanas: [] })
     const [, data, opts] = setDoc.mock.calls.at(-1)
-    expect(Object.keys(data).sort()).toEqual(['estado', 'factibilidad', 'generadoEl', 'semanas'])
+    expect(Object.keys(data).sort()).toEqual(['estado', 'factibilidad', 'generadoEl', 'motorVersion', 'semanas'])
     expect(opts).toEqual({ merge: true })
   })
   it('sin motor para el objetivo: solo el estado', async () => {

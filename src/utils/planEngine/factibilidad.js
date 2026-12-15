@@ -1,6 +1,6 @@
 import { addDays, daysBetween, mondayOf } from '../weeks'
 import {
-  DISTANCIAS, LARGA_OBJETIVO_KM, TAPER_SEMANAS, PROGRESION_MAX, DESCARGA_CADA, PREVIA_UMBRAL_KM, PREVIA_SEMANAS,
+  DISTANCIAS, LARGA_OBJETIVO_KM, TAPER_SEMANAS, PROGRESION_MAX, LIVIANA_CADA, PREVIA_UMBRAL_KM, PREVIA_SEMANAS,
   PREVIA_INICIO_KM,
 } from './constantes'
 
@@ -14,7 +14,7 @@ export function calcularMinimo(largaRef, distancia) {
   const previa = !(largaRef >= PREVIA_UMBRAL_KM)
   const inicio = previa ? PREVIA_INICIO_KM : largaRef
   const semanasProgresion = inicio >= objetivo ? 0 : Math.ceil(Math.log(objetivo / inicio) / Math.log(PROGRESION_MAX) - 1e-9)
-  const semanasDescarga = Math.floor(semanasProgresion / (DESCARGA_CADA - 1))
+  const semanasDescarga = Math.floor(semanasProgresion / (LIVIANA_CADA - 1))
   const semanasTaper = TAPER_SEMANAS[distancia]
   const semanasPrevia = previa ? PREVIA_SEMANAS : 0
   return {

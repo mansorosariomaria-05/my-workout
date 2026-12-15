@@ -7,6 +7,7 @@ import { useAuthContext } from '../context/AuthContext'
 import { usePlan } from '../hooks/usePlan'
 import PlanCard from '../components/inicio/PlanCard'
 import { generarYGuardar } from '../services/planSync'
+import { necesitaRegenerar } from '../utils/planEngine'
 import { useWorkouts } from '../hooks/useWorkouts'
 import { useWorkoutDraft } from '../context/WorkoutDraftContext'
 import { dateToLocal, getTodayLocal, getWeekStartLocal } from '../utils/dates'
@@ -750,11 +751,11 @@ export default function Inicio() {
   const navigate = useNavigate()
   const { workouts, loading, reload, getWeeklyStreak3Plus } = useWorkouts()
 
-  // Respuestas de carrera guardadas antes de que existiera el motor: se genera el plan una vez.
+  // Carrera sin plan generado o generado con otra versión del motor: se (re)genera una vez (las semanas pasadas se
+  // conservan como están).
   const planGenerado = useRef(false)
   useEffect(() => {
-    if (planGenerado.current || !planLoaded || loading || !user?.uid) return
-    if (plan?.respuestas?.objetivoPrincipal !== 'carrera' || plan.estado === 'generado' || plan.estado === 'plazo_insuficiente') return
+    if (planGenerado.current || !planLoaded || loading || !user?.uid || !necesitaRegenerar(plan)) return
     planGenerado.current = true
     generarYGuardar({ uid: user.uid, plan, workouts, today: getTodayLocal() }).then(setPlan).catch(() => {})
   }, [planLoaded, loading, plan, workouts, user?.uid, setPlan])

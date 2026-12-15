@@ -1,5 +1,5 @@
 import { objetivoLabel } from '../../utils/planAnswers'
-import { estadoTarjetaPlan, faseLabel, resumenSemana } from '../../utils/planEngine'
+import { estadoTarjetaPlan, faseLabel, etiquetaLabel, resumenSemana } from '../../utils/planEngine'
 
 // Tarjeta del plan en el Inicio (entre StatsCards y la frase del día). Compacta: una sola fila.
 // onOpen(kind) decide a dónde ir: cuestionario, /plan o /plan/plazo (Inicio.jsx).
@@ -13,7 +13,7 @@ export default function PlanCard({ plan, today, onOpen }) {
     preparacion: ['Tu plan está en preparación', objetivo, 'Editar respuestas'],
     plazo: ['Revisá el plazo de tu plan', `Faltan semanas para tu ${distancia}`, 'Ver opciones'],
     terminado: ['Tu plan terminó', '¿Vas por otra carrera?', 'Editar respuestas'],
-    semana: e.kind === 'semana' ? [`Semana ${e.index + 1} de ${e.total} · ${faseLabel(e.semana.fase)}`, resumenSemana(e.semana), 'Ver plan'] : null,
+    semana: e.kind === 'semana' ? [`Semana ${e.index + 1} de ${e.total} · ${etiquetaLabel(e.semana.etiqueta) ?? faseLabel(e.semana.fase)}`, resumenSemana(e.semana), 'Ver plan'] : null,
   }[e.kind]
   return (
     <div className="mx-4">

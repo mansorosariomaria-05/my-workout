@@ -45,7 +45,7 @@ describe('PlanCard (Inicio)', () => {
     const doc = carreraDoc()
     const html = card(doc)
     expect(html).toContain(`Semana 1 de ${doc.semanas.length} · Base`)
-    expect(html).toMatch(/\d+(,\d)? km · larga \d+(,\d)? km · 2 fuerza/)
+    expect(html).toMatch(/Larga \d+(,\d)? km · corta \d+(,\d)? km · gimnasio 2/)
     expect(html).toContain('Ver plan')
     expect(html).not.toContain('Plan con riesgo')
   })
@@ -66,9 +66,14 @@ describe('PlanView (/plan)', () => {
     expect(html).toContain('Tu plan · 21K')
     expect(html).toContain(`${doc.factibilidad.semanasDisponibles}</span> semanas hasta la carrera`)
     expect(html).toContain('Semana 1')
-    expect(html).toContain('Descarga')
-    expect(html).toContain('Taper')
-    expect(html).toContain('carrera 21,1 km el 11/04')
+    expect(html).toContain('Semana liviana')
+    expect(html).toContain('Bajamos la carga para llegar descansada')
+    expect(html).toContain('Semana de la carrera')
+    expect(html).toContain('Carrera 21,1 km · el 11/04')
+    expect(html).toMatch(/Corrida corta \d+(,\d)? km · a ritmo cómodo, que puedas hablar/)
+    expect(html).toMatch(/Corrida larga \d+(,\d)? km/)
+    expect(html).toContain('Gimnasio: 2 (pesada) · 1 con la corta después')
+    expect(html).not.toMatch(/tempo|intervalos|regenerativo|zona/i)
     expect((html.match(/aria-current="true"/g) ?? []).length).toBe(1)
     expect(html).toMatch(/aria-current="true" class="[^"]*border-app-purple/)
     expect(html).toContain('opacity-50')
@@ -168,5 +173,22 @@ describe('PlanWizard: organización de la fuerza', () => {
     delete vieja.tipoRutina
     const doc = { version: 1, respuestas: vieja }
     expect(renderToStaticMarkup(h(PlanCard, { plan: doc, today: TODAY }))).toContain('Tu plan está en preparación')
+  })
+})
+
+describe('PlanView: ritmos y semanas viejas', () => {
+  it('con tiempo reciente muestra el rango de ritmo', () => {
+    const respuestas = { ...full, carrera: { ...full.carrera, tiempoReciente: { distancia: '10K', tiempo: '0:50:00' } } }
+    const doc = { ...planDoc(respuestas), ...planGeneradoDoc(generarPlan({ respuestas, workouts: [], today: TODAY })) }
+    const html = renderToStaticMarkup(h(PlanView, { plan: doc, today: TODAY, onBack: () => {}, onEditar: () => {} }))
+    expect(html).toContain('5:50–6:10 /km') // corta: base 6:00 ± 10 s
+    expect(html).toContain('6:15–6:45 /km') // larga: base + 15 a + 45 s
+  })
+  it('semanas pasadas del motor viejo se muestran sin errores', () => {
+    const doc = carreraDoc()
+    doc.semanas = [{ n: 1, lunes: '2026-12-07', fase: 'base', tipo: 'descarga', kmObjetivo: 15, corridas: [{ tipo: 'tempo', km: 3, zona: 2 }, { tipo: 'larga', km: 8, zona: 1 }], fuerza: { sesiones: 2, enfoque: 'pesada' } }, ...doc.semanas]
+    const html = renderToStaticMarkup(h(PlanView, { plan: doc, today: TODAY, onBack: () => {}, onEditar: () => {} }))
+    expect(html).toContain('Gimnasio: 2 (pesada)')
+    expect(html).toContain('tempo 3 km')
   })
 })

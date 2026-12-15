@@ -4,6 +4,7 @@
 // Las sesiones con deload: true no se comparan. Los ejercicios se agrupan como en el resto de la app (exerciseRef:
 // el exerciseId del catálogo; los ids que no están en el catálogo, como las alternativas alt-…, por nombre).
 
+import { compareWorkoutsAsc } from './workoutOrder.js'
 import { exerciseRef, workoutVolume } from './progressStats.js'
 import { getExerciseUnit } from './exerciseUnit.js'
 import { computeDelta, DELTA_COLORS } from './delta.js'
@@ -46,7 +47,7 @@ function bestSet(sets, metric) {
 function strengthHistory(workouts, today) {
   const list = []
   ;(workouts ?? []).forEach((w, i) => { if (w && w.type === 'fuerza' && w.date && w.date <= today && Array.isArray(w.exercises)) list.push({ w, i }) })
-  list.sort((a, b) => a.w.date.localeCompare(b.w.date) || b.i - a.i)
+  list.sort((a, b) => compareWorkoutsAsc(a.w, b.w) || b.i - a.i) // mismo día: por creación
 
   const groups = new Map()
   for (const { w } of list) {

@@ -3,6 +3,7 @@
 // Solo cuentan los workouts REAL_WORKOUT_TYPES con fecha (incluido 'tabata': los históricos se siguen viendo).
 // Orden: del más reciente al más antiguo (a igual fecha se respeta el orden de entrada).
 
+import { compareWorkoutsAsc, compareWorkoutsDesc } from './workoutOrder.js'
 import { REAL_WORKOUT_TYPES } from './streak.js'
 import { MONTH_NAMES } from './progressView.js'
 
@@ -29,7 +30,7 @@ export function findPRWorkouts(workouts) {
   const fuerza = workouts
     .map((w, i) => ({ w, i }))
     .filter(({ w }) => w.type === 'fuerza' && w.date)
-    .sort((a, b) => a.w.date.localeCompare(b.w.date))
+    .sort((a, b) => compareWorkoutsAsc(a.w, b.w) || b.i - a.i) // cronológico; mismo día: por creación
 
   const prevMax = new Map() // exerciseId → máximo de las fechas anteriores
   const prs = new Set()
@@ -57,7 +58,7 @@ export function computeSessionList(workouts) {
   return workouts
     .map((workout, i) => ({ workout, i }))
     .filter(({ workout }) => REAL.has(workout.type) && workout.date)
-    .sort((a, b) => b.workout.date.localeCompare(a.workout.date) || a.i - b.i)
+    .sort((a, b) => compareWorkoutsDesc(a.workout, b.workout) || a.i - b.i)
     .map(({ workout, i }) => ({ workout, hasPR: prs.has(i) }))
 }
 

@@ -6,6 +6,7 @@
 //   · Semanas de lunes a domingo. Fechas 'YYYY-MM-DD' sin zona horaria.
 //   · "Sin dato" (fatiga ausente, null o '') NUNCA cuenta como 0.
 
+import { compareWorkoutsAsc } from './workoutOrder.js'
 import { finiteFatigue, round1, percentagesSummingTo100 } from './progressStats.js'
 import { computeDelta, deltaText } from './delta.js'
 import { computeStrengthProgress } from './strengthProgress.js'
@@ -223,7 +224,7 @@ export function strengthSessions(workouts, today) {
   const list = []
   ;(workouts ?? []).forEach((w, i) => { if (w && w.type === 'fuerza' && w.date && w.date <= today && Array.isArray(w.exercises)) list.push({ w, i }) })
   // Orden cronológico; ante empate de fecha se asume la lista en orden descendente (como la entrega el proveedor).
-  list.sort((a, b) => a.w.date.localeCompare(b.w.date) || b.i - a.i)
+  list.sort((a, b) => compareWorkoutsAsc(a.w, b.w) || b.i - a.i) // mismo día: por creación
 
   const byEx = new Map()
   for (const { w } of list) {

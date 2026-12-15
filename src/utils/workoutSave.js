@@ -1,12 +1,12 @@
 import { getDrafts, saveDraft, removeDraft, syncDrafts, draftToWorkout } from './draftQueue.js'
 import { withTimeout } from './withTimeout.js'
+import { compareWorkoutsDesc } from './workoutOrder.js'
 
 // Guardado y listado fiable de workouts (sin React, para poder probarlo con scripts).
 // Ver LOGICA_TECNICA.md sección 22.
 
 export const SAVE_TIMEOUT_MS = 8000
 
-const byDateDesc = (a, b) => (b.date ?? '').localeCompare(a.date ?? '')
 
 // Guarda un workout nuevo con ID definitivo desde el principio.
 //  - newId(uid): genera el ID de Firestore (local, no necesita red).
@@ -26,7 +26,9 @@ export async function saveWorkoutWithFallback({
   if (isOnline()) {
     try {
       await withTimeout(write(workout, { id, createdAtMs }), timeoutMs)
-      return { id, pending: false, workout: { ...workout, id } }
+      // createdAt en ms (el mismo que se escribió) para ordenarlo contra otras sesiones del mismo día hasta que el
+      // servidor devuelva el Timestamp.
+      return { id, pending: false, workout: { ...workout, id, createdAt: createdAtMs } }
     } catch (err) {
       console.warn('No se confirmó el guardado, queda como borrador local:', err?.code ?? err)
     }
@@ -41,7 +43,8 @@ export async function saveWorkoutWithFallback({
 //    anteponen mientras la lectura del servidor no los incluya, así una lectura lenta que empezó antes
 //    del guardado no los hace desaparecer.
 //  - drafts: borradores pendientes, siempre visibles; si el servidor ya tiene ese ID se descartan.
-// Orden: por fecha descendente (estable: a igual fecha quedan primero borradores, luego recientes).
+// Orden: compareWorkoutsDesc (fecha y, a igual fecha, momento de creación; sin ese dato, orden estable: borradores,
+// recientes, servidor).
 export function composeWorkoutList(uid, serverList, recent = new Map()) {
   const server = serverList ?? []
   const serverIds = new Set(server.map(w => w.id))
@@ -50,7 +53,7 @@ export function composeWorkoutList(uid, serverList, recent = new Map()) {
   const pending = getDrafts(uid)
     .filter(d => d._draftId && !serverIds.has(d._draftId) && !extraIds.has(d._draftId))
     .map(draftToWorkout)
-  return [...pending, ...extras, ...server].sort(byDateDesc)
+  return [...pending, ...extras, ...server].sort(compareWorkoutsDesc)
 }
 
 // Los IDs que el servidor ya tiene dejan de ser "recientes" y sus borradores ya no hacen falta
@@ -88,6 +91,6 @@ export async function loadWorkoutsSafely({ uid, fetchSnapshot, readCache, writeC
 export function syncPendingDrafts(uid, write, onSynced) {
   return syncDrafts(uid, async (data, meta) => {
     await write(data, meta)
-    onSynced?.({ ...data, id: meta.id })
+    onSynced?.({ ...data, id: meta.id, createdAt: meta.createdAtMs ?? null })
   })
 }

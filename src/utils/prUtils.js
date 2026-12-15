@@ -1,3 +1,4 @@
+import { compareWorkoutsDesc } from './workoutOrder.js'
 import { getExerciseUnit } from './exerciseUnit.js'
 
 export function detectPRs(workout, workoutsHistory) {
@@ -26,7 +27,7 @@ export function detectImprovements(workout, workoutsHistory) {
     if (!ex.exerciseId || !ex.sets?.length) continue
     const lastSession = workoutsHistory
       .filter(w => w.type === 'fuerza' && w.exercises?.some(e => e.exerciseId === ex.exerciseId))
-      [0]
+      .sort(compareWorkoutsDesc)[0] // la más reciente: fecha y, a igual fecha, momento de creación
     if (!lastSession) continue
     const lastSets = lastSession.exercises.find(e => e.exerciseId === ex.exerciseId)?.sets || []
     if (!lastSets.length) continue

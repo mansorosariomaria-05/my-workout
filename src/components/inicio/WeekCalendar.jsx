@@ -1,3 +1,4 @@
+import { compareWorkoutsAsc } from '../../utils/workoutOrder'
 import { useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
@@ -137,9 +138,9 @@ export default function WeekCalendar({ workouts }) {
       (byDate[w.date] ??= []).push(w)
     }
   })
-  // Si hay más de uno el mismo día, orden estable por hora de creación (los sin createdAt —
-  // borradores offline viejos— quedan primero, sin garantía de orden entre sí).
-  Object.values(byDate).forEach(list => list.sort((a, b) => (a.createdAt?.seconds ?? 0) - (b.createdAt?.seconds ?? 0)))
+  // Si hay más de uno el mismo día, orden cronológico por momento de creación (compareWorkoutsAsc: createdAt,
+  // caché serializado o _draftCreatedAt; los que no tienen el dato quedan primero, en orden estable).
+  Object.values(byDate).forEach(list => list.sort(compareWorkoutsAsc))
 
   const sunday = days[6]
   const headerStr = monday.getDate() + ' ' + MONTH_SHORT[monday.getMonth()] +

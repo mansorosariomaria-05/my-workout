@@ -9,6 +9,7 @@
 //   · Los ejercicios se agrupan por id del catálogo; si el id no está en el catálogo, por nombre
 //     normalizado (así las alternativas alt-… no fragmentan el historial).
 
+import { compareWorkoutsAsc } from './workoutOrder.js'
 import { exercises as DEFAULT_CATALOG, canonicalExerciseId } from '../data/exercises.js'
 import { REAL_WORKOUT_TYPES, STREAK_MIN_DAYS } from './streak.js'
 import { getExerciseUnit } from './exerciseUnit.js'
@@ -91,7 +92,7 @@ export function groupExercises(workouts, catalog = DEFAULT_CATALOG) {
   const idx = getCatalogIndex(catalog)
   const fuerza = []
   ;(workouts ?? []).forEach((w, i) => { if (w && w.type === 'fuerza' && w.date && Array.isArray(w.exercises)) fuerza.push({ w, i }) })
-  fuerza.sort((a, b) => a.w.date.localeCompare(b.w.date) || b.i - a.i)
+  fuerza.sort((a, b) => compareWorkoutsAsc(a.w, b.w) || b.i - a.i) // mismo día: por creación
 
   const groups = new Map()
   for (const { w } of fuerza) {

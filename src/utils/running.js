@@ -10,6 +10,7 @@
 //   · Una comparación de ritmo entre dos conjuntos necesita al menos 3 carreras con ritmo válido en cada uno.
 //   · Nunca hay tono de culpa: lo que empeora se muestra neutral, sin juicio.
 
+import { compareWorkoutsAsc } from './workoutOrder.js'
 import { getEffectiveDurationSeconds, computePace } from './cardio.js'
 import { formatNumber, formatKm } from './format.js'
 import { finiteFatigue, round1 } from './progressStats.js'
@@ -66,9 +67,10 @@ export function validRuns(workouts, today) {
   return (workouts ?? [])
     .map((w, i) => ({ w, i }))
     .filter(({ w }) => isValidRun(w) && w.date <= today)
+    // Cronológico; a igual fecha, por momento de creación y, sin ese dato, la que viene después en la lista
+    // (que llega en orden descendente) es la más antigua.
+    .sort((a, b) => compareWorkoutsAsc(a.w, b.w) || b.i - a.i)
     .map(({ w, i }) => toRun(w, i))
-    // El proveedor entrega la lista en orden descendente: a igual fecha, la que viene después es la más antigua.
-    .sort((a, b) => a.date.localeCompare(b.date) || b.order - a.order)
 }
 
 export const runsInWindow = (runs, start, end) => runs.filter(r => r.date >= start && r.date <= end)

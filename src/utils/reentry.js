@@ -1,4 +1,5 @@
 import { parseISO } from 'date-fns'
+import { compareWorkoutsDesc } from './workoutOrder.js'
 
 const daysBetween = (fromDateStr, toDateStr) => Math.round(
   (parseISO(toDateStr + 'T12:00:00') - parseISO(fromDateStr + 'T12:00:00')) / 86400000
@@ -16,10 +17,10 @@ const INACTIVE_STATE = {
 // exerciseSessions: TODAS las sesiones de un ejercicio (no el slice de 5), forma { date, sets, fatigue }.
 // today: 'YYYY-MM-DD'. inactividad: resultado de getInactivityInfo(profile) (o null).
 export function getReturnState(exerciseSessions, today, inactividad) {
-  // Nunca asumir orden — ordenar explícitamente por fecha descendente (estable ante empates).
+  // Nunca asumir orden — ordenar explícitamente: fecha descendente y, a igual fecha, momento de creación.
   const s = [...(exerciseSessions ?? [])]
     .filter(w => w?.date)
-    .sort((a, b) => b.date.localeCompare(a.date))
+    .sort(compareWorkoutsDesc)
 
   if (s.length < 2) return INACTIVE_STATE
 

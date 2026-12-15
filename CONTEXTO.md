@@ -1,4 +1,4 @@
-Última actualización: 2026-12-15 · commit a3a2209
+Última actualización: 2026-12-15 · commit 293f576
 
 # Contexto técnico — My Workout
 
@@ -12,7 +12,7 @@ PWA móvil de registro de entrenamientos personales (React 18 + Vite 5 + Tailwin
 - Registrar sesiones de **Fuerza** (ejercicios, series, reps/segundos, peso), **Cardio** y **Clase**.
 - Ver sugerencias de **progresión de carga** por ejercicio (doble progresión).
 - Ver una **sugerencia diaria** de qué entrenar, calculada solo a partir del historial.
-- Con objetivo principal **carrera**, generar un **plan semana por semana** hasta la fecha de la carrera (km, salida larga, sesiones de calidad y de fuerza por semana; todavía sin días ni ejercicios).
+- Con objetivo principal **carrera**, generar un **plan semana por semana** hasta la fecha de la carrera (centrado en el gimnasio, con corridas corta y larga, cada una con km y rango de ritmo; todavía sin días ni ejercicios).
 - Consultar su **historial** (calendario mensual + lista de sesiones) y su **progreso** (una pantalla con scroll + detalle de running).
 - Usar una **biblioteca de ejercicios** (90), **5 rutinas pre-armadas**, un **generador de rutinas**, rutinas propias y ejercicios propios.
 
@@ -147,7 +147,7 @@ users/{uid}/
   data/profile           → perfil (ver tabla de campos)
   data/settings          → { deloadActive, deloadsCompleted, restTimerSeconds, coverUrl }
   data/plan              → { version: 1, respuestas, actualizadoEl }                        (cuestionario)
-                           + { estado, generadoEl, factibilidad, semanas }                   (motor; ver "Plan de carrera")
+                           + { estado, motorVersion, generadoEl, factibilidad, semanas }     (motor; ver "Plan de carrera")
   data/achievements      → SIN USO desde 2026-12-14 (logros eliminados). Los datos quedan; nadie los lee ni escribe
   data/favorites         → { ids: [...] }   (sin UI: nadie lo lee ni escribe hoy)
   data/never             → { ids: [...] }   (se lee; no hay UI que lo escriba)
@@ -273,14 +273,18 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
 
 ## Plan de carrera
 
-Motor puro en `utils/planEngine/` (constantes con su fuente, factibilidad y `carrera.js`). Toma las respuestas y el historial real de Running y arma el plan **semana por semana**, desde la semana actual hasta la de la carrera. **No asigna días ni elige ejercicios, y no cambia la sugerencia diaria.** Solo el objetivo principal carrera tiene motor; los objetivos secundarios todavía no modifican el plan.
+Motor puro en `utils/planEngine/` (constantes con su fuente, ritmos, factibilidad y `carrera.js`; `MOTOR_VERSION = 2`). **Apunta a terminar la carrera, sin trabajo de velocidad**: gimnasio primero y solo dos salidas, corta y larga, con distancia y un rango de ritmo cómodo; las reglas de seguridad (10 %, semanas livianas, taper, plazo mínimo) siguen por dentro. Toma las respuestas y el historial real de Running y arma el plan **semana por semana**, desde la semana actual hasta la de la carrera. **No asigna días ni elige ejercicios, y no cambia la sugerencia diaria.** Solo el objetivo principal carrera tiene motor; los objetivos secundarios todavía no modifican el plan.
 
-- **Cuándo se genera**: al guardar el cuestionario con objetivo principal carrera, y al elegir una opción de la pantalla de plazo. Las respuestas de carrera guardadas antes del motor se generan solas la primera vez que se abre el Inicio. Al regenerar, las semanas con lunes anterior al actual se conservan tal cual; desde la semana actual se recalcula.
-- **Documento** `data/plan`: el cuestionario escribe `{ version, respuestas, actualizadoEl }` y el motor `{ estado: 'generado' | 'plazo_insuficiente' | 'respuestas', generadoEl, factibilidad, semanas }`, cada uno con merge y solo sus campos (guardar respuestas no borra el plan y generar no borra respuestas). Sin motor para el objetivo, `estado: 'respuestas'`.
-- **`factibilidad`**: `{ distancia, fechaCarrera, semanasMinimas, semanasDisponibles, largaRef, kmSemanaRef, objetivoLargaKm, fasePrevia, corridasPorSemana, riesgo, faltaPicoKm, picoKm, opciones: { fechaSugerida, distanciaIntermedia } | null }`.
-- **`semanas`**: `[{ n, lunes, fase, tipo, kmObjetivo, corridas: [{ tipo, km, zona, nota?, kmRitmo?, minutos?, fecha? }], fuerza: { sesiones, enfoque }, hito? }]`.
+- **Cuándo se genera**: al guardar el cuestionario con objetivo principal carrera, y al elegir una opción de la pantalla de plazo. Las respuestas de carrera sin plan, y los planes de otra versión del motor (`motorVersion`), se regeneran solos al abrir el Inicio o `/plan`. Al regenerar, las semanas con lunes anterior al actual se conservan tal cual; desde la semana actual se recalcula.
+- **Documento** `data/plan`: el cuestionario escribe `{ version, respuestas, actualizadoEl }` y el motor `{ estado: 'generado' | 'plazo_insuficiente' | 'respuestas', motorVersion, generadoEl, factibilidad, semanas }`, cada uno con merge y solo sus campos (guardar respuestas no borra el plan y generar no borra respuestas). Sin motor para el objetivo, `estado: 'respuestas'`.
+- **`factibilidad`**: `{ distancia, fechaCarrera, semanasMinimas, semanasDisponibles, largaRef, kmSemanaRef, objetivoLargaKm, fasePrevia, ritmoBase, ritmoFuente, riesgo, faltaPicoKm, picoKm, opciones: { fechaSugerida, distanciaIntermedia } | null }`.
+- **`semanas`**: `[{ n, lunes, fase, tipo, etiqueta, kmObjetivo, corridas: [{ tipo, km, ritmoMin, ritmoMax, minutos?, nota?, fecha? }], gimnasio: { sesiones, enfoque, combinadas } }]`.
+  - Corridas: 'corta' (45 % de la larga, 4 a 10 km, ritmo base ± 10 s), 'larga' (ritmo base + 15 a + 45 s), 'competencia', 'practica_21k' (42K: la primera larga de 21 km, con una semana liviana antes) y 'caminar_trotar' (fase previa, en minutos). Ritmo base = mediana de los últimos 60 días de Running (sin competencias), o el tiempo reciente + 60 s/km; sin datos, "a ritmo cómodo, que puedas hablar".
+  - La larga sube pareja hasta el pico (3 semanas antes de la carrera), cada 4ª semana es liviana (× 0,75) y ninguna salida supera 1,10 × la más larga de los 30 días anteriores.
+  - Gimnasio según los días disponibles: 2 → 1 (con la corta después) · 3 → 2 · 4 → 3 (uno con la corta) · 5 → 3 + corta · 6-7 → 3 + 2 cortas; en las últimas 8 semanas antes del taper máximo 2 ('mantenimiento'), en el taper 1 ('liviana').
+  - Etiqueta: 'previa', 'liviana', 'practica_21k', 'bajamos', 'carrera' o null.
 - **Plazo insuficiente** (`/plan/plazo`, sin barra inferior): semanas mínimas seguras vs disponibles y tres opciones: cambiar a la fecha sugerida, pasar a la distancia intermedia (meta "terminarla") o seguir igual, con el aviso de riesgo y la larga alcanzable. Cada opción actualiza las respuestas y regenera. "Seguir igual" guarda `respuestas.aceptaRiesgo: true`, que vale para esa fecha y esa distancia: si cambian en el cuestionario, se vuelve a preguntar.
-- **Vista `/plan`** (`PlanPage` → `PlanView`, con barra inferior): factibilidad arriba (y el aviso si hay riesgo) y la lista de semanas con fechas, fase, tipo (descarga, taper y carrera destacadas), km, larga, sesiones de calidad, fuerza e hitos. La semana actual va resaltada y las pasadas, atenuadas. Solo lectura; abajo, "Editar respuestas del plan".
+- **Vista `/plan`** (`PlanPage` → `PlanView`, con barra inferior): factibilidad arriba (y el aviso si hay riesgo) y la lista de semanas con fechas, fase, etiqueta, cada corrida con km y ritmo ("6:30–6:50 /km") y el gimnasio (sesiones, enfoque y cuántas llevan la corta después). Vista mínima: el rediseño viene en el paso siguiente. La semana actual va resaltada y las pasadas, atenuadas. Solo lectura; abajo, "Editar respuestas del plan".
 - Reglas, constantes, fórmulas y fuentes: `LOGICA_TECNICA.md`, sección 26.
 
 ## Biblioteca de ejercicios (`data/exercises.js`)
@@ -505,7 +509,8 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 
 ## Pendiente / no implementado
 
-- **Asignación de días y ejercicios del plan**: el plan de carrera da km, larga, calidad y fuerza por semana, pero no los ubica en días ni elige ejercicios.
+- **Asignación de días y ejercicios del plan**: el plan de carrera da corridas (corta y larga) y sesiones de gimnasio por semana, pero no los ubica en días ni elige ejercicios. Las actividades fijas todavía no se cuentan.
+- **Rediseño de la vista `/plan`**: hoy muestra los datos nuevos de forma mínima.
 - **Sugerencia diaria desde el plan**: sigue calculándose solo desde el historial.
 - **Plan para los demás objetivos** (fuerza, masa, reducir grasa, etc.): solo carrera tiene motor. Los objetivos secundarios tampoco modifican el plan de carrera.
 - **Ubicación del cardio en la semana** y reglas de frecuencia por músculo/objetivo: no existen (solo la regla de balance de la sugerencia diaria).

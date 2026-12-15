@@ -1,4 +1,4 @@
-Última actualización: 2026-12-15 · commit 9890577
+Última actualización: 2026-12-15 · commit b6e1306
 
 # Contexto técnico — My Workout
 
@@ -11,7 +11,8 @@ Describe la app tal como está en el código, para que cualquier instancia de Cl
 PWA móvil de registro de entrenamientos personales (React 18 + Vite 5 + Tailwind + Firebase 10: Auth con Google y Firestore con caché persistente; hosting en Firebase, proyecto `my-workout-ro`). El usuario puede:
 - Registrar sesiones de **Fuerza** (ejercicios, series, reps/segundos, peso), **Cardio** y **Clase**.
 - Ver sugerencias de **progresión de carga** por ejercicio (doble progresión).
-- Ver una **sugerencia diaria** de qué entrenar, calculada solo a partir del historial (no hay plan semanal).
+- Ver una **sugerencia diaria** de qué entrenar, calculada solo a partir del historial.
+- Con objetivo principal **carrera**, generar un **plan semana por semana** hasta la fecha de la carrera (km, salida larga, sesiones de calidad y de fuerza por semana; todavía sin días ni ejercicios).
 - Consultar su **historial** (calendario mensual + lista de sesiones) y su **progreso** (una pantalla con scroll + detalle de running).
 - Usar una **biblioteca de ejercicios** (90), **5 rutinas pre-armadas**, un **generador de rutinas**, rutinas propias y ejercicios propios.
 
@@ -28,7 +29,9 @@ src/
   pages/                       # Wrappers finos de cada ruta
     Inicio.jsx                 # Home completa (~44 KB: tarjetas, sugerencia diaria, avisos y modales)
     Registro.jsx               # WorkoutWizard (lee location.state)
-    PlanCuestionario.jsx       # /plan/cuestionario (sin barra inferior): carga, borrador y guardado del cuestionario
+    PlanCuestionario.jsx       # /plan/cuestionario (sin barra inferior): carga, borrador, guardado y generación
+    PlanPlazo.jsx              # /plan/plazo (sin barra inferior): plazo insuficiente y sus tres opciones
+    PlanPage.jsx               # /plan: vista de solo lectura del plan generado
     Rutinas.jsx                # → components/rutinas/RutinasPage.jsx
     Historial.jsx              # → components/historial/HistorialPage.jsx
     Progreso.jsx               # → components/progreso/ProgresoPage.jsx
@@ -72,7 +75,9 @@ src/
       MissingDataScreen.jsx    # Pide solo los datos básicos que faltan
     configuracion/ConfigPage.jsx
     plan/PlanWizard.jsx        # Cuestionario "Generar plan": una pregunta por pantalla + revisión
-    inicio/PlanCard.jsx        # Tarjeta "Generar plan" / "Tu plan está en preparación" del Inicio
+    plan/PlanView.jsx          # Lista de semanas del plan con la factibilidad arriba
+    plan/PlazoView.jsx         # Pantalla de plazo insuficiente
+    inicio/PlanCard.jsx        # Tarjeta del plan en el Inicio (sus estados en estadoTarjetaPlan)
     SplashScreen.jsx
 
   context/
@@ -91,6 +96,7 @@ src/
   services/
     db.js                      # Todas las operaciones Firestore
     auth.js                    # Google sign-in
+    planSync.js                # Guardar respuestas + generar + guardar el plan (con tope sin conexión)
 
   data/
     exercises.js               # 110 ejercicios, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS, EXERCISE_ALIASES, canonicalExerciseId
@@ -122,6 +128,7 @@ src/
     sessionDuration.js         # Duración real de la sesión de fuerza
     optionalFields.js          # Fatiga / duración sin cargar → null
     planAnswers.js             # Cuestionario del plan: opciones, validaciones, condicionales, sync con el perfil, borrador
+    planEngine/                # Motor del plan (puro): constantes.js, historial.js, factibilidad.js, carrera.js, index.js
     workoutSave.js · draftQueue.js · draftResolution.js · workoutCache.js · withTimeout.js
     workoutOrder.js            # compareWorkoutsDesc: fecha y, a igual fecha, momento de creación
     profileLoad.js             # Estados de carga del perfil + screenFor
@@ -139,7 +146,8 @@ src/
 users/{uid}/
   data/profile           → perfil (ver tabla de campos)
   data/settings          → { deloadActive, deloadsCompleted, restTimerSeconds, coverUrl }
-  data/plan              → { version: 1, estado: 'respuestas', respuestas, actualizadoEl } (cuestionario; todavía no hay plan generado)
+  data/plan              → { version: 1, respuestas, actualizadoEl }                        (cuestionario)
+                           + { estado, generadoEl, factibilidad, semanas }                   (motor; ver "Plan de carrera")
   data/achievements      → SIN USO desde 2026-12-14 (logros eliminados). Los datos quedan; nadie los lee ni escribe
   data/favorites         → { ids: [...] }   (sin UI: nadie lo lee ni escribe hoy)
   data/never             → { ids: [...] }   (se lee; no hay UI que lo escriba)
@@ -255,13 +263,25 @@ Desde el 15-12-2026 los escribe el **cuestionario del plan** al guardar (ver "Cu
 
 ## Cuestionario del plan ("Generar plan")
 
-Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/PlanWizard.jsx`), fuera de `Layout` (sin barra inferior). Se abre desde la tarjeta del Inicio y desde Configuración → "Editar respuestas del plan"; al terminar o salir vuelve a donde estaba. **En este paso no se genera ningún plan**: solo se guardan las respuestas y se sincronizan campos del perfil.
+Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/PlanWizard.jsx`), fuera de `Layout` (sin barra inferior). Se abre desde la tarjeta del Inicio y desde Configuración → "Editar respuestas del plan"; al terminar o salir vuelve a donde estaba. Al guardar se guardan las respuestas, se sincronizan campos del perfil y, si el objetivo principal es carrera, se genera el plan (ver "Plan de carrera").
 
 - Una pregunta por pantalla, con el diseño, la barra de progreso y el botón volver de `BasicDataWizard`. "Salir" deja el borrador.
 - Al final, "Revisá tus respuestas": todo resumido, con "Editar" en cada una. Recién ahí se guarda. Editando desde la revisión, "Volver al resumen" va a la próxima pregunta pendiente si el cambio sumó alguna.
 - Arranca con las respuestas guardadas. Si hay un borrador (`plan_draft_{uid}`, se escribe desde el primer cambio), ofrece "Continuar" o "Empezar de nuevo".
 - Preguntas (`respuestas.*`): `objetivoPrincipal` (9 opciones), `objetivosSecundarios` (hasta 2), plazo (`fechaObjetivo` / `horizonteSemanas`), `diasDisponibles`, `minutosPorSesion`, `nivel`, `equipamiento`, `lesiones`, `actividadesFijas`; `carrera` (4 pantallas) si el principal o un secundario es carrera; `cardioPreferido` si alguno es reducir_grasa. Detalle y validaciones: `LOGICA_TECNICA.md`.
-- Al guardar escribe `data/plan` y el perfil (`diasSemana`, `nivel`, `lesiones`, `lesionesYes`, `objetivo`). El `objetivo` del perfil sale de un **mapeo provisorio** (solo decide el descanso entre series) hasta que exista el motor del plan.
+- Al guardar escribe `data/plan` y el perfil (`diasSemana`, `nivel`, `lesiones`, `lesionesYes`, `objetivo`). El `objetivo` del perfil sale de un **mapeo provisorio** (solo decide el descanso entre series) hasta que el motor cubra todos los objetivos.
+
+## Plan de carrera
+
+Motor puro en `utils/planEngine/` (constantes con su fuente, factibilidad y `carrera.js`). Toma las respuestas y el historial real de Running y arma el plan **semana por semana**, desde la semana actual hasta la de la carrera. **No asigna días ni elige ejercicios, y no cambia la sugerencia diaria.** Solo el objetivo principal carrera tiene motor; los objetivos secundarios todavía no modifican el plan.
+
+- **Cuándo se genera**: al guardar el cuestionario con objetivo principal carrera, y al elegir una opción de la pantalla de plazo. Las respuestas de carrera guardadas antes del motor se generan solas la primera vez que se abre el Inicio. Al regenerar, las semanas con lunes anterior al actual se conservan tal cual; desde la semana actual se recalcula.
+- **Documento** `data/plan`: el cuestionario escribe `{ version, respuestas, actualizadoEl }` y el motor `{ estado: 'generado' | 'plazo_insuficiente' | 'respuestas', generadoEl, factibilidad, semanas }`, cada uno con merge y solo sus campos (guardar respuestas no borra el plan y generar no borra respuestas). Sin motor para el objetivo, `estado: 'respuestas'`.
+- **`factibilidad`**: `{ distancia, fechaCarrera, semanasMinimas, semanasDisponibles, largaRef, kmSemanaRef, objetivoLargaKm, fasePrevia, corridasPorSemana, riesgo, faltaPicoKm, picoKm, opciones: { fechaSugerida, distanciaIntermedia } | null }`.
+- **`semanas`**: `[{ n, lunes, fase, tipo, kmObjetivo, corridas: [{ tipo, km, zona, nota?, kmRitmo?, minutos?, fecha? }], fuerza: { sesiones, enfoque }, hito? }]`.
+- **Plazo insuficiente** (`/plan/plazo`, sin barra inferior): semanas mínimas seguras vs disponibles y tres opciones: cambiar a la fecha sugerida, pasar a la distancia intermedia (meta "terminarla") o seguir igual, con el aviso de riesgo y la larga alcanzable. Cada opción actualiza las respuestas y regenera. "Seguir igual" guarda `respuestas.aceptaRiesgo: true`, que vale para esa fecha y esa distancia: si cambian en el cuestionario, se vuelve a preguntar.
+- **Vista `/plan`** (`PlanPage` → `PlanView`, con barra inferior): factibilidad arriba (y el aviso si hay riesgo) y la lista de semanas con fechas, fase, tipo (descarga, taper y carrera destacadas), km, larga, sesiones de calidad, fuerza e hitos. La semana actual va resaltada y las pasadas, atenuadas. Solo lectura; abajo, "Editar respuestas del plan".
+- Reglas, constantes, fórmulas y fuentes: `LOGICA_TECNICA.md`, sección 26.
 
 ## Biblioteca de ejercicios (`data/exercises.js`)
 
@@ -354,7 +374,11 @@ Orden de arriba hacia abajo:
 2. Banner "Semana de descarga activa" (si `settings.deloadActive`).
 3. **StatsCards**: 2 tarjetas de 140 px. La primera es "Esta semana", un anillo de días entrenados que se llena con `diasSemana`; la segunda es "Racha semanal" (FlipCard, dorso "Tus mejores rachas").
 4. Banner de los lunes "Entrenaste el sábado…" (si hubo entrenamiento real el sábado; una vez por semana).
-5. **PlanCard** (una fila, `mx-4`, dentro de un `mb-2`): sin respuestas, "Generar plan" + "Contanos tu objetivo y armamos tu semana"; con respuestas, "Tu plan está en preparación" + el objetivo principal + "Editar respuestas". Abre `/plan/cuestionario`.
+5. **PlanCard** (una fila, `mx-4`, dentro de un `mb-2`; `estadoTarjetaPlan`):
+   - Sin respuestas: "Generar plan" + "Contanos tu objetivo y armamos tu semana" → cuestionario.
+   - Objetivo principal sin motor: "El plan para este objetivo llega pronto" + el objetivo + "Editar respuestas" → cuestionario.
+   - Plan de carrera generado: "Semana X de Y · Fase" + "N km · larga X km · 2 fuerza" + "Ver plan" → `/plan`. Con riesgo, un punto coral discreto.
+   - Plazo insuficiente: "Revisá el plazo de tu plan" → `/plan/plazo`. Carrera aún sin generar: "Tu plan está en preparación". Carrera pasada: "Tu plan terminó".
 6. **FraseDiariaCard**: frase pre o post entrenamiento del día.
 7. **WeekCalendar**: tira lunes–domingo.
 8. **LastAndSuggestion**: último entrenamiento + **DailySuggestionCard**.
@@ -380,7 +404,7 @@ Pura, sobre el historial en memoria. Orden:
 
 Caché por día en `daily_suggestion_{uid}`. Con cardio o descanso, el botón "Rutina de Fuerza" muestra una alternativa (`computeStrengthAlternative`, caché `daily_strength_alt_{uid}`).
 
-**No hay plan semanal**: nada planifica la semana ni ubica cardio en días concretos; cada día se recalcula desde el historial.
+**La sugerencia diaria no usa el plan**: el plan de carrera dice cuánto correr cada semana, pero nada ubica las sesiones en días concretos; la sugerencia se recalcula cada día desde el historial.
 
 ---
 
@@ -459,7 +483,7 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 | `saturday_banner_{lunes}` | Banner de sábado ya mostrado |
 | `post_frase_{fecha}` | Frase del día |
 | `plan_draft_{uid}` | Borrador del cuestionario del plan (`{ step, respuestas, savedAt }`) |
-| `plan_cache_{uid}` | Último `data/plan` leído o guardado (tarjeta del Inicio al instante) |
+| `plan_cache_{uid}` | Último `data/plan` leído, guardado o generado (tarjeta del Inicio y `/plan` al instante) |
 
 ---
 
@@ -481,9 +505,11 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 
 ## Pendiente / no implementado
 
-- **Generación del plan**: el cuestionario guarda las respuestas, pero todavía no se genera ningún plan (llega en el paso siguiente). Solo hay sugerencia diaria calculada desde el historial.
+- **Asignación de días y ejercicios del plan**: el plan de carrera da km, larga, calidad y fuerza por semana, pero no los ubica en días ni elige ejercicios.
+- **Sugerencia diaria desde el plan**: sigue calculándose solo desde el historial.
+- **Plan para los demás objetivos** (fuerza, masa, reducir grasa, etc.): solo carrera tiene motor. Los objetivos secundarios tampoco modifican el plan de carrera.
 - **Ubicación del cardio en la semana** y reglas de frecuencia por músculo/objetivo: no existen (solo la regla de balance de la sugerencia diaria).
-- **Filtrar por equipamiento**: el cuestionario guarda `respuestas.equipamiento`, pero ningún generador ni sugerencia lo usa todavía (llega con la generación del plan).
+- **Filtrar por equipamiento**: el cuestionario guarda `respuestas.equipamiento`, pero ningún generador ni sugerencia lo usa todavía.
 - **Uso de `fechaNacimiento`, `pesoKg` y `alturaCm`**: se piden y se guardan, pero ningún cálculo los usa todavía.
 - **Series y reps por objetivo** (`OBJETIVO_PARAMS.sets/reps`): no se aplican; solo el descanso.
 - **Favoritos y "nunca"**: no hay UI para marcarlos (la lista `never` se lee pero no se puede editar).

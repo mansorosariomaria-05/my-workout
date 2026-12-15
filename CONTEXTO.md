@@ -1,4 +1,4 @@
-Última actualización: 2026-12-15 · commit d5ab2b5
+Última actualización: 2026-12-15 · commit 726dbc2
 
 # Contexto técnico — My Workout
 
@@ -75,6 +75,7 @@ src/
       MissingDataScreen.jsx    # Pide solo los datos básicos que faltan
     configuracion/ConfigPage.jsx
     plan/PlanWizard.jsx        # Cuestionario "Generar plan": una pregunta por pantalla + revisión
+    plan/OtraCarreraForm.jsx   # Formulario chico para agregar una carrera intermedia (cuestionario y /plan)
     plan/PlanView.jsx          # Lista de semanas del plan con la factibilidad arriba
     plan/PlazoView.jsx         # Pantalla de plazo insuficiente
     inicio/PlanCard.jsx        # Tarjeta del plan en el Inicio (estados en estadoTarjetaPlan; esta semana con progresoSemana)
@@ -268,7 +269,7 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
 - Una pregunta por pantalla, con el diseño, la barra de progreso y el botón volver de `BasicDataWizard`. "Salir" deja el borrador.
 - Al final, "Revisá tus respuestas": todo resumido, con "Editar" en cada una. Recién ahí se guarda. Editando desde la revisión, "Volver al resumen" va a la próxima pregunta pendiente si el cambio sumó alguna.
 - Arranca con las respuestas guardadas. Si hay un borrador (`plan_draft_{uid}`, se escribe desde el primer cambio), ofrece "Continuar" o "Empezar de nuevo".
-- Preguntas (`respuestas.*`): `objetivoPrincipal` (9 opciones), `objetivosSecundarios` (hasta 2), plazo (`fechaObjetivo` / `horizonteSemanas`), `diasDisponibles`, `minutosPorSesion`, `tipoRutina` (cómo organiza la fuerza: cuerpo completo, dividido o me da igual; todavía no la usa nada), `nivel`, `equipamiento`, `lesiones`, `actividadesFijas`; `carrera` (4 pantallas) si el principal o un secundario es carrera; `cardioPreferido` si alguno es reducir_grasa. Detalle y validaciones: `LOGICA_TECNICA.md`.
+- Preguntas (`respuestas.*`): `objetivoPrincipal` (9 opciones), `objetivosSecundarios` (hasta 2), plazo (`fechaObjetivo` / `horizonteSemanas`), `diasDisponibles`, `minutosPorSesion`, `tipoRutina` (cómo organiza la fuerza: cuerpo completo, dividido o me da igual; todavía no la usa nada), `nivel`, `equipamiento`, `lesiones`, `actividadesFijas`; `carrera` (4 pantallas) si el principal o un secundario es carrera; `otrasCarreras` (opcional, "¿Tenés otras carreras antes?") si el principal es carrera; `cardioPreferido` si alguno es reducir_grasa. Detalle y validaciones: `LOGICA_TECNICA.md`.
 - Al guardar escribe `data/plan` y el perfil (`diasSemana`, `nivel`, `lesiones`, `lesionesYes`, `objetivo`). El `objetivo` del perfil sale de un **mapeo provisorio** (solo decide el descanso entre series) hasta que el motor cubra todos los objetivos.
 
 ## Plan de carrera
@@ -285,10 +286,13 @@ Motor puro en `utils/planEngine/` (constantes con su fuente, ritmos, factibilida
   - Etiqueta: 'previa', 'liviana', 'practica_21k', 'bajamos', 'carrera' o null.
 - **Plazo insuficiente** (`/plan/plazo`, sin barra inferior), en lenguaje simple: "Para llegar bien a la maratón necesitás al menos N semanas y faltan M." y tres opciones (botones): "Cambiar la fecha al DD/MM/AAAA", "Hacer una media maratón en esa fecha" (la distancia intermedia, meta "terminarla") y "Seguir igual (tu corrida más larga va a llegar a X km)". Cada opción actualiza las respuestas y regenera. "Seguir igual" guarda `respuestas.aceptaRiesgo: true`, que vale para esa fecha y esa distancia: si cambian en el cuestionario, se vuelve a preguntar.
 - **Vista `/plan`** (`PlanPage` → `PlanView`, con barra inferior; solo lectura). Pensada para entenderse de un vistazo, **sin términos técnicos** (ni base, pico, taper, fase, calidad, etc.; un test lo controla):
-  - Encabezado: "Tu plan · Maratón" (Media maratón, 10K, 5K), "Faltan N semanas · carrera el DD/MM/AAAA" y una barra de progreso de la semana 1 a la carrera con la posición de hoy y marcas para el 21K de práctica (si hay) y la carrera. Con riesgo: "Plan con poco tiempo: tu corrida más larga va a llegar a X km".
+  - Encabezado: "Tu plan · Maratón" (Media maratón, 10K, 5K), "Faltan N semanas · carrera el DD/MM/AAAA" y una barra de progreso de la semana 1 a la carrera con la posición de hoy y marcas para el 21K de práctica (si hay) y la carrera (también las carreras intermedias próximas). Debajo, el botón "Agregar carrera". Con riesgo: "Plan con poco tiempo: tu corrida más larga va a llegar a X km".
   - **Esta semana** (siempre abierta, destacada): la etiqueta (por ejemplo "Semana liviana"), "N de M hechas" y una sesión por fila con un círculo que se tilda solo con los workouts de la semana: Gimnasio ("Rutina de cuerpo completo · 6 ejercicios", o "Rutina dividida"; "+ corrida corta después" si es combinada), "Corrida corta · 5 km" / "Corrida larga · 12 km" con "entre 6:30 y 6:50 por km" (o "a ritmo cómodo, que puedas hablar"), la carrera o el 21K de práctica en lugar de la larga y "Caminar y trotar · N min". Al final: "Los demás días: descanso · N km en total".
   - **Próximas semanas**: una fila por semana ("Sem N · DD/MM", "3 gimnasio · corta 5 km · larga 12 km" y la etiqueta); al tocarla se despliega la misma lista, sin círculos.
   - **Semanas anteriores**, al final y plegadas, cada una con "N de M hechas". Abajo, "Editar respuestas del plan".
+- **Carreras intermedias** (`respuestas.otrasCarreras`: `[{ id, fecha, distanciaKm, nombre }]`, por ejemplo un 10K antes de la maratón). Se cargan en el paso opcional del cuestionario "¿Tenés otras carreras antes?" (solo con objetivo principal carrera; también en la revisión) o en `/plan` con "Agregar carrera" (fecha, distancia 5K / 10K / 21K / Otra y nombre opcional; `OtraCarreraForm`). Validaciones: fecha futura, al menos 3 semanas antes de la principal, más corta que la principal (3 a 42 km), una por semana y hasta 6 próximas; las que ya pasaron quedan como historia y no se validan. Agregar o borrar una desde `/plan` guarda las respuestas y regenera desde la semana actual (las pasadas no cambian).
+  - El plan se acomoda solo: la semana de la carrera es liviana y lleva la etiqueta "Carrera: 10K" (o su nombre); la carrera reemplaza a la larga si es igual o más larga, si no a una corta. Antes, la larga sube para llegar al menos a distancia ÷ 1,10 respetando el 10 %; si no da el tiempo, la carrera queda con la nota "Es más larga que lo que venís corriendo: tomala tranquila". Con 21K o más, la semana siguiente también es liviana y no hay "21K de práctica". Detalle en `LOGICA_TECNICA.md`, sección 26.
+  - En pantalla: una fila más en "Esta semana" ("Carrera · 10 km", día y fecha, nombre y "Borrar carrera"), "carrera 10K" en el resumen de las próximas semanas, una marca en la barra de progreso y, en el Inicio, "Próxima: Carrera 10K · sábado DD/MM". Se tilda con una corrida de esa semana con `runType` competencia o de al menos el 80 % de la distancia.
 - Reglas, constantes, fórmulas y fuentes: `LOGICA_TECNICA.md`, sección 26.
 
 ## Biblioteca de ejercicios (`data/exercises.js`)

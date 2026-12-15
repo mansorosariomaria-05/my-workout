@@ -1,4 +1,4 @@
-Última actualización: 2026-12-15 · commit 293f576
+Última actualización: 2026-12-15 · commit d5ab2b5
 
 # Contexto técnico — My Workout
 
@@ -77,7 +77,7 @@ src/
     plan/PlanWizard.jsx        # Cuestionario "Generar plan": una pregunta por pantalla + revisión
     plan/PlanView.jsx          # Lista de semanas del plan con la factibilidad arriba
     plan/PlazoView.jsx         # Pantalla de plazo insuficiente
-    inicio/PlanCard.jsx        # Tarjeta del plan en el Inicio (sus estados en estadoTarjetaPlan)
+    inicio/PlanCard.jsx        # Tarjeta del plan en el Inicio (estados en estadoTarjetaPlan; esta semana con progresoSemana)
     SplashScreen.jsx
 
   context/
@@ -128,7 +128,7 @@ src/
     sessionDuration.js         # Duración real de la sesión de fuerza
     optionalFields.js          # Fatiga / duración sin cargar → null
     planAnswers.js             # Cuestionario del plan: opciones, validaciones, condicionales, sync con el perfil, borrador
-    planEngine/                # Motor del plan (puro): constantes.js, historial.js, factibilidad.js, carrera.js, index.js
+    planEngine/                # Motor del plan (puro): constantes, historial, ritmos, factibilidad, carrera, index; textos.js y progresoSemana.js (pantallas)
     workoutSave.js · draftQueue.js · draftResolution.js · workoutCache.js · withTimeout.js
     workoutOrder.js            # compareWorkoutsDesc: fecha y, a igual fecha, momento de creación
     profileLoad.js             # Estados de carga del perfil + screenFor
@@ -283,8 +283,12 @@ Motor puro en `utils/planEngine/` (constantes con su fuente, ritmos, factibilida
   - La larga sube pareja hasta el pico (3 semanas antes de la carrera), cada 4ª semana es liviana (× 0,75) y ninguna salida supera 1,10 × la más larga de los 30 días anteriores.
   - Gimnasio según los días disponibles: 2 → 1 (con la corta después) · 3 → 2 · 4 → 3 (uno con la corta) · 5 → 3 + corta · 6-7 → 3 + 2 cortas; en las últimas 8 semanas antes del taper máximo 2 ('mantenimiento'), en el taper 1 ('liviana').
   - Etiqueta: 'previa', 'liviana', 'practica_21k', 'bajamos', 'carrera' o null.
-- **Plazo insuficiente** (`/plan/plazo`, sin barra inferior): semanas mínimas seguras vs disponibles y tres opciones: cambiar a la fecha sugerida, pasar a la distancia intermedia (meta "terminarla") o seguir igual, con el aviso de riesgo y la larga alcanzable. Cada opción actualiza las respuestas y regenera. "Seguir igual" guarda `respuestas.aceptaRiesgo: true`, que vale para esa fecha y esa distancia: si cambian en el cuestionario, se vuelve a preguntar.
-- **Vista `/plan`** (`PlanPage` → `PlanView`, con barra inferior): factibilidad arriba (y el aviso si hay riesgo) y la lista de semanas con fechas, fase, etiqueta, cada corrida con km y ritmo ("6:30–6:50 /km") y el gimnasio (sesiones, enfoque y cuántas llevan la corta después). Vista mínima: el rediseño viene en el paso siguiente. La semana actual va resaltada y las pasadas, atenuadas. Solo lectura; abajo, "Editar respuestas del plan".
+- **Plazo insuficiente** (`/plan/plazo`, sin barra inferior), en lenguaje simple: "Para llegar bien a la maratón necesitás al menos N semanas y faltan M." y tres opciones (botones): "Cambiar la fecha al DD/MM/AAAA", "Hacer una media maratón en esa fecha" (la distancia intermedia, meta "terminarla") y "Seguir igual (tu corrida más larga va a llegar a X km)". Cada opción actualiza las respuestas y regenera. "Seguir igual" guarda `respuestas.aceptaRiesgo: true`, que vale para esa fecha y esa distancia: si cambian en el cuestionario, se vuelve a preguntar.
+- **Vista `/plan`** (`PlanPage` → `PlanView`, con barra inferior; solo lectura). Pensada para entenderse de un vistazo, **sin términos técnicos** (ni base, pico, taper, fase, calidad, etc.; un test lo controla):
+  - Encabezado: "Tu plan · Maratón" (Media maratón, 10K, 5K), "Faltan N semanas · carrera el DD/MM/AAAA" y una barra de progreso de la semana 1 a la carrera con la posición de hoy y marcas para el 21K de práctica (si hay) y la carrera. Con riesgo: "Plan con poco tiempo: tu corrida más larga va a llegar a X km".
+  - **Esta semana** (siempre abierta, destacada): la etiqueta (por ejemplo "Semana liviana"), "N de M hechas" y una sesión por fila con un círculo que se tilda solo con los workouts de la semana: Gimnasio ("Rutina de cuerpo completo · 6 ejercicios", o "Rutina dividida"; "+ corrida corta después" si es combinada), "Corrida corta · 5 km" / "Corrida larga · 12 km" con "entre 6:30 y 6:50 por km" (o "a ritmo cómodo, que puedas hablar"), la carrera o el 21K de práctica en lugar de la larga y "Caminar y trotar · N min". Al final: "Los demás días: descanso · N km en total".
+  - **Próximas semanas**: una fila por semana ("Sem N · DD/MM", "3 gimnasio · corta 5 km · larga 12 km" y la etiqueta); al tocarla se despliega la misma lista, sin círculos.
+  - **Semanas anteriores**, al final y plegadas, cada una con "N de M hechas". Abajo, "Editar respuestas del plan".
 - Reglas, constantes, fórmulas y fuentes: `LOGICA_TECNICA.md`, sección 26.
 
 ## Biblioteca de ejercicios (`data/exercises.js`)
@@ -510,7 +514,6 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 ## Pendiente / no implementado
 
 - **Asignación de días y ejercicios del plan**: el plan de carrera da corridas (corta y larga) y sesiones de gimnasio por semana, pero no los ubica en días ni elige ejercicios. Las actividades fijas todavía no se cuentan.
-- **Rediseño de la vista `/plan`**: hoy muestra los datos nuevos de forma mínima.
 - **Sugerencia diaria desde el plan**: sigue calculándose solo desde el historial.
 - **Plan para los demás objetivos** (fuerza, masa, reducir grasa, etc.): solo carrera tiene motor. Los objetivos secundarios tampoco modifican el plan de carrera.
 - **Ubicación del cardio en la semana** y reglas de frecuencia por músculo/objetivo: no existen (solo la regla de balance de la sugerencia diaria).

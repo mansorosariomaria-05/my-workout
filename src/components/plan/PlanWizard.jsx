@@ -3,7 +3,7 @@ import Button from '../ui/Button'
 import DateInput from '../ui/DateInput'
 import { addDays } from '../../utils/weeks'
 import {
-  OBJETIVOS, HORIZONTES, DIAS, MINUTOS, NIVELES, EQUIPAMIENTO, ACTIVIDAD_TIPOS, CLASES, DISTANCIAS_CARRERA,
+  OBJETIVOS, HORIZONTES, DIAS, MINUTOS, TIPOS_RUTINA, NIVELES, EQUIPAMIENTO, ACTIVIDAD_TIPOS, CLASES, DISTANCIAS_CARRERA,
   DISTANCIAS_RECIENTE, CARDIO_PREFERIDO, MAX_SECUNDARIOS, STEP_TEXT, COMBINACION_NOTA, REVIEW_LABEL,
   planSteps, validateStep, validateRespuestas, mostrarNotaCombinacion, emptyCarrera, sortDias, partsToHms,
   hmsToParts, stepSummary,
@@ -184,6 +184,11 @@ export default function PlanWizard({ initial, baseline = null, today, startStep 
       case 'minutosPorSesion': return (
         <div className="grid grid-cols-3 gap-2">
           {MINUTOS.map(m => <Chip key={m} selected={r.minutosPorSesion === m} onClick={() => update({ minutosPorSesion: m })}>{m} min</Chip>)}
+        </div>
+      )
+      case 'tipoRutina': return (
+        <div className="space-y-2">
+          {TIPOS_RUTINA.map(t => <Option key={t.key} selected={r.tipoRutina === t.key} sub={t.desc} onClick={() => update({ tipoRutina: t.key })}>{t.label}</Option>)}
         </div>
       )
       case 'nivel': return (

@@ -41,6 +41,16 @@ export const sortDias = (dias) => DIA_KEYS.filter(k => (dias ?? []).includes(k))
 
 export const MINUTOS = [30, 45, 60, 75, 90]
 
+// Organización de las sesiones de fuerza (respuestas.tipoRutina). Todavía no la usa nada: es para la asignación de
+// días y ejercicios. No es el campo viejo profile.tipoRutina, que no se toca.
+export const TIPOS_RUTINA = [
+  { key: 'fullbody', label: 'Cuerpo completo', desc: 'Tren inferior y superior en cada sesión' },
+  { key: 'split', label: 'Dividido', desc: 'Algunos días tren inferior y otros superior' },
+  { key: 'indistinto', label: 'Me da igual', desc: 'El plan elige según tus días' },
+]
+// Precarga para quien guardó el cuestionario antes de que existiera la pregunta.
+export const TIPO_RUTINA_DEFAULT = 'fullbody'
+
 export const NIVELES = [
   { key: 'principiante', label: 'Principiante', desc: 'Menos de 6 meses entrenando fuerza de forma regular' },
   { key: 'intermedio',   label: 'Intermedio',   desc: 'De 6 meses a 2 años' },
@@ -107,6 +117,7 @@ export function emptyRespuestas() {
     horizonteSemanas: null,
     diasDisponibles: [],
     minutosPorSesion: null,
+    tipoRutina: null,
     nivel: null,
     equipamiento: null,
     lesiones: { tiene: null, detalle: '' },
@@ -135,6 +146,7 @@ export const STEP_TEXT = {
   plazo:                { title: '¿Para cuándo?', subtitle: '' },
   diasDisponibles:      { title: '¿Qué días podés entrenar?', subtitle: 'Elegí al menos 2' },
   minutosPorSesion:     { title: '¿Cuánto tiempo tenés por sesión?', subtitle: 'En minutos' },
+  tipoRutina:           { title: '¿Cómo te gusta organizar tus sesiones de fuerza?', subtitle: '' },
   nivel:                { title: '¿Cuánta experiencia tenés con la fuerza?', subtitle: '' },
   equipamiento:         { title: '¿Con qué equipamiento entrenás?', subtitle: '' },
   lesiones:             { title: '¿Tenés alguna lesión o limitación?', subtitle: 'Lo tenemos en cuenta al elegir ejercicios' },
@@ -150,8 +162,8 @@ export const STEP_TEXT = {
 // carrera; cardioPreferido, si alguno es reducir_grasa.
 export function planSteps(r) {
   return [
-    'objetivoPrincipal', 'objetivosSecundarios', 'plazo', 'diasDisponibles', 'minutosPorSesion', 'nivel',
-    'equipamiento', 'lesiones', 'actividadesFijas',
+    'objetivoPrincipal', 'objetivosSecundarios', 'plazo', 'diasDisponibles', 'minutosPorSesion', 'tipoRutina',
+    'nivel', 'equipamiento', 'lesiones', 'actividadesFijas',
     ...(incluyeCarrera(r) ? ['carreraObjetivo', 'carreraVolumen', 'carreraExperiencia', 'diaLarga'] : []),
     ...(incluyeGrasa(r) ? ['cardioPreferido'] : []),
   ]
@@ -221,6 +233,8 @@ export function validateStep(step, r, today) {
       return new Set(dias).size >= 2 ? null : 'Elegí al menos 2 días.'
     case 'minutosPorSesion':
       return MINUTOS.includes(r?.minutosPorSesion) ? null : 'Elegí cuánto tiempo tenés.'
+    case 'tipoRutina':
+      return TIPOS_RUTINA.some(t => t.key === r?.tipoRutina) ? null : 'Elegí cómo organizar tus sesiones de fuerza.'
     case 'nivel':
       return NIVELES.some(n => n.key === r?.nivel) ? null : 'Elegí tu nivel.'
     case 'equipamiento':
@@ -303,6 +317,7 @@ export function normalizeRespuestas(r) {
     horizonteSemanas: !conFecha && principal !== 'carrera' && HORIZONTES.includes(r?.horizonteSemanas) ? r.horizonteSemanas : null,
     diasDisponibles: sortDias(r?.diasDisponibles),
     minutosPorSesion: r?.minutosPorSesion ?? null,
+    tipoRutina: TIPOS_RUTINA.some(t => t.key === r?.tipoRutina) ? r.tipoRutina : null,
     nivel: r?.nivel ?? null,
     equipamiento: r?.equipamiento ?? null,
     lesiones: r?.lesiones?.tiene === true
@@ -373,8 +388,11 @@ export function runningBaseline(workouts, today) {
 
 // Respuestas con las que arranca el asistente: las guardadas (si hay) o vacías. Si la carrera no tiene km cargados,
 // se completan con el historial (la persona puede corregirlos).
+// Respuestas guardadas antes de la pregunta de organización de fuerza: arranca en 'fullbody' (la persona lo puede
+// cambiar; no se migra nada en Firestore).
 export function initialRespuestas(saved, baseline = null) {
   const r = { ...emptyRespuestas(), ...(saved ?? {}) }
+  if (saved?.objetivoPrincipal && !TIPOS_RUTINA.some(t => t.key === saved.tipoRutina)) r.tipoRutina = TIPO_RUTINA_DEFAULT
   if (r.carrera) {
     r.carrera = {
       ...emptyCarrera(), ...r.carrera,
@@ -417,7 +435,7 @@ export function writePlanCache(uid, plan, storage = globalThis.localStorage) {
 // ─── Resumen para "Revisá tus respuestas" ────────────────────────────────────────────────────────────────────
 export const REVIEW_LABEL = {
   objetivoPrincipal: 'Objetivo principal', objetivosSecundarios: 'Otros objetivos', plazo: 'Plazo',
-  diasDisponibles: 'Días disponibles', minutosPorSesion: 'Tiempo por sesión', nivel: 'Nivel',
+  diasDisponibles: 'Días disponibles', minutosPorSesion: 'Tiempo por sesión', tipoRutina: 'Sesiones de fuerza', nivel: 'Nivel',
   equipamiento: 'Equipamiento', lesiones: 'Lesiones', actividadesFijas: 'Actividades fijas',
   carreraObjetivo: 'Carrera', carreraVolumen: 'Volumen actual', carreraExperiencia: 'Experiencia',
   diaLarga: 'Salida larga', cardioPreferido: 'Cardio preferido',
@@ -436,6 +454,7 @@ export function stepSummary(step, r) {
     case 'plazo': return r?.fechaObjetivo ? formatDate(r.fechaObjetivo) : r?.horizonteSemanas ? `Sin fecha · ${r.horizonteSemanas} semanas` : '—'
     case 'diasDisponibles': return sortDias(r?.diasDisponibles).map(k => DIAS.find(d => d.key === k).label).join(' · ') || '—'
     case 'minutosPorSesion': return r?.minutosPorSesion ? `${r.minutosPorSesion} min` : '—'
+    case 'tipoRutina': return label(TIPOS_RUTINA, r?.tipoRutina)
     case 'nivel': return label(NIVELES, r?.nivel)
     case 'equipamiento': return label(EQUIPAMIENTO, r?.equipamiento)
     case 'lesiones': return r?.lesiones?.tiene === true ? String(r.lesiones.detalle ?? '').trim() || 'Sí' : r?.lesiones?.tiene === false ? 'No' : '—'

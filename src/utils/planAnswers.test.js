@@ -14,6 +14,7 @@ const base = (over = {}) => ({
   horizonteSemanas: 12,
   diasDisponibles: ['lun', 'mie', 'vie'],
   minutosPorSesion: 60,
+  tipoRutina: 'fullbody',
   nivel: 'intermedio',
   equipamiento: 'gym',
   lesiones: { tiene: false, detalle: '' },
@@ -121,7 +122,7 @@ describe('validaciones por paso', () => {
 
 describe('preguntas condicionales', () => {
   it('sin carrera ni reducir_grasa: solo las generales', () => {
-    expect(planSteps(base())).toEqual(['objetivoPrincipal', 'objetivosSecundarios', 'plazo', 'diasDisponibles', 'minutosPorSesion', 'nivel', 'equipamiento', 'lesiones', 'actividadesFijas'])
+    expect(planSteps(base())).toEqual(['objetivoPrincipal', 'objetivosSecundarios', 'plazo', 'diasDisponibles', 'minutosPorSesion', 'tipoRutina', 'nivel', 'equipamiento', 'lesiones', 'actividadesFijas'])
   })
   it('carrera como principal o secundario agrega las de carrera', () => {
     const extra = ['carreraObjetivo', 'carreraVolumen', 'carreraExperiencia', 'diaLarga']
@@ -256,5 +257,32 @@ describe('resumen de la revisión', () => {
     expect(stepSummary('carreraExperiencia', r)).toBe('Todavía no corrió 21K · 10K en 0:52:00')
     expect(stepSummary('diaLarga', r)).toBe('Domingo')
     expect(stepSummary('lesiones', base())).toBe('No')
+  })
+})
+
+describe('tipoRutina (organización de las sesiones de fuerza)', () => {
+  it('va después de minutosPorSesion y antes de nivel', () => {
+    const s = planSteps(base())
+    expect(s.indexOf('tipoRutina')).toBe(s.indexOf('minutosPorSesion') + 1)
+    expect(s.indexOf('nivel')).toBe(s.indexOf('tipoRutina') + 1)
+  })
+  it('valores válidos y obligatoria', () => {
+    for (const k of ['fullbody', 'split', 'indistinto']) expect(validateStep('tipoRutina', base({ tipoRutina: k }), TODAY)).toBe(null)
+    expect(validateStep('tipoRutina', base({ tipoRutina: null }), TODAY)).toBeTruthy()
+    expect(validateStep('tipoRutina', base({ tipoRutina: 'ppl' }), TODAY)).toBeTruthy()
+    expect(normalizeRespuestas(base({ tipoRutina: 'split' })).tipoRutina).toBe('split')
+    expect(normalizeRespuestas(base({ tipoRutina: 'ppl' })).tipoRutina).toBe(null)
+  })
+  it('respuestas viejas sin el campo: faltante, y el asistente la precarga en fullbody', () => {
+    const vieja = { ...base() }
+    delete vieja.tipoRutina
+    expect(validateRespuestas(vieja, TODAY)).toHaveProperty('tipoRutina')
+    expect(initialRespuestas(vieja).tipoRutina).toBe('fullbody')
+    expect(initialRespuestas({ ...vieja, tipoRutina: 'split' }).tipoRutina).toBe('split')
+    expect(initialRespuestas(null).tipoRutina).toBe(null) // sin respuestas guardadas: la elige
+  })
+  it('aparece en la revisión', () => {
+    expect(stepSummary('tipoRutina', base({ tipoRutina: 'split' }))).toBe('Dividido')
+    expect(stepSummary('tipoRutina', base({ tipoRutina: null }))).toBe('—')
   })
 })

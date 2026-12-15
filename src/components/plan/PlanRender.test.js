@@ -13,7 +13,7 @@ const TODAY = '2026-12-15'
 const wizard = (props) => renderToStaticMarkup(h(PlanWizard, { initial: emptyRespuestas(), today: TODAY, onSave: () => {}, onExit: () => {}, ...props }))
 const full = {
   ...emptyRespuestas(), objetivoPrincipal: 'carrera', objetivosSecundarios: ['fuerza'], fechaObjetivo: '2027-04-12',
-  diasDisponibles: ['mar', 'jue', 'dom'], minutosPorSesion: 60, nivel: 'principiante', equipamiento: 'basico',
+  diasDisponibles: ['mar', 'jue', 'dom'], minutosPorSesion: 60, tipoRutina: 'split', nivel: 'principiante', equipamiento: 'basico',
   lesiones: { tiene: false, detalle: '' },
   carrera: { ...emptyCarrera(), distancia: '21K', meta: 'terminar', kmSemanaActual: 20, largaActualKm: 12, yaCorrio21k: false, diaLarga: 'dom' },
 }
@@ -98,15 +98,15 @@ describe('PlazoView (/plan/plazo)', () => {
 })
 
 describe('PlanWizard', () => {
-  it('primer paso: los 9 objetivos y progreso 1 / 9', () => {
+  it('primer paso: los 9 objetivos y progreso 1 / 10', () => {
     const html = wizard()
     expect(html).toContain('¿Cuál es tu objetivo principal?')
     expect(html).toContain('Volver a entrenar después de una pausa')
-    expect(html).toContain('1 / 9')
+    expect(html).toContain('1 / 10')
     expect(html).toContain('Salir')
   })
-  it('con carrera las preguntas suben a 13 y la nota de combinación aparece en secundarios', () => {
-    expect(wizard({ initial: full })).toContain('1 / 13')
+  it('con carrera las preguntas suben a 14 y la nota de combinación aparece en secundarios', () => {
+    expect(wizard({ initial: full })).toContain('1 / 14')
     const html = wizard({ initial: full, startStep: 'objetivosSecundarios' })
     expect(html).toContain('Tu objetivo principal manda; el secundario se suma sin competir con él.')
   })
@@ -126,7 +126,9 @@ describe('PlanWizard', () => {
     expect(html).toContain('Correr una carrera')
     expect(html).toContain('12/04/2027')
     expect(html).toContain('Mar · Jue · Dom')
-    expect((html.match(/>Editar</g) ?? []).length).toBe(13)
+    expect((html.match(/>Editar</g) ?? []).length).toBe(14)
+    expect(html).toContain('Sesiones de fuerza')
+    expect(html).toContain('Dividido')
     expect(html).toMatch(/<button[^>]*>Guardar respuestas<\/button>/)
     expect(html).not.toMatch(/disabled=""[^>]*>Guardar respuestas/)
   })
@@ -151,5 +153,20 @@ describe('ConfigPage', () => {
     expect(html).toContain('Editar respuestas del plan')
     expect(html).not.toContain('Mi perfil')
     expect(html).not.toContain('Editar perfil')
+  })
+})
+
+describe('PlanWizard: organización de la fuerza', () => {
+  it('pantalla con las tres opciones y su descripción', () => {
+    const html = wizard({ initial: full, startStep: 'tipoRutina' })
+    expect(html).toContain('¿Cómo te gusta organizar tus sesiones de fuerza?')
+    for (const t of ['Cuerpo completo', 'Tren inferior y superior en cada sesión', 'Dividido', 'Algunos días tren inferior y otros superior', 'Me da igual', 'El plan elige según tus días']) expect(html).toContain(t)
+    expect(html).toContain('6 / 14')
+  })
+  it('respuestas viejas sin el campo: la tarjeta del Inicio no cambia', () => {
+    const vieja = { ...full }
+    delete vieja.tipoRutina
+    const doc = { version: 1, respuestas: vieja }
+    expect(renderToStaticMarkup(h(PlanCard, { plan: doc, today: TODAY }))).toContain('Tu plan está en preparación')
   })
 })

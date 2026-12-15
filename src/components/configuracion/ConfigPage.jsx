@@ -1,7 +1,6 @@
 import { useState, useMemo } from 'react'
 import { getFatigueStatus } from '../../utils/progressStats'
 import { formatScore, formatNumber } from '../../utils/format'
-import { lesionesYesFor } from '../../utils/lesiones'
 import { calcAge, validateBasicField, normalizeBasicField, dateYearsAgo, BASIC_FIELDS, GENERO_VALUES, AGE_MAX, AGE_MIN } from '../../utils/basicProfile'
 import { useNavigate } from 'react-router-dom'
 import { useAuthContext } from '../../context/AuthContext'
@@ -14,16 +13,9 @@ import Card from '../ui/Card'
 import DateInput from '../ui/DateInput'
 import { getTodayLocal } from '../../utils/dates'
 
-const OBJETIVO_OPTIONS = ['Tonificar', 'Ganar masa muscular', 'Ganar fuerza', 'Mejorar resistencia', 'Bienestar general']
-const NIVEL_OPTIONS    = ['Principiante (<1 año)', 'Intermedio (1-3 años)', 'Avanzado (>3 años)']
 
 const GENERO_LABEL = { femenino: 'Femenino', masculino: 'Masculino' }
 const FIELD_CLASS  = 'w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none'
-
-// Campos de "Mi perfil" que se siguen editando (en uso hasta que exista el plan semanal). objectives,
-// tiposPreferidos, sesionesFuerzaObjetivo, tipoRutina y equipamiento ya no se editan ni se escriben.
-const PROFILE_FIELDS = ['objetivo', 'nivel', 'diasSemana', 'lesiones']
-const pickProfileFields = (p) => Object.fromEntries(PROFILE_FIELDS.map(k => [k, p?.[k]]))
 
 // 'YYYY-MM-DD' → 'dd/mm/aaaa'
 const formatBirthDate = (str) => str.split('-').reverse().join('/')
@@ -70,8 +62,6 @@ export default function ConfigPage() {
   const { clearDraft: clearWorkoutInProgress } = useWorkoutDraft()
   const navigate = useNavigate()
 
-  const [editingProfile, setEditingProfile] = useState(false)
-  const [draft, setDraft] = useState(() => pickProfileFields(profile))
   const [editingData, setEditingData] = useState(false)
   const [dataDraft, setDataDraft] = useState({})
   // Campos que la persona ya tocó: los errores se muestran solo en esos (nunca al abrir el editor).
@@ -85,26 +75,6 @@ export default function ConfigPage() {
   const [msg, setMsg] = useState('')
 
   const showMsg = (text) => { setMsg(text); setTimeout(() => setMsg(''), 2000) }
-
-  // Solo se escriben los campos que cambiaron: un campo que el usuario nunca tuvo (usuarios nuevos sin nivel,
-  // días, objetivo ni lesiones) sigue sin existir y sus lectores usan el valor por defecto.
-  const saveProfile = async () => {
-    const changes = Object.fromEntries(PROFILE_FIELDS
-      .filter(k => draft[k] !== undefined && draft[k] !== (profile?.[k] ?? undefined))
-      .map(k => [k, draft[k]]))
-    // El aviso de lesión en cada ejercicio depende de lesionesYes: se escribe junto con el texto.
-    if ('lesiones' in changes) changes.lesionesYes = lesionesYesFor(changes.lesiones)
-    setSaving(true)
-    try {
-      if (Object.keys(changes).length) await updateProfile(changes)
-      setEditingProfile(false)
-      showMsg('Perfil actualizado')
-    } catch {
-      showMsg('No se pudo guardar')
-    } finally {
-      setSaving(false)
-    }
-  }
 
   // ─── Mis datos ──────────────────────────────────────────────────────────────
   const age = calcAge(profile?.fechaNacimiento)
@@ -274,65 +244,13 @@ export default function ConfigPage() {
           )}
         </Section>
 
-        <Section title="Mi perfil">
-          {!editingProfile ? (
-            <div className="space-y-3">
-              <Row label="Objetivo" value={profile?.objetivo || '—'} />
-              <Row label="Nivel" value={profile?.nivel || '—'} />
-              <Row label="Días / semana" value={profile?.diasSemana ?? '—'} />
-              {profile?.lesiones && profile.lesiones !== 'Ninguna' && (
-                <div className="flex justify-between gap-4">
-                  <span className="text-app-muted text-sm shrink-0">Lesiones</span>
-                  <span className="text-app-coral text-sm text-right min-w-0 max-w-[180px] break-words">{profile.lesiones}</span>
-                </div>
-              )}
-              <Button size="sm" variant="secondary" onClick={() => { setDraft(pickProfileFields(profile)); setEditingProfile(true) }}>
-                Editar perfil
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div>
-                <label className="text-app-muted text-xs mb-1 block">Objetivo</label>
-                <select value={draft.objetivo ?? ''} onChange={e => setDraft(d => ({ ...d, objetivo: e.target.value }))}
-                  className="w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none">
-                  {!draft.objetivo && <option value="">—</option>}
-                  {OBJETIVO_OPTIONS.map(o => <option key={o}>{o}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-app-muted text-xs mb-1 block">Nivel</label>
-                <select value={draft.nivel ?? ''} onChange={e => setDraft(d => ({ ...d, nivel: e.target.value }))}
-                  className="w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none">
-                  {!draft.nivel && <option value="">—</option>}
-                  {draft.nivel && !NIVEL_OPTIONS.includes(draft.nivel) && <option>{draft.nivel}</option>}
-                  {NIVEL_OPTIONS.map(o => <option key={o}>{o}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-app-muted text-xs mb-1 block">Días disponibles</label>
-                <div className="flex gap-2">
-                  {[2,3,4,5,6].map(d => (
-                    <button key={d} onClick={() => setDraft(p => ({ ...p, diasSemana: d }))}
-                      className={`flex-1 py-2 rounded-xl text-sm border ${draft.diasSemana === d ? 'border-app-purple bg-app-purple/20 text-app-purple-light' : 'border-white/10 text-app-muted'}`}>
-                      {d}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="text-app-muted text-xs mb-1 block">Lesiones / limitaciones</label>
-                <textarea value={draft.lesiones ?? ''} onChange={e => setDraft(d => ({ ...d, lesiones: e.target.value }))}
-                  rows={2} className="w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none resize-none" />
-              </div>
-              <div className="flex gap-2">
-                <Button size="sm" onClick={saveProfile} disabled={saving} className="flex-1">
-                  {saving ? 'Guardando...' : 'Guardar'}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setEditingProfile(false)}>Cancelar</Button>
-              </div>
-            </div>
-          )}
+        {/* Objetivo, nivel, días y lesiones se responden en el cuestionario del plan, que los sincroniza con el
+            perfil (utils/planAnswers.js → profileSyncFor). Sin respuestas, la app usa los valores por defecto. */}
+        <Section title="Plan">
+          <p className="text-app-muted text-xs mb-3">Objetivo, días, nivel, equipamiento y lesiones.</p>
+          <Button size="sm" variant="secondary" onClick={() => navigate('/plan/cuestionario', { state: { from: '/configuracion' } })}>
+            Editar respuestas del plan
+          </Button>
         </Section>
 
         <Section title="Semana de descarga">

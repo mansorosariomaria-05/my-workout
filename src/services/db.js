@@ -8,6 +8,7 @@ import {
 import { parseLocalDate, getTodayLocal } from '../utils/dates'
 import { canonicalExerciseId } from '../data/exercises'
 import { normalizeIdList, normalizeInProgress, normalizeRoutines } from '../utils/exerciseAliases'
+import { planDoc } from '../utils/planAnswers'
 
 // ─── Profile ──────────────────────────────────────────────────────────────────
 // profile: los datos, o null si el documento no existe. fromCache: true si NO viene confirmado por el
@@ -30,6 +31,23 @@ export const getSettings = async (uid) => {
 
 export const saveSettings = async (uid, settings) => {
   await setDoc(doc(db, 'users', uid, 'data', 'settings'), settings, { merge: true })
+}
+
+// ─── Plan (cuestionario) ──────────────────────────────────────────────────────
+// users/{uid}/data/plan = { version: 1, estado: 'respuestas', respuestas, actualizadoEl }. Todavía no se genera
+// ningún plan: solo se guardan las respuestas (utils/planAnswers.js).
+export const getPlan = async (uid) => {
+  const snap = await getDoc(doc(db, 'users', uid, 'data', 'plan'))
+  return snap.exists() ? snap.data() : null
+}
+
+// Guarda con merge. planDoc normaliza las respuestas y deja en null las que ya no corresponden, así el merge no
+// conserva datos viejos (por ejemplo, los de carrera si el objetivo dejó de incluirla). Devuelve lo que escribió
+// (sin actualizadoEl, que pone el servidor).
+export const savePlanAnswers = async (uid, respuestas) => {
+  const data = planDoc(respuestas)
+  await setDoc(doc(db, 'users', uid, 'data', 'plan'), { ...data, actualizadoEl: serverTimestamp() }, { merge: true })
+  return data
 }
 
 // ─── Workouts ─────────────────────────────────────────────────────────────────

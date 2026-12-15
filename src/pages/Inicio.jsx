@@ -4,6 +4,8 @@ import { isToday, isYesterday, differenceInDays, format, parseISO } from 'date-f
 import { es } from 'date-fns/locale'
 import { Lightbulb, CloudUpload } from 'lucide-react'
 import { useAuthContext } from '../context/AuthContext'
+import { usePlan } from '../hooks/usePlan'
+import PlanCard from '../components/inicio/PlanCard'
 import { useWorkouts } from '../hooks/useWorkouts'
 import { useWorkoutDraft } from '../context/WorkoutDraftContext'
 import { dateToLocal, getTodayLocal, getWeekStartLocal } from '../utils/dates'
@@ -743,6 +745,7 @@ function StatsCards({ diasSemana, goal, streakCard }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export default function Inicio() {
   const { user, settings, profile, updateProfile } = useAuthContext()
+  const { plan } = usePlan(user?.uid)
   const navigate = useNavigate()
   const { workouts, loading, reload, getWeeklyStreak3Plus } = useWorkouts()
   const { resolveDraft, clearDraft: clearWorkoutInProgress } = useWorkoutDraft()
@@ -952,6 +955,7 @@ export default function Inicio() {
             </div>
           </div>
         )}
+        <div className="mb-2"><PlanCard plan={plan} onOpen={() => navigate('/plan/cuestionario', { state: { from: '/' } })} /></div>
         <div className="mb-2"><FraseDiariaCard workouts={workouts} /></div>
         <div className="mb-3"><WeekCalendar workouts={workouts} /></div>
         <div className="mb-2"><LastAndSuggestion workouts={workouts} /></div>

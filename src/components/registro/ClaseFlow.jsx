@@ -1,6 +1,5 @@
 import RpeInput from './RpeInput'
-
-const CLASES = ['Strong', 'HIIT', 'Funcional', 'Hyrox', 'Crossfit']
+import { CLASES } from '../../data/clases'
 
 export default function ClaseFlow({ data, onChange, deloadActive }) {
   const { clase, duracion, otra, rpe } = data

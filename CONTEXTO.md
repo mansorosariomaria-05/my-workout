@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit 4d1c6fa
+Última actualización: 2026-12-17 · commit eaab844
 
 # Contexto técnico — My Workout
 
@@ -101,7 +101,7 @@ src/
     clases.js                  # CLASES (registro de clase y actividades fijas del plan)
 
   utils/
-    progression.js             # OBJETIVO_PARAMS, REP_RANGES, getRestTimer, getProgressionAdvice (aproximación, escalera, doble progresión), opciones + peso / + reps, Epley, bono por salto
+    progression.js             # REP_RANGES, getProgressionAdvice (aproximación, escalera, doble progresión), opciones + peso / + reps, Epley, bono por salto
     weights.js                 # STANDARD_WEIGHTS, getNextWeight, floorWeight, applyDeloadMultiplier
     progressSet.js             # Serie de progreso (serie verde), precarga tal cual, "+ Serie", limpieza al guardar
     routineGenerator.js        # generateRoutine / generateRoutineDetailed / routineNotices, MUSCLE_BLOCKS
@@ -123,6 +123,7 @@ src/
     exerciseUnit.js            # getExerciseUnit: 'reps' | 'secs'
     sessionDuration.js         # Duración real de la sesión de fuerza
     optionalFields.js          # Fatiga / duración sin cargar → null
+    superseries.js             # Pares del registro de fuerza (armarGrupos) y descanso entre series (descansoPorDefecto)
     planAnswers.js             # Cuestionario del plan: opciones, validaciones, semana sugerida, conversión v1, sync con el perfil, borrador
     weekPlan/propuesta.js      # propuestaSemana: semana sugerida según objetivo y cantidad de sesiones
     weekPlan/semana.js         # armarSemana: la semana del plan (días, fechas y sesiones de gimnasio) desde las respuestas
@@ -232,7 +233,7 @@ Fatiga y duraciones son opcionales: sin cargar se guardan `null` y ningún cálc
 
 | Campo | Quién lo lee | Sin el campo |
 |---|---|---|
-| `objetivo` | `FuerzaFlow` → `getRestTimer(objetivo)` = descanso por defecto entre series | 90 s |
+| `objetivo` | Nadie desde el 17/12: el descanso entre series depende del ejercicio (`utils/superseries.js`) | — |
 | `nivel` | Solo `returnRoutine.js` (+5 % de reducción si empieza con "principiante") | sin el +5 % |
 | `diasSemana` | Sugerencia diaria (descanso), anillo de Inicio, objetivo semanal de Progreso | 3 |
 | `lesiones` / `lesionesYes` | Nadie: quedan en perfiles viejos; ya nada los escribe | — |
@@ -275,7 +276,7 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
 - **Sin pregunta de equipamiento**: las rutinas del plan se van a armar siempre con "Solo básico".
 - **Datos**: `data/plan` = `{ version: 2, respuestas: { objetivo, semana, clases, caminata, minutos, evitar: { espalda } } }`. Los ejercicios evitados quedan en `data/never`.
 - **Respuestas v1** (cuestionario viejo de 10 preguntas): se convierten al leer, sin migrar Firestore (objetivo, días disponibles → semana sugerida con esos días, día de la larga, clases fijas, minutos, lesión de espalda → `evitar.espalda`). Los campos viejos (equipamiento, nivel, plazo, lesiones, etc.) quedan en Firestore sin leerse.
-- Al guardar escribe `data/plan` y el perfil: `diasSemana` (días que no son Descanso ni Extra) y `objetivo` (fuerza → 'Ganar fuerza', musculo → 'Ganar masa muscular', grasa → 'Tonificar', resistencia → 'Mejorar resistencia', salud → 'Bienestar general'; solo decide el descanso entre series). Ya no escribe `nivel`, `lesiones` ni `lesionesYes`.
+- Al guardar escribe `data/plan` y el perfil: `diasSemana` (días que no son Descanso ni Extra) y `objetivo` (fuerza → 'Ganar fuerza', musculo → 'Ganar masa muscular', grasa → 'Tonificar', resistencia → 'Mejorar resistencia', salud → 'Bienestar general'; hoy no lo lee ningún cálculo). Ya no escribe `nivel`, `lesiones` ni `lesionesYes`.
 - Preguntas eliminadas el 17/12: objetivos secundarios, plazo, días disponibles, tipo de rutina, nivel, equipamiento, lesiones, actividades fijas y cardio preferido (y antes, la rama de carrera). `utils/lesiones.js` se eliminó.
 - **Semana del plan** (`armarSemana(respuestas, lunes)`, `utils/weekPlan/semana.js`, función pura que todavía no usa ninguna pantalla): de las respuestas arma los 7 días con su fecha y tipo; en cada Gimnasio, la sesión: 2 días de piernas fuertes (el par más separado; plantillas `cadera_traccion` y `rodilla_empuje`, esta con saltos si la semana tiene running) y el resto de piernas suaves (`suave_espalda_hombros` / `suave_pecho_brazos`, alternadas). Con 1 solo gimnasio, la plantilla fuerte alterna por semana. Detalle: `LOGICA_TECNICA.md` sección 27.
 
@@ -302,13 +303,15 @@ Lo que se va a reutilizar en el plan semanal, sacado del motor de carrera y sin 
   pattern: 'empuje_cadera', unilateral: false, unit: 'reps' | 'secs',
   tipo: 'fuerza' | 'pliometria' | 'movilidad',   // por defecto 'fuerza'
   runner: false,         // true en los útiles para corredores
-  cargaLumbar }          // opcional; si falta se lee como false
+  cargaLumbar,           // opcional; si falta se lee como false
+  cargaEspaldaBaja }     // opcional; si falta se lee como false
 ```
 
 **110 ejercicios, 14 grupos** (`MUSCLE_GROUPS`, en este orden): Glúteos 12 · Isquios 8 · Cuádriceps 12 · Abductores 8 · Aductores 4 · Gemelos 8 · Espalda 7 · Pecho 5 · Hombros 5 · Tríceps 6 · Bíceps 4 · Abdominales 12 · Core & Estabilidad 8 · Movilidad 11. `STRENGTH_MUSCLE_GROUPS` es la misma lista sin "Movilidad".
 
 - **Campos `tipo` y `runner`**: `exercises` se exporta con `tipo: 'fuerza'` y `runner: false` por defecto. `getExerciseTipo(ex)` (`utils/exerciseTipo.js`) devuelve 'fuerza' si falta el campo (ejercicios propios, datos viejos). 92 de fuerza, 7 de pliometría, 11 de movilidad.
-- **Campo `cargaLumbar`** (opcional, por defecto false): `true` solo en `cua_01` Sentadilla Libre e `isq_01` Peso Muerto. Todavía no lo usa ningún cálculo; lo va a usar el plan semanal.
+- **Campo `cargaLumbar`** (opcional, por defecto false): `true` solo en `cua_01` Sentadilla Libre e `isq_01` Peso Muerto. El generador y ✨ Sugerencia los sacan si el plan tiene `evitar.espalda` ("Peso en la espalda baja").
+- **Campo `cargaEspaldaBaja`** (opcional, por defecto false): carga sostenida sobre la espalda baja. Lo llevan todas las bisagras (`glut_03` Kettlebell swing, `isq_01` Peso Muerto, `isq_02` Peso muerto B-stance, `hiperextensiones` Hiperextensiones, `landmine-rdl` Landmine RDL) y el remo inclinado sin apoyo `esp_02` Remo con barra. No lo llevan Remo polea baja, Remo con Mancuerna (una mano apoyada), Remo en prono (pecho apoyado) ni los jalones. Nunca van dos seguidos en una rutina generada ni en el mismo par del registro.
 - **Pliometría** (`tipo: 'pliometria'`, nivel B, `pattern: 'salto'`, runner, conservan su músculo y cuentan en la recuperación): `pli_01` Pogos (saltos de tobillo) · Gemelos · secs; `pli_02` Saltos en sentadilla · Cuádriceps; `pli_03` Saltos al cajón · Cuádriceps · Cajón; `pli_04` Skater (salto lateral a una pierna) · Glúteos · unilateral; `pli_05` Zancadas con salto · Cuádriceps · unilateral; `pli_06` Bounds (zancadas saltadas largas) · Glúteos; `pli_07` Skipping · Gemelos · secs. Todos Sin equipamiento salvo `pli_03`.
 - **Movilidad** (`tipo: 'movilidad'`, músculo "Movilidad", nivel C, secs, Sin equipamiento, `pattern: 'movilidad'`): `mov_01` 90/90 de cadera · `mov_02` Estiramiento de flexor de cadera en rodilla · `mov_03` Movilidad de tobillo en pared · `mov_04` Rotación torácica en cuadrupedia · `mov_05` Gato-vaca · `mov_06` Paloma · `mov_07` Estiramiento de isquios · `mov_08` Estiramiento de cuádriceps de pie · `mov_09` Estiramiento de gemelo y sóleo en pared · `mov_10` Apertura de pecho en pared · `mov_11` Estiramiento de hombro cruzado. Todos menos Gato-vaca son unilaterales y llevan "(por lado)" en el nombre.
 - **Corredores** (`runner: true`, 18): nuevos `gem_05` Elevación de talones a una pierna y `gem_06` Elevación de tibial anterior (fuerza, Gemelos, nivel C, pattern gemelos); además `isq_08`, `adu_01`, `glut_04`, `glut_05`, `glut_02`, `isq_02`, `gem_02`, `gem_03`, `cor_06` y los 7 de pliometría.
@@ -341,10 +344,12 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 
 ## Generador de rutinas (`utils/routineGenerator.js`)
 
-`generateRoutine({ muscles, blocks?, count, equip, workouts, regenerate, neverIds?, patternsByMuscle?, referenceDate? })`, usado por `GeneradorTab`, el modo Generador de `FuerzaFlow`, la sugerencia diaria y la rutina de regreso.
+`generateRoutine({ muscles, blocks?, count, equip, workouts, regenerate, neverIds?, patternsByMuscle?, referenceDate?, evitarEspalda? })`, usado por `GeneradorTab`, el modo Generador de `FuerzaFlow`, la sugerencia diaria y la rutina de regreso.
 - Solo usa ejercicios de tipo 'fuerza' (pool filtrado al importar el catálogo). "Movilidad" no se ofrece como músculo ni se genera.
 - Principal (nivel A/B) por historial de 56 días; accesorios al azar al regenerar.
-- Nunca repite `pattern` consecutivo ni encadena dos unilaterales de tren inferior; compuestos antes que aislados; core al final.
+- Reglas duras (`hardRulesOk`): nunca repite `pattern` consecutivo, nunca dos con `cargaEspaldaBaja` seguidos y nunca dos unilaterales de tren inferior seguidos; compuestos antes que aislados; core al final.
+- Desempate (regla blanda, solo a igual prioridad): preferir el mismo equipamiento que el ejercicio anterior (`sameEquip`), para no cambiar de lugar en el gimnasio.
+- **Filtro de espalda**: `GeneradorTab` y el generador y ✨ Sugerencia de `FuerzaFlow` leen el plan guardado (`usePlan` + `normalizeRespuestas`) y, con `evitar.espalda`, pasan `evitarEspalda: true`: se excluyen los `cargaLumbar` (Sentadilla Libre y Peso Muerto). La lista `never` se respeta como antes (la pasan la rutina de regreso y la sugerencia diaria; estas pantallas no la pasan).
 - Reparto de `count` por bloque: `floor(count/bloques)` + resto a los primeros.
 - Grupos (`MUSCLE_BLOCKS`): Piernas · Tracción · Empuje · Brazos, plantillas de 6 huecos por patrón.
 - Cantidad 3–6 sin grupos, 3–8 con grupos; por defecto 4.
@@ -353,7 +358,7 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 - Aviso de rutina incompleta con `generateRoutineDetailed` + `routineNotices`.
 - Nombre de la rutina generada: `nombreSesion` de los ejercicios generados (ver "Nombre de los entrenamientos de fuerza"). Reemplaza al viejo "Generada: …" (`generatorRoutineName`, borrado). Las pre-armadas y las rutinas que la persona ya guardó con nombre no cambian.
 - Punto ámbar "entrenado recientemente": 72 h en GeneradorTab, 48 h en FuerzaFlow.
-- **✨ Sugerencia** (modo libre de FuerzaFlow, `suggestNextExercise`): recomienda un ejercicio a agregar con la misma lógica de patrón/historial.
+- **✨ Sugerencia** (modo libre de FuerzaFlow, `suggestNextExercise`): recomienda un ejercicio a agregar con la misma lógica de patrón/historial, las mismas reglas duras, el filtro de espalda y el desempate por equipamiento.
 
 ---
 
@@ -392,7 +397,8 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
   - Nunca sugiere menos peso que el de la serie que se progresa.
 - **"+ Serie"**: agrega una serie común, copia de la última (mismo peso y reps). No se escribe más `isExtra`.
 - **Alternativa** (toggle original ↔ alt con `originalExerciseId`), **Cambiar** (filtra por `originalMuscle`), **Agregar ejercicio** y **crear ejercicio propio** (`custom_…`, nivel C).
-- **Descanso**: `InlineRestTimer` dentro de cada ExerciseCard. Duración por defecto `getRestTimer(profile.objetivo)`, editable por ejercicio (`restSecs`).
+- **Pares** (`utils/superseries.js`, `armarGrupos`): con los ejercicios en el orden cargado se arman pares 1+2, 3+4, 5+6… si son compatibles (tren inferior + superior, o empuje + tracción; sin el mismo patrón ni dos con `cargaEspaldaBaja`). Core, pliometría, movilidad y ejercicios propios van sueltos; un par no compatible queda como dos sueltos. Vale para cualquier rutina cargada y se recalcula con cada cambio de la lista. En pantalla, los dos van en un recuadro con el título "Par 1 · Hacé una serie de cada uno y después descansá" (sin la palabra "superserie").
+- **Descanso** (`descansoPorDefecto`, reemplaza a `getRestTimer(objetivo)`, borrado junto con `OBJETIVO_PARAMS`): suelto 120 s si es nivel A o B, 75 s si es C o D; en un par, el primero no tiene timer ("Pasá al siguiente") y el segundo lleva 120 s si alguno de los dos es A o B, 75 s si no. El elegido a mano con ✏️ (`restSecs`) se respeta. `InlineRestTimer` dentro de cada ExerciseCard.
 - **Semana de descarga activa**: línea de referencia "probá con ~X kg" (peso × 0.65). No cambia la precarga.
 
 ---
@@ -537,7 +543,7 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 - **Sugerencia diaria desde el plan**: sigue calculándose solo desde el historial.
 - **Ubicación del cardio en la semana** y reglas de frecuencia por músculo/objetivo: no existen (solo la regla de balance de la sugerencia diaria).
 - **Uso de `fechaNacimiento`, `pesoKg` y `alturaCm`**: se piden y se guardan, pero ningún cálculo los usa todavía.
-- **Series y reps por objetivo** (`OBJETIVO_PARAMS.sets/reps`): no se aplican; solo el descanso.
+- **Series y reps por objetivo**: no existen (`OBJETIVO_PARAMS` se borró el 17/12; el descanso depende del ejercicio).
 - **Favoritos**: no hay UI para marcarlos. La lista `never` se edita solo desde el cuestionario del plan ("Ejercicios que no hacés").
 - **`settings.restTimerSeconds`**: se edita en Configuración pero el timer usa el objetivo.
 - **Esfuerzo por ejercicio**: en fuerza solo existe el cansancio general de la sesión. Cardio y clase tienen además el esfuerzo de la sesión (`rpe`), que todavía no usa ningún cálculo.

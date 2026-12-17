@@ -6,8 +6,9 @@ import { getRestTimer, getProgressionAdvice } from '../../utils/progression'
 import { buildProgressOptions, resolveProgressValues, selectPreloadSets } from '../../utils/progressSet'
 import {
   generateRoutineDetailed, routineNotices, suggestNextExercise, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock,
-  generatorCountOptions, generatorRoutineName, generatedRoutineMuscles, EQUIP_OPTIONS,
+  generatorCountOptions, generatedRoutineMuscles, EQUIP_OPTIONS,
 } from '../../utils/routineGenerator'
+import { nombreSesion } from '../../utils/sessionName'
 import { normalizeIdList } from '../../utils/exerciseAliases'
 import { applyDeloadMultiplier } from '../../utils/weights'
 import { reduceWeight } from '../../utils/returnRoutine'
@@ -700,7 +701,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     const ordered = result.exercises
     setGenNotices(routineNotices(result, genEquip))
     setGenGenerated({
-      name: generatorRoutineName(genBlocks, genMuscles),
+      name: nombreSesion(ordered),
       exercises: ordered.map(e => ({
         id: e.id, exerciseId: e.id, name: e.name, level: e.level,
         muscle: e.muscle, sets: 3, repsScheme: getExerciseUnit(e) === 'secs' ? '30 seg' : '12',

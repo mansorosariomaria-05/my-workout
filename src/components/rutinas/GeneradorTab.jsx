@@ -5,8 +5,9 @@ import { isTrainedMuscle } from '../../utils/exerciseTipo'
 import { getExerciseUnit } from '../../utils/exerciseUnit'
 import {
   generateRoutineDetailed, routineNotices, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock, generatorCountOptions,
-  generatorRoutineName, generatedRoutineMuscles, EQUIP_OPTIONS,
+  generatedRoutineMuscles, EQUIP_OPTIONS,
 } from '../../utils/routineGenerator'
+import { nombreSesion } from '../../utils/sessionName'
 import { useAuthContext } from '../../context/AuthContext'
 import { useWorkoutDraft } from '../../context/WorkoutDraftContext'
 import { saveCustomRoutine } from '../../services/db'
@@ -63,7 +64,7 @@ export default function GeneradorTab({ workouts }) {
     setNotices(routineNotices(result, equip))
 
     const routine = {
-      name: generatorRoutineName(selectedBlocks, selectedMuscles),
+      name: nombreSesion(ordered),
       exercises: ordered.map(e => ({
         id: e.id, exerciseId: e.id, name: e.name, level: e.level,
         muscle: e.muscle, sets: 3, repsScheme: getExerciseUnit(e) === 'secs' ? '30 seg' : '12', alt: e.alt,

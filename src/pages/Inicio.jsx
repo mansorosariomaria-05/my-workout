@@ -27,6 +27,7 @@ import WeekCalendar from '../components/inicio/WeekCalendar'
 import Modal from '../components/ui/Modal'
 import WeeklyStreakCard, { BestStreaksBack, STREAK_CARD_HEIGHT } from '../components/progreso/WeeklyStreakCard'
 import { isTrainedMuscle } from '../utils/exerciseTipo'
+import { nombreSesion } from '../utils/sessionName'
 
 const DAILY_SUGGESTION_KEY = (uid) => `daily_suggestion_${uid}`
 
@@ -69,7 +70,7 @@ function formatStartedWhen(startedAt) {
 }
 
 function formatResumeSummary(draft) {
-  const tipo = TYPE_LABELS[draft.type] ?? draft.type
+  const tipo = draft.type === 'fuerza' ? nombreSesion(draft.detail?.exercises) : (TYPE_LABELS[draft.type] ?? draft.type)
   let detail = ''
   if (draft.type === 'fuerza') {
     const n = draft.detail?.exercises?.length ?? 0
@@ -337,10 +338,7 @@ function FraseDiariaCard({ workouts }) {
 // ─── Último entrenamiento ─────────────────────────────────────────────────────
 function formatLastWorkout(w) {
   if (!w) return null
-  if (w.type === 'fuerza') {
-    const muscles = [...new Set([...(w.muscleGroups ?? []), ...(w.exercises?.map(e => e.muscle) ?? [])].filter(isTrainedMuscle))].slice(0, 2)
-    return 'Fuerza' + (muscles.length ? ' · ' + muscles.join(' + ') : '')
-  }
+  if (w.type === 'fuerza') return nombreSesion(w.exercises)
   if (w.type === 'cardio') {
     const parts = [w.activity].filter(Boolean)
     if (w.distancia) parts.push(w.distancia + 'km')
@@ -399,7 +397,7 @@ function LastAndSuggestion({ workouts }) {
               return (
                 <div key={i} className="min-w-0 bg-black/20 rounded-lg px-2.5 py-2">
                   <div className="flex items-center gap-1">
-                    {str && <p className="text-app-text text-xs font-medium leading-snug flex-1 min-w-0 break-words">{str}</p>}
+                    {str && <p className="text-app-text text-xs font-medium leading-snug flex-1 min-w-0 truncate">{str}</p>}
                     {w._pendingSync && <CloudUpload size={12} color="#94A3B8" title="Pendiente de sincronizar" />}
                   </div>
                 </div>
@@ -412,7 +410,7 @@ function LastAndSuggestion({ workouts }) {
             return (
               <div key={i} className={i > 0 ? 'mt-1.5 pt-1.5 border-t border-white/5' : ''}>
                 <div className="flex items-center gap-1">
-                  {str && <p className="text-app-text text-xs font-medium flex-1 min-w-0 break-words">{str}</p>}
+                  {str && <p className="text-app-text text-xs font-medium flex-1 min-w-0 truncate">{str}</p>}
                   {w._pendingSync && <CloudUpload size={12} color="#94A3B8" title="Pendiente de sincronizar" />}
                 </div>
               </div>

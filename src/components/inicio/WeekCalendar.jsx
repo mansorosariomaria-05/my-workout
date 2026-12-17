@@ -9,6 +9,7 @@ import Modal from '../ui/Modal'
 import { readRunType, readRpe, runTypeLabel } from '../../utils/optionalFields'
 import { formatNumber, formatPercent, formatKm } from '../../utils/format'
 import { getExerciseUnit, formatSetText } from '../../utils/exerciseUnit'
+import { nombreSesion } from '../../utils/sessionName'
 
 const DAY_LABELS    = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 const MONTH_SHORT   = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']
@@ -27,13 +28,14 @@ const capitalize = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s
 // Detalle de un entrenamiento (solo lectura) — mismo estilo compacto para los 4 tipos.
 function WorkoutDetailBlock({ workout }) {
   const meta = TYPE_META[workout.type] ?? { label: workout.type, emoji: '📋', dot: 'bg-app-purple', text: 'text-app-purple-light' }
+  const label = workout.type === 'fuerza' ? nombreSesion(workout.exercises) : meta.label
 
   return (
     <div className="bg-app-bg rounded-xl p-3 space-y-2">
-      <div className="flex items-center gap-2">
-        <span className={`w-2 h-2 rounded-full ${meta.dot}`} />
-        <span className={`text-xs font-semibold ${meta.text}`}>{meta.emoji} {meta.label}</span>
-        {workout.deload && <span className="text-app-gold text-[10px] ml-1">🔄 Descarga</span>}
+      <div className="flex items-center gap-2 min-w-0">
+        <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dot}`} />
+        <span className={`text-xs font-semibold truncate min-w-0 ${meta.text}`}>{meta.emoji} {label}</span>
+        {workout.deload && <span className="text-app-gold text-[10px] ml-1 shrink-0">🔄 Descarga</span>}
       </div>
 
       {workout.type === 'fuerza' && (

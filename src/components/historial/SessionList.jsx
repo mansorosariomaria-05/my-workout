@@ -7,6 +7,7 @@ import { TYPE_COLORS } from '../../utils/workoutTypes'
 import { getFatigueLevel } from '../../utils/progressView'
 import { finiteFatigue } from '../../utils/progressStats'
 import { formatNumber } from '../../utils/format'
+import { nombreSesion } from '../../utils/sessionName'
 
 // 'tabata' se conserva solo como tipo de lectura: los workouts históricos de ese tipo se siguen viendo.
 const TYPE_LABEL = { fuerza: 'Fuerza', cardio: 'Cardio', clase: 'Clase', tabata: 'Tabata' }
@@ -22,6 +23,9 @@ export function SessionCard({ workout: w, hasPR }) {
   const iconColor = TYPE_COLORS[w.type] ?? '#94A3B8'
   const relDate   = formatDistanceToNow(parseISO(w.date + 'T12:00:00'), { addSuffix: true, locale: es })
   const fat       = FATIGUE_BADGE[getFatigueLevel(finiteFatigue(w))] ?? null // sin marcar: sin etiqueta
+
+  // Fuerza se titula con sus músculos (nombreSesion); los otros tipos, con el tipo.
+  const title = w.type === 'fuerza' ? nombreSesion(w.exercises) : (TYPE_LABEL[w.type] ?? w.type)
 
   let subtitle = null
   if (w.type === 'fuerza' && w.muscleGroups?.length) subtitle = w.muscleGroups.join(' · ')
@@ -43,7 +47,7 @@ export function SessionCard({ workout: w, hasPR }) {
           <div style={{ color: iconColor, flexShrink: 0 }}>
             <WorkoutIcon type={w.type} size={20} />
           </div>
-          <span className="text-sm font-semibold text-app-text truncate">{TYPE_LABEL[w.type] ?? w.type}</span>
+          <span className="text-sm font-semibold text-app-text truncate min-w-0">{title}</span>
           {fat && (
             <div className="flex items-center gap-1 shrink-0">
               <div className={`w-[5px] h-[5px] rounded-full flex-shrink-0 ${fat.dot}`} />

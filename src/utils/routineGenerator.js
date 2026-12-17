@@ -123,12 +123,6 @@ export function toggleGeneratorBlock({ blocks, muscles, count }, blockId) {
   }
 }
 
-// Nombre de la rutina generada: los dos primeros bloques elegidos (grupos primero, después músculos).
-export function generatorRoutineName(blockIds, muscles) {
-  const labels = (blockIds ?? []).map(id => MUSCLE_BLOCKS.find(b => b.id === id)?.label).filter(Boolean)
-  return `Generada: ${[...labels, ...(muscles ?? [])].slice(0, 2).join(' + ')}`
-}
-
 // Músculos de la rutina generada: los elegidos sueltos, más los de los ejercicios que pusieron los grupos.
 export function generatedRoutineMuscles(muscles, ordered) {
   const out = [...(muscles ?? [])]

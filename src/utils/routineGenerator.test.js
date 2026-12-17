@@ -4,7 +4,7 @@ import {
   generateRoutine, generateRoutineDetailed, routineNotices, equipFilter, isBasicEquip,
   hardRulesOk, MUSCLE_BLOCKS, PATTERN_REGION, PATTERN_ZONE,
   generatorCountOptions, clampGeneratorCount, blockedMuscles, toggleGeneratorBlock,
-  generatorRoutineName, generatedRoutineMuscles,
+  generatedRoutineMuscles,
 } from './routineGenerator.js'
 import { todayStr } from './dates.js'
 
@@ -366,10 +366,7 @@ describe('helpers de la UI del generador', () => {
     expect(two.count).toBe(8)
   })
 
-  it('nombre y músculos de la rutina generada', () => {
-    expect(generatorRoutineName([], ['Glúteos', 'Espalda', 'Pecho'])).toBe('Generada: Glúteos + Espalda')
-    expect(generatorRoutineName(['piernas', 'brazos'], ['Pecho'])).toBe('Generada: Piernas + Brazos')
-    expect(generatorRoutineName(['empuje'], ['Abdominales'])).toBe('Generada: Empuje + Abdominales')
+  it('músculos de la rutina generada', () => {
     const r = generateRoutine({ muscles: [], blocks: ['empuje'], count: 3, equip: 'Gym completo', workouts: [] })
     expect(generatedRoutineMuscles([], r).length).toBeGreaterThan(0)
     expect(generatedRoutineMuscles(['Glúteos'], [{ muscle: 'Glúteos' }, { muscle: 'Pecho' }])).toEqual(['Glúteos', 'Pecho'])

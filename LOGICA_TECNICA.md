@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit eaab844
+Última actualización: 2026-12-17 · commit b2a6422
 
 # Lógica Técnica — My Workout
 
@@ -33,6 +33,7 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
 26. Reglas de running: utils/correr
 27. Semana del plan: armarSemana
 28. Pares y descanso en el registro
+29. Rutinas del plan: armarRutinaPlan
 
 ---
 
@@ -906,6 +907,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 ---
 
 ## 28. Pares y descanso en el registro
+29. Rutinas del plan: armarRutinaPlan
 
 `utils/superseries.js` (funciones puras) y `components/registro/FuerzaFlow.jsx`. En pantalla no se usa la palabra "superserie".
 
@@ -921,3 +923,57 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
   - Nivel: el del catálogo; fuera del catálogo, el de la entrada o, si no tiene, cuenta como C.
   - Si la persona eligió un descanso a mano con ✏️ (`exData.restSecs`), se respeta, también en el primero de un par.
 - **Tests**: `utils/superseries.test.js` (compatibilidad, armado de pares, recálculo, descanso), `utils/routineRules.test.js` (`cargaEspaldaBaja` en la biblioteca, filtro de espalda, regla dura y desempate por equipamiento) y `components/registro/FuerzaFlow.test.js` (pares en pantalla, "Pasá al siguiente", 2:00 / 1:15 y descanso a mano).
+
+---
+
+## 29. Rutinas del plan: armarRutinaPlan
+
+`utils/weekPlan/rutinas.js` → `armarRutinaPlan({ plantilla, saltos, semanaConRunning = saltos, minutos, evitarEspalda, neverIds, workouts, lunes, bloque, semanaAnterior, conMaquinas = false, corta = false })` → `{ ids, principales, plantilla, nombre, bloque, huecos }` (o `null` sin plantilla válida o sin `lunes`). Arma los ejercicios de una sesión de gimnasio del plan (las plantillas de `armarSemana`, sección 27). Es una función pura: todavía no la usa ninguna pantalla ni guarda nada.
+
+- **Reutiliza** de `routineGenerator.js`: `isBasicEquip`, `excludedIds` (never + `cargaLumbar`), `historyScore` y `hardRulesOk`; de `weekRotation.js`: `weekNumber` y `pickForWeek`; de `progression.js`: `workingSetsStart`; `nombreSesion`; y `EJERCICIOS_POR_MINUTOS` (`utils/correr/textos.js`). No usa `pickForBlock` ni `orderRoutine`, porque eligen al azar o por historial y reordenan. Acá el orden es el de los huecos (así los pares del registro, sección 28, quedan 1+2, 3+4…) y los accesorios rotan por semana.
+- **Plantillas** (`PLANTILLAS_PLAN`). Los huecos van en orden y cada uno acepta cualquiera de sus patrones; (P) = principal. Core = `core_flexion`, `core_antiextension`, `core_rotacion` o `carga`.
+
+  | Plantilla | Huecos |
+  |---|---|
+  | `cadera_traccion` | 1 (P) empuje_cadera · 2 (P) traccion_horizontal/vertical · 3 zancada/sentadilla · 4 empuje_vertical · 5 bisagra/curl_femoral (prefiere Isquios) · 6 gemelos · 7 core · 8 biceps/triceps/elevacion_lateral |
+  | `rodilla_empuje` | 0 salto (solo con `saltos`) · 1 (P) zancada/sentadilla (prefiere Cuádriceps) · 2 (P) empuje_horizontal · 3 empuje_cadera/bisagra · 4 traccion_horizontal/deltoides_posterior · 5 curl_femoral · 6 gemelos · 7 aduccion/abduccion/core · 8 triceps/biceps |
+  | `suave_espalda_hombros` | 1 (P) traccion_vertical/horizontal · 2 abduccion · 3 (P) empuje_vertical · 4 gemelos · 5 deltoides_posterior/traccion_horizontal/biceps · 6 core · 7 elevacion_lateral · 8 biceps |
+  | `suave_pecho_brazos` | 1 (P) empuje_horizontal · 2 aduccion/abduccion · 3 (P) traccion_horizontal · 4 curl_femoral · 5 triceps/biceps · 6 core · 7 aperturas · 8 biceps/triceps |
+
+  - **Músculo preferido** (`muscles` del hueco): el hueco 1 de `rodilla_empuje` prefiere Cuádriceps y el hueco 5 de `cadera_traccion` prefiere Isquios. Si no queda ningún candidato con ese músculo, vale cualquiera. Así las dos sesiones fuertes cubren glúteos, cuádriceps, isquios y gemelos; sin esta preferencia, el principal de rodilla salía Sentadilla sumo (Aductores) por orden de id.
+  - **Running** (`semanaConRunning`, por defecto = `saltos`): en las fuertes, los huecos 5 y 6 se intercambian (gemelos antes). `huecosPlantilla(plantilla, opts)` devuelve los huecos efectivos.
+- **Cantidad** (`cantidadPorMinutos`): 30 → 4 · 45 → 5 · 60 → 6 · 75 → 7 · 90 → 8 (otro valor: el más cercano; sin minutos: 60). Los saltos cuentan como uno. Se toman los primeros huecos en orden; un hueco sin candidatos se salta y se usa el siguiente.
+- **Corta** (`corta: true`): los 4 primeros ejercicios sin contar los saltos (los dos primeros pares), más los saltos si van.
+- **Filtros**:
+  - Siempre "Solo básico" (`isBasicEquip`), salvo los accesorios con `conMaquinas`.
+  - Con `evitarEspalda`, sin `cargaLumbar`.
+  - Sin `neverIds`.
+  - Fuerza en todos los huecos; pliometría solo en el hueco 0 (patrón `salto`); movilidad nunca.
+  - Entre ejercicios consecutivos se cumple `hardRulesOk`: distinto patrón, nunca dos `cargaEspaldaBaja` y nunca dos unilaterales de tren inferior. Un accesorio también se controla contra el principal que lo sigue (los saltos contra el hueco 1).
+- **Principales y bloque** (`bloque = { inicio, inicios: { [plantilla]: fecha }, principales: { [plantilla]: [id, id] } }`):
+  - Se mantienen los del bloque si siguen pasando los filtros, pasaron menos de 6 semanas (`SEMANAS_BLOQUE`) desde el inicio de esa plantilla y no están estancados.
+  - **Estancado** (`sinMejora`): en sus 3 últimas sesiones desde el inicio del bloque, ninguna superó a la anterior ni en peso máximo de las series de trabajo (sin las de aproximación) ni en repeticiones totales. Hacen falta 4 sesiones.
+  - **Nuevo principal**: del mismo hueco y distinto del anterior (y del otro principal), por nivel A → B → C → D, después más `historyScore` (56 días hasta el domingo anterior a `lunes`) y después id. Si no hay otro, queda el mismo.
+  - Sin bloque o sin principales para la plantilla, se eligen con la misma regla.
+  - Devuelve el bloque actualizado. Si cambió algún principal de la plantilla, `inicio` e `inicios[plantilla]` pasan a ser `lunes`.
+  - `inicios` es un agregado: con un solo `inicio` compartido, la primera plantilla que cambiara a las 6 semanas reiniciaría la cuenta de las demás esa misma semana. Sin `inicios`, se usa `inicio`.
+- **Accesorios** (huecos sin P y saltos):
+  - Del pool del hueco, ordenado por id y filtrado (sin ids ya usados en la rutina y cumpliendo las reglas duras), se toma `pickForWeek(pool, weekNumber(lunes))`.
+  - Se excluye el accesorio de ese mismo hueco de `semanaAnterior.huecos` (o, si viene sin `huecos`, sus `ids`); si no queda otro, se repite (p. ej. Elevaciones laterales o Aperturas mancuernas, únicos básicos de su hueco).
+  - Mismo `lunes` y mismos datos → mismo resultado.
+- **Con máquinas** (`conMaquinas`): solo los accesorios se eligen entre todos los equipos, prefiriendo los que no son básicos (si no hay, uno básico), con la misma semilla semanal. Principales y saltos no cambian.
+- **`nombre`**: `nombreSesion` de los ejercicios elegidos (3 series cada uno). **`huecos`**: `{ [número de hueco]: id }`, para pasarlo como `semanaAnterior` la semana siguiente.
+- **Ejemplos** (biblioteca real, lunes 2026-12-14, sin historial, 90 min):
+  - `cadera_traccion`: Hip Thrust · Remo con Mancuerna · Sentadilla goblet · Arnold Press · Curl femoral fitball · Elevación de tibial anterior · Reverse Crunch · Curl martillo ("Glúteos y Espalda").
+  - `rodilla_empuje` con saltos: Skater · Sentadilla goblet · Press inclinado mancuernas · Hip Thrust a una pierna · Vuelo posterior · Elevación de tibial anterior · Nordic Curl · Hip Abduction de pie con banda.
+  - `suave_espalda_hombros`: Remo con Mancuerna · Hip Abduction de pie con banda · Press hombros · Elevación de tibial anterior · Curl martillo · Reverse Crunch · Elevaciones laterales · Curl concentrado.
+  - `suave_pecho_brazos`: Press inclinado mancuernas · Abducción piernas tobilleras · Remo con Mancuerna · Nordic Curl · Fondos de banco · Reverse Crunch · Aperturas mancuernas · Copa tríceps.
+- **Tests**: `utils/weekPlan/rutinas.test.js` cubre:
+  - las 4 plantillas con 4, 6 y 8 ejercicios;
+  - saltos;
+  - el intercambio con running;
+  - los filtros y las reglas duras;
+  - el bloque: 6 semanas, estancamiento, principal inválido y otras plantillas;
+  - la rotación y estabilidad de los accesorios;
+  - con máquinas, versión corta y nombre;
+  - la cobertura de piernas en las dos sesiones fuertes durante 26 semanas.

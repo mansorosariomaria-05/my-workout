@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit eaab844
+Última actualización: 2026-12-17 · commit b2a6422
 
 # Contexto técnico — My Workout
 
@@ -127,6 +127,7 @@ src/
     planAnswers.js             # Cuestionario del plan: opciones, validaciones, semana sugerida, conversión v1, sync con el perfil, borrador
     weekPlan/propuesta.js      # propuestaSemana: semana sugerida según objetivo y cantidad de sesiones
     weekPlan/semana.js         # armarSemana: la semana del plan (días, fechas y sesiones de gimnasio) desde las respuestas
+    weekPlan/rutinas.js        # armarRutinaPlan: ejercicios de cada sesión de gimnasio del plan (plantillas, principales por bloque de 6 semanas, accesorios que rotan)
     correr/                    # Reglas de running conservadas para el plan semanal: regla del 10 %, ritmos, textos (ver "Reglas de running conservadas")
     workoutSave.js · draftQueue.js · draftResolution.js · workoutCache.js · withTimeout.js
     workoutOrder.js            # compareWorkoutsDesc: fecha y, a igual fecha, momento de creación

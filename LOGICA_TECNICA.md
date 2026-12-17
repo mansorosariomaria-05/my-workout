@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit 644455d
+Última actualización: 2026-12-17 · commit ab21c87
 
 # Lógica Técnica — My Workout
 
@@ -443,11 +443,14 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   - Regla blanda: alternar `PATTERN_ZONE`.
   - Usa backtracking. Si no existe un orden válido (músculos con un solo patrón: Abductores, Gemelos, Tríceps, Bíceps), ordena por prioridad sin garantía.
 - **Equipamiento**:
-  - `Gym completo`: todo el catálogo.
-  - `Solo básico` (`isBasicEquip`): `equip` normalizado contiene como palabra `sin`, `mancuerna(s)`, `banda(s)` o `tobillera(s)`; si hay varias opciones, alcanza con una. Pasan 63 de 90.
+  - `Gym completo` (en pantalla "Máquinas"; `EQUIP_OPTIONS` mapea valor ↔ etiqueta): todo el catálogo.
+  - `Solo básico` (`isBasicEquip`): `equip` normalizado (minúsculas, sin acentos), comparado por palabra en singular y plural. Palabras básicas: `sin` (cualquier "Sin ..."), `mancuerna`, `banda`, `tobillera`, `banco`, `step`, `escalón`, `cajón`, `kettlebell`, `fitball` y `pared`. "Banco romano" no es básico.
+    - Opciones separadas por "/" o ",": pasa si al menos una es básica ("Barra/Mancuerna").
+    - Partes unidas con "+" dentro de una opción: la opción es básica solo si todas sus partes lo son. "Banco + Mancuernas" y "Cajón / Cajón + Mancuernas" sí; "Banco + Barra" y "Barra + soporte landmine" no.
+    - Pasan 70 de los 92 de fuerza. Quedan fuera Press de Banca, Hiperextensiones, Landmine RDL y todo lo de barra, polea y máquina (y Disco, Soga, Rueda abdominal).
   - No se usa `profile.equipamiento`.
 - **UI** (las dos pantallas iguales):
-  - Valores por defecto: cantidad 4 y "Gym completo".
+  - Valores por defecto: cantidad 4 y "Máquinas" (`'Gym completo'`).
   - Grupos multi-selección; un grupo deshabilita los chips de sus músculos.
   - Cantidad 3–6 sin grupos (`GENERATOR_MAX_COUNT`) y 3–8 con grupos; al quitar el último grupo, 7 u 8 pasa a 6.
   - Nombre: "Generada: " + los 2 primeros bloques.
@@ -734,7 +737,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 
 **Inconsistencias entre pantallas**
 - `nivel`: el cuestionario del plan y el onboarding viejo escriben `principiante|intermedio|avanzado`, pero los perfiles que lo eligieron en el "Mi perfil" que ya no existe tienen `'Principiante (<1 año)'|'Intermedio (1-3 años)'|'Avanzado (>3 años)'`, con otros rangos de tiempo. `isBeginner` acepta los dos (`src/utils/returnRoutine.js:39`); se unifican cuando esa persona guarda el cuestionario.
-- `'Gym completo'` está fijo en `src/utils/dailySuggestion.js:185` y `src/utils/returnRoutine.js:124`, y como valor inicial en `GeneradorTab.jsx:25` y `FuerzaFlow.jsx:458`.
+- `'Gym completo'` está fijo en `src/utils/dailySuggestion.js:185` y `src/utils/returnRoutine.js:124`, y como valor inicial en `GeneradorTab.jsx:23` y `FuerzaFlow.jsx:451`. En pantalla se muestra como "Máquinas" (`EQUIP_OPTIONS`).
 - Configuración describe la descarga como "Fuerza: 65% del peso habitual, 2 series" (`ConfigPage.jsx:270`), pero ya no se reducen series; solo hay una línea de referencia de peso.
 - "Entrenado recientemente": 72 h en `GeneradorTab.jsx:32` y 48 h en `FuerzaFlow.jsx:491`.
 - Umbrales de cansancio distintos: ≤ 4 / 5–7 / ≥ 8 en `src/components/registro/FatigueInput.jsx:6`, `src/components/registro/WorkoutSummary.jsx:204` y `src/components/historial/MonthCalendar.jsx:168`; < 5 / 5–<7 / ≥ 7 en `src/utils/progressView.js:25-26`.
@@ -772,6 +775,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 
 **Biblioteca de ejercicios (`src/data/exercises.js`)**
 - Ids, prefijos y los pares abd_04/glut_08 y abd_02/glut_patada_lateral **no son deuda**: son decisiones de producto (ver `CONTEXTO.md` → Biblioteca de ejercicios).
+- `cargaLumbar` (campo opcional, se lee como false si falta): solo `cua_01` e `isq_01`. Ningún cálculo lo usa todavía; queda para el plan semanal.
 - Comparten músculo, patrón y equipo, sin una decisión tomada: `glut_01`/`glut_02`, `cua_02`/`cua_09`, `cua_04`/`cua_05`, `bic_02`/`bic_03`.
 - Los `muscles` de las rutinas pre-armadas (`src/data/routines.js`) no reflejan que esos ejercicios pasaron a Abductores (se dejó así a propósito por la sugerencia diaria).
 

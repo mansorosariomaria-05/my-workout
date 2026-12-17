@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit 644455d
+Última actualización: 2026-12-17 · commit ab21c87
 
 # Contexto técnico — My Workout
 
@@ -14,7 +14,7 @@ PWA móvil de registro de entrenamientos personales (React 18 + Vite 5 + Tailwin
 - Ver una **sugerencia diaria** de qué entrenar, calculada solo a partir del historial.
 - Con objetivo principal **carrera**, generar un **plan semana por semana** hasta la fecha de la carrera (centrado en el gimnasio, con corridas corta y larga, cada una con km y rango de ritmo; todavía sin días ni ejercicios).
 - Consultar su **historial** (calendario mensual + lista de sesiones) y su **progreso** (una pantalla con scroll + detalle de running).
-- Usar una **biblioteca de ejercicios** (90), **5 rutinas pre-armadas**, un **generador de rutinas**, rutinas propias y ejercicios propios.
+- Usar una **biblioteca de ejercicios** (110: 92 de fuerza, 7 de pliometría y 11 de movilidad), **5 rutinas pre-armadas**, un **generador de rutinas**, rutinas propias y ejercicios propios.
 
 ---
 
@@ -304,12 +304,14 @@ Motor puro en `utils/planEngine/` (constantes con su fuente, ritmos, factibilida
   zone,                  // solo Abdominales: 'Superior' | 'Inferior' | 'Oblicuos'
   pattern: 'empuje_cadera', unilateral: false, unit: 'reps' | 'secs',
   tipo: 'fuerza' | 'pliometria' | 'movilidad',   // por defecto 'fuerza'
-  runner: false }        // true en los útiles para corredores
+  runner: false,         // true en los útiles para corredores
+  cargaLumbar }          // opcional; si falta se lee como false
 ```
 
 **110 ejercicios, 14 grupos** (`MUSCLE_GROUPS`, en este orden): Glúteos 12 · Isquios 8 · Cuádriceps 12 · Abductores 8 · Aductores 4 · Gemelos 8 · Espalda 7 · Pecho 5 · Hombros 5 · Tríceps 6 · Bíceps 4 · Abdominales 12 · Core & Estabilidad 8 · Movilidad 11. `STRENGTH_MUSCLE_GROUPS` es la misma lista sin "Movilidad".
 
 - **Campos `tipo` y `runner`**: `exercises` se exporta con `tipo: 'fuerza'` y `runner: false` por defecto. `getExerciseTipo(ex)` (`utils/exerciseTipo.js`) devuelve 'fuerza' si falta el campo (ejercicios propios, datos viejos). 92 de fuerza, 7 de pliometría, 11 de movilidad.
+- **Campo `cargaLumbar`** (opcional, por defecto false): `true` solo en `cua_01` Sentadilla Libre e `isq_01` Peso Muerto. Todavía no lo usa ningún cálculo; lo va a usar el plan semanal.
 - **Pliometría** (`tipo: 'pliometria'`, nivel B, `pattern: 'salto'`, runner, conservan su músculo y cuentan en la recuperación): `pli_01` Pogos (saltos de tobillo) · Gemelos · secs; `pli_02` Saltos en sentadilla · Cuádriceps; `pli_03` Saltos al cajón · Cuádriceps · Cajón; `pli_04` Skater (salto lateral a una pierna) · Glúteos · unilateral; `pli_05` Zancadas con salto · Cuádriceps · unilateral; `pli_06` Bounds (zancadas saltadas largas) · Glúteos; `pli_07` Skipping · Gemelos · secs. Todos Sin equipamiento salvo `pli_03`.
 - **Movilidad** (`tipo: 'movilidad'`, músculo "Movilidad", nivel C, secs, Sin equipamiento, `pattern: 'movilidad'`): `mov_01` 90/90 de cadera · `mov_02` Estiramiento de flexor de cadera en rodilla · `mov_03` Movilidad de tobillo en pared · `mov_04` Rotación torácica en cuadrupedia · `mov_05` Gato-vaca · `mov_06` Paloma · `mov_07` Estiramiento de isquios · `mov_08` Estiramiento de cuádriceps de pie · `mov_09` Estiramiento de gemelo y sóleo en pared · `mov_10` Apertura de pecho en pared · `mov_11` Estiramiento de hombro cruzado. Todos menos Gato-vaca son unilaterales y llevan "(por lado)" en el nombre.
 - **Corredores** (`runner: true`, 18): nuevos `gem_05` Elevación de talones a una pierna y `gem_06` Elevación de tibial anterior (fuerza, Gemelos, nivel C, pattern gemelos); además `isq_08`, `adu_01`, `glut_04`, `glut_05`, `glut_02`, `isq_02`, `gem_02`, `gem_03`, `cor_06` y los 7 de pliometría.
@@ -349,7 +351,8 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 - Reparto de `count` por bloque: `floor(count/bloques)` + resto a los primeros.
 - Grupos (`MUSCLE_BLOCKS`): Piernas · Tracción · Empuje · Brazos, plantillas de 6 huecos por patrón.
 - Cantidad 3–6 sin grupos, 3–8 con grupos; por defecto 4.
-- Equipamiento: `Gym completo` o `Solo básico` (`isBasicEquip`, 65 de los 92 de fuerza). **Se elige en cada pantalla; no usa `profile.equipamiento`.**
+- Equipamiento: "Máquinas" o "Solo básico". "Máquinas" es solo la etiqueta: el valor interno sigue siendo `'Gym completo'` (`EQUIP_OPTIONS` en `routineGenerator.js`, todo el catálogo). **Se elige en cada pantalla; no usa `profile.equipamiento`.**
+  - "Solo básico" (`isBasicEquip`): palabras básicas (por palabra, singular y plural, sin acentos) sin (cualquier "Sin ..."), mancuerna, banda, tobillera, banco, step, escalón, cajón, kettlebell, fitball y pared; "Banco romano" no es básico. Con opciones separadas por "/" o "," alcanza con una básica; dentro de una opción, las partes unidas con "+" tienen que ser todas básicas ("Banco + Mancuernas" sí, "Banco + Barra" no). Pasan 70 de los 92 de fuerza.
 - Aviso de rutina incompleta con `generateRoutineDetailed` + `routineNotices`.
 - Punto ámbar "entrenado recientemente": 72 h en GeneradorTab, 48 h en FuerzaFlow.
 - **✨ Sugerencia** (modo libre de FuerzaFlow, `suggestNextExercise`): recomienda un ejercicio a agregar con la misma lógica de patrón/historial.

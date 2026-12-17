@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit e69882d
+Última actualización: 2026-12-17 · commit 4d1c6fa
 
 # Contexto técnico — My Workout
 
@@ -125,6 +125,7 @@ src/
     optionalFields.js          # Fatiga / duración sin cargar → null
     planAnswers.js             # Cuestionario del plan: opciones, validaciones, semana sugerida, conversión v1, sync con el perfil, borrador
     weekPlan/propuesta.js      # propuestaSemana: semana sugerida según objetivo y cantidad de sesiones
+    weekPlan/semana.js         # armarSemana: la semana del plan (días, fechas y sesiones de gimnasio) desde las respuestas
     correr/                    # Reglas de running conservadas para el plan semanal: regla del 10 %, ritmos, textos (ver "Reglas de running conservadas")
     workoutSave.js · draftQueue.js · draftResolution.js · workoutCache.js · withTimeout.js
     workoutOrder.js            # compareWorkoutsDesc: fecha y, a igual fecha, momento de creación
@@ -276,6 +277,7 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
 - **Respuestas v1** (cuestionario viejo de 10 preguntas): se convierten al leer, sin migrar Firestore (objetivo, días disponibles → semana sugerida con esos días, día de la larga, clases fijas, minutos, lesión de espalda → `evitar.espalda`). Los campos viejos (equipamiento, nivel, plazo, lesiones, etc.) quedan en Firestore sin leerse.
 - Al guardar escribe `data/plan` y el perfil: `diasSemana` (días que no son Descanso ni Extra) y `objetivo` (fuerza → 'Ganar fuerza', musculo → 'Ganar masa muscular', grasa → 'Tonificar', resistencia → 'Mejorar resistencia', salud → 'Bienestar general'; solo decide el descanso entre series). Ya no escribe `nivel`, `lesiones` ni `lesionesYes`.
 - Preguntas eliminadas el 17/12: objetivos secundarios, plazo, días disponibles, tipo de rutina, nivel, equipamiento, lesiones, actividades fijas y cardio preferido (y antes, la rama de carrera). `utils/lesiones.js` se eliminó.
+- **Semana del plan** (`armarSemana(respuestas, lunes)`, `utils/weekPlan/semana.js`, función pura que todavía no usa ninguna pantalla): de las respuestas arma los 7 días con su fecha y tipo; en cada Gimnasio, la sesión: 2 días de piernas fuertes (el par más separado; plantillas `cadera_traccion` y `rodilla_empuje`, esta con saltos si la semana tiene running) y el resto de piernas suaves (`suave_espalda_hombros` / `suave_pecho_brazos`, alternadas). Con 1 solo gimnasio, la plantilla fuerte alterna por semana. Detalle: `LOGICA_TECNICA.md` sección 27.
 
 ## Plan de carrera (eliminado)
 
@@ -531,7 +533,7 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 
 ## Pendiente / no implementado
 
-- **Plan semanal**: el cuestionario guarda las respuestas y la semana elegida, pero todavía no se arman rutinas ni semanas guardadas (el plan de carrera se eliminó el 17/12). Las reglas de running a reutilizar están en `utils/correr/`. `evitar.espalda` y `minutos` todavía no los usa ningún cálculo.
+- **Plan semanal**: el cuestionario guarda las respuestas y la semana elegida, y `armarSemana` ya decide la sesión de cada día de gimnasio, pero todavía no se arman los ejercicios ni se guardan semanas (el plan de carrera se eliminó el 17/12). Las reglas de running a reutilizar están en `utils/correr/`. `evitar.espalda` y `minutos` todavía no los usa ningún cálculo.
 - **Sugerencia diaria desde el plan**: sigue calculándose solo desde el historial.
 - **Ubicación del cardio en la semana** y reglas de frecuencia por músculo/objetivo: no existen (solo la regla de balance de la sugerencia diaria).
 - **Uso de `fechaNacimiento`, `pesoKg` y `alturaCm`**: se piden y se guardan, pero ningún cálculo los usa todavía.

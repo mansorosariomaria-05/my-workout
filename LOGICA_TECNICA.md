@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit e69882d
+Última actualización: 2026-12-17 · commit 4d1c6fa
 
 # Lógica Técnica — My Workout
 
@@ -31,6 +31,7 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
 24. Deuda técnica detectada
 25. Cuestionario del plan
 26. Reglas de running: utils/correr
+27. Semana del plan: armarSemana
 
 ---
 
@@ -884,3 +885,28 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
   - `formatRitmo(s)` → "m:ss"; `ritmoTexto(c)` → "6:30–6:50 /km" o el texto sin datos.
 - **`textos.js`**: `TERMINOS_PROHIBIDOS` (base, construcción, pico, taper, fase, descarga, tempo, intervalos, zona, calidad, factibilidad, referencia: no pueden aparecer en los textos visibles del plan) y `EJERCICIOS_POR_MINUTOS` (30 → 4, 45 → 5, 60 → 6, 75 → 7, 90 → 8).
 - **Tests**: `utils/correr/correr.test.js` (constantes, corridas reales, referencias con y sin historial, redondeos, ritmo base, rangos y textos).
+
+---
+
+## 27. Semana del plan: armarSemana
+
+`utils/weekPlan/semana.js` → `armarSemana(respuestas, lunes)` (`lunes` = 'YYYY-MM-DD'). Función pura; todavía no la usa ninguna pantalla ni se guarda nada.
+
+- **Entrada**: las respuestas del cuestionario (sección 25), v2 o v1: pasan por `normalizeRespuestas`. Sin respuestas o sin `semana` → `null`.
+- **Salida**: `{ lunes, dias, planificadas, extra }`.
+  - `dias`: 7 objetos, de lun a dom: `{ dia: 'lun', fecha: 'YYYY-MM-DD', tipo }`, con `tipo` = el de `respuestas.semana` (gimnasio · running · running_largo · clase · extra · descanso). La fecha es `addDays(lunes, i)` (`utils/weeks.js`).
+  - Clase: además `claseTipo` (de `respuestas.clases`; `null` si falta).
+  - Gimnasio: además `caminata` (true/false, de `respuestas.caminata`) y `sesion: { orden, piernas: 'fuertes' | 'suaves', plantilla, saltos }`. `orden` = 1, 2, 3… según el día de la semana.
+  - `planificadas` = días que no son Descanso ni Extra. `extra` = el día marcado Extra o `null`.
+- **Plantillas** (constantes exportadas para el paso que arma los ejercicios): `PLANTILLA_CADERA_TRACCION` 'cadera_traccion', `PLANTILLA_RODILLA_EMPUJE` 'rodilla_empuje' (`PLANTILLAS_FUERTES`), `PLANTILLA_SUAVE_ESPALDA_HOMBROS` 'suave_espalda_hombros', `PLANTILLA_SUAVE_PECHO_BRAZOS` 'suave_pecho_brazos' (`PLANTILLAS_SUAVES`).
+- **Piernas fuertes** (`diasFuertes`): 2 de los días de gimnasio. Entre todos los pares gana, en este orden:
+  1. la mayor separación entre los dos días, contando de domingo a lunes (Vie → Lun = 3);
+  2. a igualdad, que ninguno caiga el día antes de un Running largo;
+  3. el par más temprano (primero por el primer día, después por el segundo).
+  - Con exactamente 2 días de gimnasio, los dos son fuertes aunque sean seguidos.
+  - La primera fuerte de la semana es `cadera_traccion` (sesión 1); la segunda, `rodilla_empuje` (sesión 2).
+- **Piernas suaves**: los demás días de gimnasio, en orden de la semana: `suave_espalda_hombros`, `suave_pecho_brazos`, y se repiten.
+- **Saltos**: `true` solo en `rodilla_empuje` y solo si la semana tiene algún Running o Running largo.
+- **1 solo gimnasio**: es fuerte y alterna por semana con `weekNumber(lunes)` (`utils/weekRotation.js`): par → `cadera_traccion`, impar → `rodilla_empuje`.
+- **Ejemplos**: fuerza con 4 (Lun Gimnasio · Mar Running · Jue Gimnasio · Sáb Running largo · Dom Extra) → Lun fuertes `cadera_traccion`, Jue fuertes `rodilla_empuje` con saltos, `planificadas` 4, `extra` 'dom'. Lun, Mar, Jue y Vie de gimnasio sin running → fuertes Lun y Jue (sin saltos), Mar `suave_espalda_hombros`, Vie `suave_pecho_brazos`. Lun, Mar y Mié → fuertes Lun y Mié, Mar suave.
+- **Tests**: `utils/weekPlan/semana.test.js` (propuesta de fuerza con 4, 4 gimnasios sin running, 3 seguidos, 5 y 6 gimnasios, desempate por el día antes del largo, 2 seguidos, 1 gimnasio en dos lunes seguidos, clase, respuestas v1 y vacías).

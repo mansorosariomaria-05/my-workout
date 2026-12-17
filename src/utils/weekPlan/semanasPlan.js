@@ -21,7 +21,6 @@ export const TIPOS_DIA = [
   { key: 'descanso', label: 'Descanso' },
 ]
 export const tipoLabel = (key) => TIPOS_DIA.find(t => t.key === key)?.label ?? key
-const NO_PLANIFICADOS = ['descanso', 'extra']
 const esRunning = (t) => t === 'running' || t === 'running_largo'
 
 // Semanas válidas del documento: un mapa por lunes con `dias` en lista. Lo que no tiene esa forma (por ejemplo, el
@@ -174,18 +173,6 @@ export function diasDeLaSemana(semana, lunes, workouts) {
   })
 }
 
-// "Esta semana: N de M": sesiones planificadas (sin Descanso ni Extra) hechas. Sin semana guardada, M sale de las
-// respuestas.
-export function progresoSemana(plan, lunes, workouts) {
-  const semana = semanaGuardada(plan, lunes) ?? (() => {
-    const s = armarSemana(plan?.respuestas, lunes)
-    return s ? { dias: s.dias, rutinas: {}, ediciones: {} } : null
-  })()
-  if (!semana) return { hechas: 0, total: 0 }
-  const dias = diasDeLaSemana(semana, lunes, workouts).filter(d => !NO_PLANIFICADOS.includes(d.tipo))
-  return { hechas: dias.filter(d => d.hecho).length, total: dias.length }
-}
-
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 const diaYMes = (fecha) => { const [, m, d] = fecha.split('-').map(Number); return { d, m: MESES[m - 1] } }
 
@@ -232,7 +219,8 @@ export function aplicarMaquinas(entries, rutina, conMaquinas, crear) {
   })
 }
 
-// Campo planDia del entrenamiento guardado (solo sesiones del plan): { planDia: { lunes, dia } } o {}.
-export const planDiaDe = (detail) => (detail?.planSesion?.lunes && detail?.planSesion?.dia
+// Campo planDia del entrenamiento guardado (solo sesiones del plan): { planDia: { lunes, dia } } o {}. El "Gimnasio corto"
+// de un día Extra (planSesion.extra) usa la rutina de otro día pero no lo marca hecho.
+export const planDiaDe = (detail) => (detail?.planSesion?.lunes && detail?.planSesion?.dia && !detail.planSesion.extra
   ? { planDia: { lunes: detail.planSesion.lunes, dia: detail.planSesion.dia } }
   : {})

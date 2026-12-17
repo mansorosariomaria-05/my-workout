@@ -62,10 +62,12 @@ export default function WorkoutWizard({ initialType }) {
   const initialRoutineId = location.state?.routineId ?? null
   // Sesión del plan (Mi semana → Empezar / Versión corta): { lunes, dia, corta }.
   const initialPlan = location.state?.plan ?? null
+  // Datos iniciales del registro (tarjeta Hoy del Inicio: Running / Running suave / Clase del plan).
+  const initialDetail = location.state?.detail ?? null
 
   const [step, setStep]         = useState(savedDraft ? (savedDraft.step ?? 1) : (initialType ? 1 : 0))
   const [type, setType]         = useState(savedDraft?.type ?? initialType ?? '')
-  const [detail, setDetail]     = useState(savedDraft?.detail ?? { exercises: [], mode: 'libre', selectedMuscles: [] })
+  const [detail, setDetail]     = useState(savedDraft?.detail ?? { exercises: [], mode: 'libre', selectedMuscles: [], ...(initialDetail ?? {}) })
   const [fatigue, setFatigue]   = useState(savedDraft?.fatigue ?? null) // null = sin marcar
   const [notes, setNotes]       = useState(savedDraft?.notes ?? '')
   const [date, setDate]         = useState(savedDraft?.date ?? todayStr())
@@ -149,9 +151,6 @@ export default function WorkoutWizard({ initialType }) {
       deload:       settings?.deloadActive ?? false,
       muscleGroups: getMuscleGroups(),
       ...(type === 'fuerza' ? {
-        // Sesión armada desde la "Rutina de regreso" (Inicio): cuenta como sesión real normal; el flag
-        // y el % solo documentan que los pesos de la precarga se redujeron a propósito.
-        ...(detail.regreso && detail.exercises?.length ? { regreso: true, regresoPct: detail.regreso.pct ?? null } : {}),
         exercises: stripSuggestedFlags(detail.exercises),
         // Sesión del plan: a qué día de Mi semana corresponde (para marcarlo hecho aunque se entrene otro día).
         ...planDiaDe(detail),

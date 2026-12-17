@@ -15,12 +15,12 @@ import {
 import { nombreSesion } from '../../utils/sessionName'
 import { normalizeIdList } from '../../utils/exerciseAliases'
 import { applyDeloadMultiplier } from '../../utils/weights'
-import { reduceWeight } from '../../utils/returnRoutine'
+import { reduceWeight, bajaPorParate, textoBaja } from '../../utils/returnRoutine'
 import { getReturnState } from '../../utils/reentry'
 import { getInactivityInfo } from '../../utils/inactivity'
 import { getExerciseUnit, formatSetText, DEFAULT_SECS } from '../../utils/exerciseUnit'
 import { todayStr } from '../../utils/dates'
-import { formatKg, formatPercent } from '../../utils/format'
+import { formatKg } from '../../utils/format'
 import { useAuthContext } from '../../context/AuthContext'
 import { getCustomExercises, saveCustomExercise, getCustomRoutines } from '../../services/db'
 import { Plus } from 'lucide-react'
@@ -510,7 +510,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   // Precarga = última sesión real tal cual (mismas series, reps y pesos) — sin reducciones
   // automáticas de ningún tipo (deload, modo regreso). Las sugerencias de progresión son opcionales:
   // ExerciseCard marca en verde la serie que indica el consejo y se aplican a mano, nunca acá.
-  const buildEntry = (ex) => {
+  const buildEntryBase = (ex) => {
     const history = getLastWeightsForExercise(ex.id)
     const unit = getExerciseUnit(ex)
     // En 'secs' la precarga es el valor de la última sesión si existe; si no, 30 seg. En 'reps', como siempre.
@@ -528,14 +528,16 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     return { exerciseId: ex.id, name: ex.name, muscle: ex.muscle, originalMuscle: ex.muscle, unit, sets: setsArr.length ? setsArr : [{ reps: defaultReps, weight: '' }] }
   }
 
-  // Rutina de regreso (utils/returnRoutine.js): SOLO cuando el usuario tocó "Empezar" en la tarjeta de
-  // Inicio (data.regreso). Parte de la entrada ya armada con buildEntry (última sesión real: mismas
-  // series y reps) y reduce únicamente el peso de cada serie, redondeando con floorWeight. Solo aplica a
-  // los ejercicios cargados al arrancar esa sesión — los que se agreguen después se precargan normal.
-  const applyReturnReduction = (entry, pct) => ({
-    ...entry,
-    sets: entry.sets.map(s => ({ ...s, weight: reduceWeight(s.weight, pct, getLearnedWeights(entry.exerciseId)) })),
-  })
+  // Baja automática después de un parate (utils/returnRoutine.js, bajaPorParate): con 15 días o más desde el último
+  // entrenamiento de fuerza, la precarga de TODOS los ejercicios de esta sesión (plan, generador, pre-armada o a mano)
+  // baja el peso de cada serie (reduceWeight → floorWeight). Los pesos se editan como siempre. Al guardar esta sesión,
+  // la siguiente ya tiene un entrenamiento reciente y no baja.
+  const baja = bajaPorParate({ workouts, today: todayStr(), profile })
+  const buildEntry = (ex) => {
+    const entry = buildEntryBase(ex)
+    if (!baja) return entry
+    return { ...entry, sets: entry.sets.map(s => ({ ...s, weight: reduceWeight(s.weight, baja.pct, getLearnedWeights(entry.exerciseId)) })) }
+  }
 
   const addExercise = (ex) => {
     const entry = buildEntry(ex)
@@ -661,7 +663,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     setMode('prearmada')
     onChange({
       ...data, exercises: exs, mode: 'prearmada', selectedRoutine: '',
-      planSesion: { lunes: initialPlan.lunes, dia: initialPlan.dia, corta: !!initialPlan.corta, conMaquinas: false, nombre: rutina.nombre },
+      planSesion: { lunes: initialPlan.lunes, dia: initialPlan.dia, corta: !!initialPlan.corta, conMaquinas: false, nombre: rutina.nombre, ...(initialPlan.extra ? { extra: true } : {}) },
     })
     onTimerStart?.()
   }, [initialPlan, plan, planLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -680,7 +682,6 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   useEffect(() => {
     if (data.pendingGeneratedIds?.length && !data.exercises?.length) {
       let exs = normalizeIdList(data.pendingGeneratedIds).map(id => allExercises.find(e => e.id === id)).filter(Boolean).map(buildEntry)
-      if (data.regreso?.pct) exs = exs.map(entry => applyReturnReduction(entry, data.regreso.pct))
       onChange({ ...data, exercises: exs, pendingGeneratedIds: undefined })
       onTimerStart?.()
     }
@@ -772,6 +773,11 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
 
   return (
     <div className="space-y-4 animate-fadeIn">
+      {baja && (
+        <p role="status" className="rounded-xl border border-app-purple/30 bg-app-purple/10 px-3 py-2 text-app-purple-light text-xs leading-snug">
+          🔁 {textoBaja(baja)}
+        </p>
+      )}
       <div className="flex bg-app-bg rounded-xl p-1 gap-1">
         {[
           { key: 'prearmada', label: 'Pre-armada' },
@@ -1136,9 +1142,6 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
 
       {exerciseList.length > 0 && (
         <div>
-          {data.regreso?.pct > 0 && (
-            <p className="text-app-purple-light text-[11px] mb-1.5">🔁 Regreso: pesos −{formatPercent(data.regreso.pct)}</p>
-          )}
           {planSesion && rutinaPlan?.maquinas && (
             <button type="button" role="switch" aria-checked={!!planSesion.conMaquinas} onClick={toggleMaquinas}
               className="w-full flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-app-surface px-3 py-2 mb-3 min-w-0">

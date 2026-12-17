@@ -2,12 +2,12 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { isToday, isYesterday, differenceInDays, format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { Lightbulb, CloudUpload } from 'lucide-react'
+import { CloudUpload } from 'lucide-react'
 import { useAuthContext } from '../context/AuthContext'
 import { usePlan } from '../hooks/usePlan'
-import PlanCard from '../components/inicio/PlanCard'
-import { hasSavedAnswers } from '../utils/planAnswers'
-import { progresoSemana } from '../utils/weekPlan/semanasPlan'
+import HoyCard from '../components/inicio/HoyCard'
+import SemanaTira from '../components/inicio/SemanaTira'
+import { estadoHoy, tiraSemana, anilloSemana } from '../utils/weekPlan/inicioPlan'
 import { useWorkouts } from '../hooks/useWorkouts'
 import { useWorkoutDraft } from '../context/WorkoutDraftContext'
 import { dateToLocal, getTodayLocal, getWeekStartLocal } from '../utils/dates'
@@ -18,40 +18,12 @@ import { getWeeklyGoal } from '../utils/progressStats'
 import { getInactivityInfo } from '../utils/inactivity'
 import { getNoticeSession, currentNotice, showNotice, closeNotice } from '../utils/homeNotices'
 import { formatKg, formatScore } from '../utils/format'
-import { computeDailySuggestion, getCachedStrengthAlternative, canOfferStrengthAlternative } from '../utils/dailySuggestion'
-import { getNeverList } from '../services/db'
-import { normalizeIdList } from '../utils/exerciseAliases'
 import { FRASES_PRE, FRASES_POST } from '../data/frases'
 import HeroPortada from '../components/inicio/HeroPortada'
-import WeekCalendar from '../components/inicio/WeekCalendar'
 import Modal from '../components/ui/Modal'
-import WeeklyStreakCard, { BestStreaksBack, STREAK_CARD_HEIGHT } from '../components/progreso/WeeklyStreakCard'
+import AnilloSemana from '../components/inicio/AnilloSemana'
 import { isTrainedMuscle } from '../utils/exerciseTipo'
 import { nombreSesion } from '../utils/sessionName'
-
-const DAILY_SUGGESTION_KEY = (uid) => `daily_suggestion_${uid}`
-
-function readSuggestionCache(uid) {
-  try {
-    const raw = localStorage.getItem(DAILY_SUGGESTION_KEY(uid))
-    return raw ? JSON.parse(raw) : null
-  } catch { return null }
-}
-
-function writeSuggestionCache(uid, entry) {
-  try { localStorage.setItem(DAILY_SUGGESTION_KEY(uid), JSON.stringify(entry)) } catch {}
-}
-
-// "Hoy no" de la tarjeta de rutina de regreso: guarda la fecha (YYYY-MM-DD) en que se ocultó.
-const REGRESO_DISMISSED_KEY = (uid) => `regreso_dismissed_${uid}`
-
-function readRegresoDismissed(uid) {
-  try { return localStorage.getItem(REGRESO_DISMISSED_KEY(uid)) } catch { return null }
-}
-
-function writeRegresoDismissed(uid, dateStr) {
-  try { localStorage.setItem(REGRESO_DISMISSED_KEY(uid), dateStr) } catch {}
-}
 
 const WEEKLY_SUMMARY_KEY = 'weekly_summary_'
 const NOTICE_GAP_MS = 350 // pausa entre dos avisos de la cola
@@ -353,7 +325,7 @@ function formatLastWorkout(w) {
   return null
 }
 
-function LastAndSuggestion({ workouts }) {
+function UltimoEntrenamiento({ workouts }) {
   const today = getTodayLocal()
   const [showNote, setShowNote] = useState(false)
 
@@ -437,310 +409,6 @@ function LastAndSuggestion({ workouts }) {
   )
 }
 
-// ─── Sugerencia del día ───────────────────────────────────────────────────────
-// El cálculo puro vive en utils/dailySuggestion.js (computeDailySuggestion) — evaluado contra el
-// historial ya cargado en memoria (workouts de useWorkouts), sin fetch propio a Firestore. Ver el
-// useEffect de más abajo (dentro de Inicio()) para el cacheo diario en localStorage.
-// getStrengthAlt: () => { type: 'fuerza', … } | { type: 'none', reason } — la alternativa de fuerza (con su caché),
-// que se pide recién al tocar "Rutina de Fuerza". Sin esa prop no se ofrece el botón.
-export function DailySuggestionCard({ suggestion, onDismissRegreso, getStrengthAlt }) {
-  const [expanded, setExpanded] = useState(false)
-  const [showAlt, setShowAlt] = useState(false)
-  const [alt, setAlt] = useState(null)
-  // Si la sugerencia cambia de tipo (por ejemplo después de guardar un entrenamiento), se vuelve a la tarjeta normal.
-  useEffect(() => { setShowAlt(false); setExpanded(false) }, [suggestion?.type])
-  const navigate = useNavigate()
-  const { setDraft } = useWorkoutDraft()
-
-  // Cómo empieza cada tipo de sugerencia (la normal de fuerza y la alternativa comparten esto).
-  const startSuggestion = (sug) => {
-    if (sug.type === 'cardio') {
-      navigate('/registro', { state: { type: 'cardio' } })
-      return
-    }
-    if (sug.routineId) {
-      navigate('/registro', { state: { type: 'fuerza', routineId: sug.routineId } })
-      return
-    }
-    if (sug.generatedIds?.length) {
-      setDraft({
-        step: 1,
-        type: 'fuerza',
-        detail: {
-          exercises: [],
-          mode: 'libre',
-          selectedMuscles: sug.muscles ?? [],
-          selectedRoutine: '',
-          pendingGeneratedIds: sug.generatedIds,
-        },
-        fatigue: null,
-        notes: '',
-        date: getTodayLocal(),
-      })
-      navigate('/registro')
-    }
-  }
-
-  // Botón "Rutina de Fuerza": solo con sugerencia de cardio o descanso. Cambia la tarjeta a la alternativa.
-  const offerAlt = typeof getStrengthAlt === 'function' && canOfferStrengthAlternative(suggestion)
-  const altOpen = offerAlt && showAlt && !!alt
-  const openAlt = () => { setAlt(getStrengthAlt()); setExpanded(false); setShowAlt(true) }
-  const closeAlt = () => { setShowAlt(false); setExpanded(false) }
-  const strengthBtn = offerAlt && (
-    <button
-      type="button"
-      onClick={openAlt}
-      className="px-3 py-1.5 rounded-lg border border-app-purple/40 text-app-purple-light text-xs font-medium bg-transparent active:opacity-70 transition-opacity"
-    >
-      Rutina de Fuerza
-    </button>
-  )
-
-  if (!suggestion) {
-    return (
-      <div className="mx-4 rounded-xl border border-white/[0.06] px-3 py-2.5 animate-pulse" style={{ backgroundColor: '#1a1625' }}>
-        <p className="text-app-muted text-xs">Buscando tu sugerencia del día...</p>
-      </div>
-    )
-  }
-
-  if (suggestion.type === 'trained_today') {
-    return (
-      <p className="mx-4 text-center text-app-text text-sm font-semibold py-2">
-        ¡Ya entrenaste! 💪 Descansá el resto del día 🤍
-      </p>
-    )
-  }
-
-  // Rutina de regreso (utils/returnRoutine.js): full body con pesos reducidos, solo si el usuario la elige.
-  // "Empezar" arma el borrador con los ids pendientes y detail.regreso — FuerzaFlow aplica la reducción
-  // al construir la precarga de ESA sesión; "Hoy no" la oculta por hoy.
-  if (suggestion.type === 'regreso') {
-    const startRegreso = () => {
-      setDraft({
-        step: 1,
-        type: 'fuerza',
-        detail: {
-          exercises: [],
-          mode: 'libre',
-          selectedMuscles: suggestion.muscles ?? [],
-          selectedRoutine: '',
-          pendingGeneratedIds: suggestion.generatedIds,
-          regreso: { pct: suggestion.reductionPct, days: suggestion.daysSince },
-        },
-        fatigue: null,
-        notes: '',
-        date: getTodayLocal(),
-      })
-      navigate('/registro')
-    }
-    return (
-      <div className="mx-4 rounded-xl border border-app-purple/30 px-3 py-3" style={{ backgroundColor: '#1a1625' }}>
-        <p className="text-app-text text-sm font-semibold">🔁 Rutina de regreso</p>
-        <p className="text-xs mt-1 leading-snug" style={{ color: '#94A3B8' }}>
-          Hace {suggestion.daysSince} días que no entrenás fuerza. Te armé un full body para retomar con pesos ajustados.
-        </p>
-        <div className="flex gap-2 mt-2.5">
-          <button
-            onClick={startRegreso}
-            className="flex-1 py-2 rounded-lg bg-app-purple text-white text-xs font-semibold active:opacity-70 transition-opacity"
-          >
-            Empezar
-          </button>
-          <button
-            onClick={onDismissRegreso}
-            className="flex-1 py-2 rounded-lg bg-app-elevated text-app-muted text-xs border border-white/8 active:opacity-70 transition-opacity"
-          >
-            Hoy no
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  // Alternativa de fuerza (cardio / descanso): reemplaza el contenido de la tarjeta, con transición suave.
-  if (altOpen) {
-    const backLink = (
-      <button
-        type="button"
-        onClick={closeAlt}
-        className="text-[11px] active:opacity-70 transition-opacity"
-        style={{ color: '#94A3B8' }}
-      >
-        ← Volver a la sugerencia
-      </button>
-    )
-    if (alt.type === 'none') {
-      return (
-        <div key="alt-none" className="mx-4 rounded-xl border border-white/[0.06] px-3 py-2.5 animate-fadeIn" style={{ backgroundColor: '#1a1625' }}>
-          <p className="text-app-text text-xs font-semibold">Rutina de Fuerza</p>
-          <p className="text-[10px] mt-1 leading-snug" style={{ color: '#94A3B8' }}>{alt.reason}</p>
-          <div className="mt-2">{backLink}</div>
-        </div>
-      )
-    }
-    const altTitle = alt.routineName ?? alt.title
-    return (
-      <div key="alt" className="mx-4 rounded-xl border border-white/[0.06] px-3 py-2.5 animate-fadeIn" style={{ backgroundColor: '#1a1625' }}>
-        <div className="flex items-center gap-2 w-full">
-          <div className="flex-shrink-0"><Lightbulb size={14} color="#9b7fd4" /></div>
-          <button onClick={() => setExpanded(e => !e)} className="flex-1 min-w-0 text-left">
-            <p className="text-app-text text-xs font-medium truncate">Rutina de Fuerza: {altTitle}</p>
-            {alt.muscles?.length > 0 && (
-              <p className="text-[10px] truncate" style={{ color: '#94A3B8' }}>{alt.muscles.join(' · ')}</p>
-            )}
-          </button>
-        </div>
-        {expanded && alt.reason && (
-          <p className="text-[10px] mt-1.5 leading-snug" style={{ color: '#94A3B8' }}>{alt.reason}</p>
-        )}
-        <div className="flex items-center justify-between mt-2.5">
-          {backLink}
-          <button
-            onClick={() => startSuggestion(alt)}
-            className="flex-shrink-0 px-3 py-1.5 rounded-lg bg-app-purple text-white text-xs font-semibold active:opacity-70 transition-opacity"
-          >
-            Empezar
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  if (suggestion.type === 'descanso') {
-    return (
-      <div key="descanso" className="mx-4 rounded-xl border border-white/[0.06] px-3 py-2.5 animate-fadeIn" style={{ backgroundColor: '#1a1625' }}>
-        <p className="text-app-text text-xs font-semibold">Descanso 💤</p>
-        <p className="text-[10px] mt-1 leading-snug" style={{ color: '#94A3B8' }}>{suggestion.sub}</p>
-        {strengthBtn && <div className="flex items-center justify-start mt-2.5">{strengthBtn}</div>}
-      </div>
-    )
-  }
-
-  const title = suggestion.type === 'cardio' ? 'Cardio o Clase 🏃' : (suggestion.routineName ?? suggestion.title)
-  const detail = suggestion.sub ?? suggestion.reason
-  const label = `Hoy te sugerimos: ${title}`
-
-  const handleStart = () => startSuggestion(suggestion)
-
-  // Cardio con el botón de fuerza: título arriba y, abajo, "Rutina de Fuerza" a la izquierda y "Empezar" a la derecha.
-  if (suggestion.type === 'cardio' && strengthBtn) {
-    return (
-      <div key="cardio" className="mx-4">
-        <div className="rounded-xl border border-white/[0.06] px-3 py-2.5 animate-fadeIn" style={{ backgroundColor: '#1a1625' }}>
-          <div className="flex items-center gap-2 w-full">
-            <div className="flex-shrink-0"><Lightbulb size={14} color="#9b7fd4" /></div>
-            <p className="flex-1 min-w-0 text-app-text text-xs font-medium truncate">{label}</p>
-          </div>
-          <div className="flex items-center justify-between mt-2.5">
-            {strengthBtn}
-            <button
-              onClick={handleStart}
-              className="flex-shrink-0 px-3 py-1.5 rounded-lg bg-app-purple text-white text-xs font-semibold active:opacity-70 transition-opacity"
-            >
-              Empezar
-            </button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="mx-4">
-      <div
-        className="rounded-xl border border-white/[0.06] px-3 py-2.5"
-        style={{ backgroundColor: '#1a1625' }}
-      >
-        <div className="flex items-center gap-2 w-full">
-          <div className="flex-shrink-0"><Lightbulb size={14} color="#9b7fd4" /></div>
-          <button
-            onClick={() => setExpanded(e => !e)}
-            className="flex-1 min-w-0 text-left"
-          >
-            <p className="text-app-text text-xs font-medium truncate">{label}</p>
-          </button>
-          <button
-            onClick={handleStart}
-            className="flex-shrink-0 px-3 py-1.5 rounded-lg bg-app-purple text-white text-xs font-semibold active:opacity-70 transition-opacity"
-          >
-            Empezar
-          </button>
-        </div>
-        {expanded && detail && (
-          <p className="text-[10px] mt-1.5 leading-snug" style={{ color: '#94A3B8' }}>{detail}</p>
-        )}
-      </div>
-    </div>
-  )
-}
-
-// ─── Stats cards ─────────────────────────────────────────────────────────────
-const STATS_CARD_HEIGHT = STREAK_CARD_HEIGHT
-
-function StatsCards({ diasSemana, goal, streakCard }) {
-  // El anillo se llena con el objetivo semanal del perfil (profile.diasSemana), no con un tope fijo.
-  const maxDays = Math.max(1, goal)
-  const clampedDays = Math.min(diasSemana, maxDays)
-  const radius = 30
-  const circ = 2 * Math.PI * radius
-  const progress = clampedDays / maxDays
-  const dash = circ - progress * circ
-
-  const ratio = diasSemana / maxDays
-  const ringColor = diasSemana === 0 ? 'rgba(255,255,255,0.1)'
-    : ratio < 0.5 ? '#E05252'
-    : ratio < 0.75 ? '#D49A3A'
-    : ratio < 1 ? '#4A9EDB'
-    : ratio === 1 ? '#40916C'
-    : '#F5C842'
-
-  const dayMessage = diasSemana > maxDays ? '¡Esta semana fue ideal! ⭐'
-    : diasSemana === maxDays ? '¡Semana óptima! ✅'
-    : null
-
-  return (
-    <div className="flex gap-3 mx-4">
-
-      {/* Card izquierda — días */}
-      <div className="relative flex-1 py-3 px-3 rounded-2xl border border-white/[0.06] flex flex-col items-center justify-center" style={{ backgroundColor: '#1a1625', height: STATS_CARD_HEIGHT }}>
-        <span className="absolute top-1.5 left-2.5 text-[9px] text-app-muted">Esta semana</span>
-        <div className="relative w-20 h-20 mb-1">
-          <svg className="w-full h-full -rotate-90" viewBox="0 0 72 72">
-            <circle cx="36" cy="36" r={radius} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="5" />
-            <circle
-              cx="36" cy="36" r={radius} fill="none"
-              stroke={ringColor} strokeWidth="5"
-              strokeDasharray={circ}
-              strokeDashoffset={diasSemana === 0 ? circ : dash}
-              strokeLinecap="round"
-              style={{ transition: 'stroke-dashoffset 0.6s ease, stroke 0.4s ease' }}
-            />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-4xl font-bold leading-none" style={{ color: ringColor }}>{diasSemana}</span>
-            <span className="text-[9px] text-app-muted mt-0.5">días</span>
-          </div>
-        </div>
-        {dayMessage && (
-          <p className="text-[10px] font-medium text-center leading-tight" style={{ color: ringColor }}>{dayMessage}</p>
-        )}
-      </div>
-
-      {/* Card derecha — "Racha semanal", se da vuelta al tocarla (dorso: mejores rachas) */}
-      <div className="flex-1 min-w-0">
-        <WeeklyStreakCard
-          current={streakCard.current}
-          flipLabel="Ver tus mejores rachas"
-          back={<BestStreaksBack ranking={streakCard.ranking} total={streakCard.total} />}
-          height={STATS_CARD_HEIGHT}
-        />
-      </div>
-
-    </div>
-  )
-}
-
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export default function Inicio() {
   const { user, settings, profile, updateProfile } = useAuthContext()
@@ -748,16 +416,13 @@ export default function Inicio() {
   const navigate = useNavigate()
   const { workouts, loading, reload, getWeeklyStreak3Plus } = useWorkouts()
 
-  const openPlan = () => (hasSavedAnswers(plan) ? navigate('/plan') : navigate('/plan/cuestionario', { state: { from: '/' } }))
   const { resolveDraft, clearDraft: clearWorkoutInProgress } = useWorkoutDraft()
-  const [suggestion, setSuggestion] = useState(null)
-  const [neverIds, setNeverIds] = useState(null)
-  const [regresoDismissTick, setRegresoDismissTick] = useState(0)
-  const [showSatBanner, setShowSatBanner] = useState(false)
   const [resumeDraft, setResumeDraft] = useState(null)
   const [resumeChecked, setResumeChecked] = useState(false)
 
   const diasSemana = getThisWeekCount(workouts)
+  const hoy = getTodayLocal()
+  const lunes = getWeekStartLocal()
   const { total: weeksWith3Plus } = getWeeklyStreak3Plus() // total histórico, memoizado en useWorkouts
   const { streak, today } = useStreak() // el mismo cálculo que Progreso
   const streakCard = {
@@ -766,6 +431,7 @@ export default function Inicio() {
     total: weeksWith3Plus,
   }
   const weeklyGoal = getWeeklyGoal(profile)
+  const irA = (a) => navigate(a.path, a.state ? { state: a.state } : undefined)
   const inactivityInfo = computeInactivityInfo(workouts, profile)
 
   const saveInactividad = (motivo) => {
@@ -863,69 +529,6 @@ export default function Inicio() {
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible) }
   }, [reload])
 
-  // Lista "never" (ejercicios que el usuario no quiere ver sugeridos): solo la usa la rutina de regreso.
-  // Si no carga en 3 s o falla (offline), se sigue con lista vacía.
-  useEffect(() => {
-    if (!user?.uid) return
-    let active = true
-    const timeout = new Promise(resolve => setTimeout(() => resolve([]), 3000))
-    Promise.race([getNeverList(user.uid), timeout])
-      .catch(() => [])
-      .then(ids => { if (active) setNeverIds(Array.isArray(ids) ? ids : []) })
-    return () => { active = false }
-  }, [user?.uid])
-
-  const dismissRegreso = () => {
-    if (!user?.uid) return
-    writeRegresoDismissed(user.uid, getTodayLocal())
-    setRegresoDismissTick(t => t + 1)
-  }
-
-  useEffect(() => {
-    if (!user?.uid) return
-    if (loading && !workouts.length) return // sin datos todavía — la card queda en estado de carga
-    const today = getTodayLocal()
-    const realCount = workouts.filter(w => REAL_WORKOUT_TYPES.includes(w.type)).length
-    // "Hoy no" de la rutina de regreso: por hoy se muestra la sugerencia normal.
-    const skipReturn = readRegresoDismissed(user.uid) === today
-    // La reducción de la rutina de regreso depende del nivel y del motivo de inactividad: si cambian
-    // (ej. se responde el aviso de 14 días), la sugerencia cacheada de hoy se recalcula.
-    const profileKey = `${profile?.nivel ?? ''}|${profile?.inactividad?.motivo ?? ''}|${profile?.inactividad?.lastWorkoutDate ?? ''}`
-    const cached = readSuggestionCache(user.uid)
-    if (
-      cached && cached.date === today && cached.realCount === realCount &&
-      !!cached.skipReturn === skipReturn && (cached.profileKey ?? '') === profileKey
-    ) {
-      // La sugerencia cacheada del día puede traer ids de ejercicios fusionados (alias): se traducen al leerla.
-      const sug = cached.suggestion
-      setSuggestion(sug?.generatedIds ? { ...sug, generatedIds: normalizeIdList(sug.generatedIds) } : sug)
-      return
-    }
-    if (neverIds === null) return // esperando la lista "never" antes de calcular (máx. 3 s)
-    const computed = computeDailySuggestion({ workouts, profile, today, neverIds, skipReturn })
-    setSuggestion(computed)
-    writeSuggestionCache(user.uid, { date: today, realCount, suggestion: computed, skipReturn, profileKey })
-  }, [user?.uid, loading, workouts, profile, neverIds, regresoDismissTick]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Alternativa de fuerza del botón "Rutina de Fuerza": caché diario propio (daily_strength_alt_{uid}) con
-  // { date, realCount, suggestion }; se reusa si es de hoy y no cambió la cantidad de workouts reales.
-  const getStrengthAlt = () => getCachedStrengthAlternative({ uid: user?.uid, workouts, profile, today: getTodayLocal() })
-
-  useEffect(() => {
-    if (loading) return
-    if (new Date().getDay() !== 1) return
-    const key = `saturday_banner_${getWeekStartLocal()}`
-    if (localStorage.getItem(key)) return
-    const lastSat = new Date()
-    lastSat.setDate(lastSat.getDate() - 2)
-    const satStr = dateToLocal(lastSat)
-    const REAL = ['fuerza', 'cardio', 'clase', 'tabata']
-    if (workouts.some(w => w.date === satStr && REAL.includes(w.type))) {
-      setShowSatBanner(true)
-      localStorage.setItem(key, '1')
-    }
-  }, [workouts, loading])
-
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center">
       <div className="text-app-muted text-sm animate-pulse-slow">Cargando...</div>
@@ -943,24 +546,16 @@ export default function Inicio() {
       )}
 
       <div className="flex-1 flex flex-col mt-2 pb-2 overflow-x-hidden">
-        <div className="mb-2"><StatsCards diasSemana={diasSemana} goal={weeklyGoal} streakCard={streakCard} /></div>
-        {showSatBanner && (
-          <div className="mb-2 mx-4">
-            <div className="flex items-center gap-3 rounded-xl px-4 py-3"
-              style={{ backgroundColor: 'rgba(124,92,191,0.12)', border: '1px solid rgba(124,92,191,0.25)' }}>
-              <span className="text-lg shrink-0">💪</span>
-              <p className="text-sm leading-snug" style={{ color: '#9B7FD4' }}>
-                Entrenaste el sábado. Hoy podés elegir descansar o hacer algo suave.
-              </p>
-            </div>
-          </div>
-        )}
-        <div className="mb-2"><PlanCard plan={plan} onOpen={openPlan} progreso={progresoSemana(plan, getWeekStartLocal(), workouts)} /></div>
+        <div className="mb-2"><HoyCard estado={estadoHoy({ plan, lunes, hoy, workouts })} onIr={irA} /></div>
+        <div className="mb-2"><SemanaTira dias={tiraSemana({ plan, lunes, hoy, workouts })} workouts={workouts} /></div>
+        <div className="mb-2">
+          <AnilloSemana
+            anillo={anilloSemana({ plan, lunes, workouts, diasEntrenados: diasSemana, objetivo: weeklyGoal })}
+            streakCard={streakCard}
+          />
+        </div>
         <div className="mb-2"><FraseDiariaCard workouts={workouts} /></div>
-        <div className="mb-3"><WeekCalendar workouts={workouts} /></div>
-        <div className="mb-2"><LastAndSuggestion workouts={workouts} /></div>
-        <div className="mb-2"><DailySuggestionCard suggestion={suggestion} onDismissRegreso={dismissRegreso} getStrengthAlt={getStrengthAlt} /></div>
-      </div>
+        <div className="mb-2"><UltimoEntrenamiento workouts={workouts} /></div>      </div>
 
       <Modal isOpen={notice === 'summary'} onClose={dismissNotice} title="Resumen de la semana 📊">
         {weeklySummaryStats && (

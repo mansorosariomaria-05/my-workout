@@ -1,45 +1,23 @@
-// Render de la tarjeta del plan en el Inicio (PlanCard) y del cuestionario (PlanWizard).
+// Render del cuestionario del plan (PlanWizard). La tarjeta del Inicio está en components/inicio/InicioPlan.test.js.
 import { describe, it, expect } from 'vitest'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import PlanCard from '../inicio/PlanCard.jsx'
 import PlanWizard from './PlanWizard.jsx'
+import HoyCard from '../inicio/HoyCard.jsx'
+import { estadoHoy } from '../../utils/weekPlan/inicioPlan.js'
 import { TERMINOS_PROHIBIDOS } from '../../utils/correr/textos.js'
 import { emptyRespuestas, planDoc, initialRespuestas, usarSemanaSugerida } from '../../utils/planAnswers.js'
 
 const wizard = (props) => renderToStaticMarkup(h(PlanWizard, { initial: emptyRespuestas(), onSave: () => {}, onExit: () => {}, ...props }))
-const card = (plan, progreso) => renderToStaticMarkup(h(PlanCard, { plan, onOpen: () => {}, progreso }))
 const full = { ...emptyRespuestas(), objetivo: 'fuerza', ...usarSemanaSugerida({ objetivo: 'fuerza' }), minutos: 60 }
 // Respuestas v1 guardadas (con la rama de carrera eliminada y los campos del motor viejo).
+const card = (plan) => renderToStaticMarkup(h(HoyCard, { estado: estadoHoy({ plan, lunes: '2026-12-14', hoy: '2026-12-16', workouts: [] }), onIr: () => {} }))
 const v1 = {
   objetivoPrincipal: 'carrera', objetivosSecundarios: ['masa'], fechaObjetivo: '2027-04-12', diasDisponibles: ['mar', 'jue', 'dom'],
   minutosPorSesion: 60, tipoRutina: 'split', nivel: 'principiante', equipamiento: 'basico', lesiones: { tiene: true, detalle: 'lumbar' },
   actividadesFijas: [{ dia: 'jue', tipo: 'clase', nombre: 'Hyrox', minutos: 60 }], carrera: { distancia: '21K', diaLarga: 'dom' },
 }
 const viejoCarrera = { version: 1, estado: 'generado', motorVersion: 2, semanas: [{ n: 1, lunes: '2026-12-14', corridas: [] }], respuestas: v1 }
-
-describe('PlanCard (Inicio)', () => {
-  it('sin respuestas: "Iniciar plan" · "Contanos tu objetivo y armamos tu semana" · "Empezar"', () => {
-    for (const plan of [null, {}, { version: 2, respuestas: emptyRespuestas() }]) {
-      const html = card(plan)
-      expect(html).toContain('Iniciar plan')
-      expect(html).toContain('Contanos tu objetivo y armamos tu semana')
-      expect(html).toContain('Empezar')
-      expect(html).not.toContain('Ver mi semana')
-    }
-  })
-  it('con respuestas v2 o v1: "Tu plan" · "Esta semana: N de M" · "Ver mi semana"', () => {
-    for (const plan of [planDoc(full), viejoCarrera]) {
-      const html = card(plan, { hechas: 2, total: 4 })
-      expect(html).toContain('Tu plan')
-      expect(html).toContain('Esta semana: 2 de 4')
-      expect(html).toContain('Ver mi semana')
-      expect(html).not.toContain('Empezar')
-      expect(html).not.toContain('Editar respuestas')
-    }
-    expect(card(planDoc(full))).toContain('Esta semana: 0 de 0')
-  })
-})
 
 describe('PlanWizard', () => {
   it('objetivo: 5 opciones y progreso 1 / 4', () => {
@@ -121,7 +99,7 @@ describe('pantallas del plan: sin términos técnicos', () => {
     expect(prohibido('Fase de Base · Taper · zona 2')).toEqual(['base', 'taper', 'fase', 'zona'])
     expect(prohibido('Tiempo · basta · frase')).toEqual([])
   })
-  it('la tarjeta del Inicio en sus dos estados y cada paso del cuestionario', () => {
+  it('la tarjeta Hoy del Inicio y cada paso del cuestionario', () => {
     const pantallas = [card(null), card(planDoc(full)), card(viejoCarrera)]
     const r = { ...full, semana: { ...full.semana, mie: 'clase', mar: 'gimnasio' }, clases: { mie: 'Funcional' }, evitar: { espalda: true } }
     for (const step of ['objetivo', 'semana', 'minutos', 'evitar', 'revision']) pantallas.push(wizard({ initial: r, startStep: step, nunca: ['cua_01'] }))

@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { getReturnReductionPct } from './returnRoutine.js'
 import { getWeeklyGoal } from './progressStats.js'
-import { computeDailySuggestion } from './dailySuggestion.js'
 import { textoGenero } from './genero.js'
 
 // Usuarios del onboarding de 5 pasos: el perfil solo tiene los datos básicos. nivel, diasSemana, objetivo y
@@ -9,7 +8,7 @@ import { textoGenero } from './genero.js'
 const NEW_PROFILE = { name: 'Ro', genero: 'femenino', fechaNacimiento: '1990-05-01', pesoKg: 60, alturaCm: 165, onboardingDone: true }
 
 describe('perfil nuevo sin nivel, diasSemana, objetivo ni lesiones', () => {
-  it('rutina de regreso: no suma el +5 % de principiante', () => {
+  it('baja de pesos después de un parate: no suma el +5 % de principiante', () => {
     expect(getReturnReductionPct({ days: 20, lastStrengthDate: '2026-11-20', profile: NEW_PROFILE })).toBe(10)
     expect(getReturnReductionPct({ days: 20, lastStrengthDate: '2026-11-20', profile: { ...NEW_PROFILE, nivel: 'principiante' } })).toBe(15)
   })
@@ -18,12 +17,6 @@ describe('perfil nuevo sin nivel, diasSemana, objetivo ni lesiones', () => {
     expect(getWeeklyGoal(NEW_PROFILE)).toBe(3)
   })
 
-  it('sugerencia diaria: con 3 días entrenados en la semana ya sugiere descanso (diasSemana = 3)', () => {
-    // Lunes 14, martes 15 y miércoles 16; hoy es viernes 18 (ayer no entrenó, así que no es la regla de 3 seguidos).
-    const workouts = ['2026-12-16', '2026-12-15', '2026-12-14'].map((date, i) => ({ id: `w${i}`, type: 'cardio', date }))
-    expect(computeDailySuggestion({ workouts, profile: NEW_PROFILE, today: '2026-12-18', neverIds: [] }).type).toBe('descanso')
-    expect(computeDailySuggestion({ workouts, profile: { ...NEW_PROFILE, diasSemana: 4 }, today: '2026-12-18', neverIds: [] }).type).not.toBe('descanso')
-  })
 })
 
 describe('textoGenero', () => {

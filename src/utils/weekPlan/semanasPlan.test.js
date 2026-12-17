@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   armarSemanaPlan, podarSemanas, semanasValidas, rehacerDesdeHoy, editarDia, tipoDelDia, diaHecho, diasDeLaSemana,
-  progresoSemana, idsCortos, idsDeSesion, aplicarMaquinas, rangoSemana, planDiaDe, plantillaParaEdicion, piernasDe,
+  idsCortos, idsDeSesion, aplicarMaquinas, rangoSemana, planDiaDe, plantillaParaEdicion, piernasDe,
 } from './semanasPlan.js'
 import { exercises } from '../../data/exercises.js'
 import { addDays } from '../weeks.js'
@@ -150,15 +150,6 @@ describe('hechos', () => {
     expect(diasDeLaSemana(semana, LUNES, w)[2].hecho).toBe(true)
   })
 
-  it('"Esta semana: N de M": sin Descanso ni Extra, con las ediciones', () => {
-    const plan = { respuestas: RESPUESTAS, semanas: { [LUNES]: semana } }
-    expect(progresoSemana(plan, LUNES, W)).toEqual({ hechas: 2, total: 5 })
-    const editada = { ...plan, semanas: { [LUNES]: { ...semana, ediciones: { jue: 'running' } } } }
-    expect(progresoSemana(editada, LUNES, W)).toEqual({ hechas: 2, total: 6 })
-    // Sin semana guardada todavía: el total sale de las respuestas.
-    expect(progresoSemana({ respuestas: RESPUESTAS }, LUNES, [])).toEqual({ hechas: 0, total: 5 })
-    expect(progresoSemana(null, LUNES, [])).toEqual({ hechas: 0, total: 0 })
-  })
 })
 
 describe('sesión del plan', () => {

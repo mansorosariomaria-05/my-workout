@@ -11,24 +11,16 @@ const FACE = 'w-full h-full rounded-2xl border border-white/[0.06] flex flex-col
 
 export const STREAK_CARD_HEIGHT = '140px'
 
-// Tarjeta "Racha semanal", compartida por Inicio y Progreso. El frente es el mismo en las dos (semanas seguidas de
-// la racha en curso, de computeStreak, y su relación con el récord); el dorso lo elige cada pantalla:
+// Tarjeta "Racha semanal", compartida por Inicio y Progreso. El frente es el mismo en las dos: el título y 🔥 con las
+// semanas seguidas de la racha en curso (computeStreak), centrados; el dorso lo elige cada pantalla:
 // BestStreaksBack en Inicio y MonthSummaryBack en Progreso.
-export default function WeeklyStreakCard({ current, record, back, flipLabel, height = STREAK_CARD_HEIGHT }) {
-  const recordLine = current === 0 ? 'Esta semana podés empezar una nueva'
-    : current === record ? '¡Es tu récord!'
-    : `Récord: ${record}`
-
+export default function WeeklyStreakCard({ current, back, flipLabel, height = STREAK_CARD_HEIGHT }) {
   const front = (
     <div className={`${FACE} py-2 px-2.5 items-center justify-center`} style={{ backgroundColor: CARD_BG }}>
       <span className="text-[9px] text-app-muted leading-none">Racha semanal</span>
       <span className="text-4xl font-bold leading-none flex items-center gap-1.5 mt-2" style={{ color: PURPLE }}>
         <span className="text-3xl">🔥</span>{current}
       </span>
-      <p className="text-[10px] text-app-muted text-center mt-1.5 leading-tight [text-wrap:balance]">
-        {current === 1 ? 'semana seguida' : 'semanas seguidas'} con 3+ días
-      </p>
-      <p className="text-[10px] font-medium text-center mt-1.5 leading-tight" style={{ color: PURPLE }}>{recordLine}</p>
     </div>
   )
 

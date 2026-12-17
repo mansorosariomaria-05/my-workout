@@ -29,11 +29,16 @@ describe('dorso "Este mes"', () => {
 })
 
 describe('frente de la tarjeta', () => {
+  // Los llamadores ya no pasan `record`; se pasa igual para probar que no cambia nada.
   const front = (current, record) => text(renderToStaticMarkup(h(WeeklyStreakCard, { current, record, back: null })))
 
-  it('mismos textos en las dos pantallas según la racha y el récord', () => {
-    expect(front(3, 5)).toContain('semanas seguidas con 3+ días|Récord: 5')
-    expect(front(1, 1)).toContain('semana seguida con 3+ días|¡Es tu récord!')
-    expect(front(0, 4)).toContain('Esta semana podés empezar una nueva')
+  it('solo "Racha semanal" y 🔥 con el número, sin texto debajo (racha 0, igual al récord y menor)', () => {
+    for (const [current, record] of [[0, 4], [5, 5], [3, 5]]) {
+      const t = front(current, record)
+      expect(t).toContain(`|Racha semanal|🔥|${current}|`)
+      expect(t).not.toContain('con 3+ días')
+      expect(t).not.toContain('Récord')
+      expect(t).not.toContain('Esta semana podés empezar una nueva')
+    }
   })
 })

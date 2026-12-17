@@ -733,7 +733,6 @@ function StatsCards({ diasSemana, goal, streakCard }) {
       <div className="flex-1 min-w-0">
         <WeeklyStreakCard
           current={streakCard.current}
-          record={streakCard.record}
           flipLabel="Ver tus mejores rachas"
           back={<BestStreaksBack ranking={streakCard.ranking} total={streakCard.total} />}
           height={STATS_CARD_HEIGHT}
@@ -778,7 +777,6 @@ export default function Inicio() {
   const { streak, today } = useStreak() // el mismo cálculo que Progreso
   const streakCard = {
     current: streak.current,
-    record: streak.record,
     ranking: listStreaks(streak, today).slice(0, 3),
     total: weeksWith3Plus,
   }

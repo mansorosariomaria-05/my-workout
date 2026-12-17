@@ -17,7 +17,6 @@ export default function StreakSection() {
         <SectionTitle>Tu racha</SectionTitle>
         <WeeklyStreakCard
           current={streak.current}
-          record={streak.record}
           flipLabel="Ver el resumen del mes"
           back={<MonthSummaryBack month={getMonthSummary()} />}
         />

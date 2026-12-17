@@ -3,7 +3,6 @@ import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS } from '../../data/exe
 import { isTrainedMuscle, getExerciseTipo } from '../../utils/exerciseTipo'
 import { builtinRoutines } from '../../data/routines'
 import { getRestTimer, getProgressionAdvice } from '../../utils/progression'
-import { getLesionNotice } from '../../utils/lesiones'
 import { buildProgressOptions, resolveProgressValues, selectPreloadSets } from '../../utils/progressSet'
 import {
   generateRoutineDetailed, routineNotices, suggestNextExercise, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock,
@@ -141,7 +140,7 @@ function ExerciseHistoryModal({ sessions, unit = 'reps' }) {
   )
 }
 
-function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, origExName, pr, lastSession, progressionAdvice, restSec, lesiones, deloadActive, learnedWeights, allSessions }) {
+function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, origExName, pr, lastSession, progressionAdvice, restSec, deloadActive, learnedWeights, allSessions }) {
   const lastSets    = lastSession?.sets
   const unit        = getExerciseUnit(exData) // 'reps' | 'secs' — viene del ejercicio, no de un botón
   const isSecs      = unit === 'secs'
@@ -269,12 +268,6 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
           </button>
         </div>
       </div>
-
-      {lesiones && lesiones !== 'Ninguna' && (
-        <div className="bg-app-amber/10 border border-app-amber/20 rounded-lg px-3 py-1.5 mb-3 flex items-center gap-2">
-          <span className="text-app-amber text-xs">⚠️ Lesión: {lesiones}</span>
-        </div>
-      )}
 
       <div className="flex items-center gap-2 mb-2 flex-wrap">
         {pr > 0 && <span className="text-app-gold text-xs font-medium">PR: {formatKg(pr)}</span>}
@@ -482,7 +475,6 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
 
   const objetivo = profile?.objetivo ?? 'Bienestar general'
   const restSec  = getRestTimer(objetivo)
-  const lesiones = getLesionNotice(profile)
 
   const exerciseList = data.exercises ?? []
 
@@ -1126,7 +1118,6 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
                 lastSession={lastSetsHistory[0]}
                 progressionAdvice={advice}
                 restSec={restSec}
-                lesiones={lesiones}
                 deloadActive={deloadActive}
                 learnedWeights={learned}
                 allSessions={lastSetsHistory}

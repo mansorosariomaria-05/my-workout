@@ -1,6 +1,5 @@
 // Rutinas de gimnasio del plan semanal: los ejercicios de cada sesión (plantilla de armarSemana) en orden, con dos
-// principales fijos por bloque de 6 semanas y accesorios que rotan cada semana. Función pura; todavía no la usa
-// ninguna pantalla. Ver LOGICA_TECNICA.md, sección "Rutinas del plan: armarRutinaPlan".
+// principales fijos por bloque de 6 semanas y accesorios que rotan cada semana. Función pura. Ver LOGICA_TECNICA.md, sección "Rutinas del plan: armarRutinaPlan".
 import { exercises as CATALOG } from '../../data/exercises.js'
 import { isStrengthExercise } from '../exerciseTipo.js'
 import { isBasicEquip, excludedIds, historyScore, hardRulesOk } from '../routineGenerator.js'
@@ -40,25 +39,27 @@ export const PLANTILLAS_PLAN = {
     { n: 7, patterns: ['aduccion', 'abduccion', ...CORE] },
     { n: 8, patterns: ['triceps', 'biceps'] },
   ],
+  // Sin pecho: tracción, hombros y bíceps; abducción de cadera (la de pecho y brazos lleva aducción).
   [PLANTILLA_SUAVE_ESPALDA_HOMBROS]: [
     { n: 1, patterns: ['traccion_vertical', 'traccion_horizontal'], principal: true },
     { n: 2, patterns: ['abduccion'] },
     { n: 3, patterns: ['empuje_vertical'], principal: true },
     { n: 4, patterns: ['gemelos'] },
-    { n: 5, patterns: ['deltoides_posterior', 'traccion_horizontal', 'biceps'] },
+    { n: 5, patterns: ['deltoides_posterior', 'biceps'] },
     { n: 6, patterns: CORE },
     { n: 7, patterns: ['elevacion_lateral'] },
     { n: 8, patterns: ['biceps'] },
   ],
+  // Sin espalda: empuje, aperturas y brazos. `respaldo`: si no queda ningún ejercicio de aducción, abducción.
   [PLANTILLA_SUAVE_PECHO_BRAZOS]: [
     { n: 1, patterns: ['empuje_horizontal'], principal: true },
-    { n: 2, patterns: ['aduccion', 'abduccion'] },
-    { n: 3, patterns: ['traccion_horizontal'], principal: true },
+    { n: 2, patterns: ['aduccion'], respaldo: ['abduccion'] },
+    { n: 3, patterns: ['aperturas', 'triceps'], principal: true },
     { n: 4, patterns: ['curl_femoral'] },
-    { n: 5, patterns: ['triceps', 'biceps'] },
+    { n: 5, patterns: ['biceps'] },
     { n: 6, patterns: CORE },
-    { n: 7, patterns: ['aperturas'] },
-    { n: 8, patterns: ['biceps', 'triceps'] },
+    { n: 7, patterns: ['triceps'] },
+    { n: 8, patterns: ['elevacion_lateral'] },
   ],
 }
 
@@ -153,9 +154,13 @@ const byId = (id) => CATALOG.find(e => e.id === id)
 
 // Ver LOGICA_TECNICA.md. Devuelve { ids, principales, plantilla, nombre, bloque, huecos } o null si la plantilla
 // no existe. `huecos`: { [número de hueco]: id } (lo usa semanaAnterior para no repetir el accesorio del hueco).
+// Sin repetir en la semana: `evitarIds` (ejercicios de otras sesiones de la semana; un accesorio los usa solo si el
+// hueco no tiene otro candidato), `prohibidosIds` (los de los días de al lado: nunca) y `evitarPrincipales` (los
+// principales de otras plantillas de la semana: un principal nuevo no los repite, y uno que coincide se cambia).
 export function armarRutinaPlan({
   plantilla, saltos = false, semanaConRunning = saltos, minutos = MINUTOS_POR_DEFECTO, evitarEspalda = false,
   neverIds = null, workouts = [], lunes, bloque = null, semanaAnterior = null, conMaquinas = false, corta = false,
+  evitarIds = null, prohibidosIds = null, evitarPrincipales = null,
 }) {
   const huecos = huecosPlantilla(plantilla, { saltos, semanaConRunning })
   if (!huecos || !lunes) return null
@@ -173,12 +178,14 @@ export function armarRutinaPlan({
   huecosP.forEach((h, k) => {
     const pool = candidatosHueco(h, { excluidos, basico: true })
     const previo = previos[k]
-    const valido = previo && pool.some(e => e.id === previo)
+    const ajenos = evitarPrincipales ?? new Set()
+    const valido = previo && pool.some(e => e.id === previo) && !ajenos.has(previo)
     const mantener = valido && !vencido && !sinMejora(workouts, previo, inicioPlantilla, lunes)
     if (mantener) { principalPorHueco.set(h.n, byId(previo)); return }
     const otros = new Set([...principalPorHueco.values()].map(e => e.id))
-    let nuevo = elegirPrincipal(pool, workouts, refDate, new Set([...otros, ...(previo ? [previo] : [])]))
-    if (!nuevo) nuevo = elegirPrincipal(pool, workouts, refDate, otros) // solo queda el anterior
+    let nuevo = elegirPrincipal(pool, workouts, refDate, new Set([...otros, ...ajenos, ...(previo ? [previo] : [])]))
+    if (!nuevo) nuevo = elegirPrincipal(pool, workouts, refDate, new Set([...otros, ...ajenos])) // solo queda el anterior
+    if (!nuevo) nuevo = elegirPrincipal(pool, workouts, refDate, otros) // todos son principales de otra plantilla
     if (nuevo) principalPorHueco.set(h.n, nuevo)
     if (nuevo?.id !== previo) cambio = true
   })
@@ -201,14 +208,18 @@ export function armarRutinaPlan({
     const prev = elegidos[elegidos.length - 1]?.ex
     const sig = huecos[i + 1]?.principal ? principalPorHueco.get(huecos[i + 1].n) : null
     const encaja = (e) => !usados.has(e.id) && (!prev || hardRulesOk(e, prev)) && (!sig || hardRulesOk(sig, e))
-    let pool
-    if (conMaquinas && !h.salto) {
-      const todos = candidatosHueco(h, { excluidos, basico: false }).filter(encaja)
-      const noBasicos = todos.filter(e => !isBasicEquip(e.equip))
-      pool = noBasicos.length ? noBasicos : todos
-    } else {
-      pool = candidatosHueco(h, { excluidos, basico: true }).filter(encaja)
+    const poolDe = (hueco) => {
+      if (conMaquinas && !hueco.salto) {
+        const todos = candidatosHueco(hueco, { excluidos, basico: false }).filter(encaja)
+        const noBasicos = todos.filter(e => !isBasicEquip(e.equip))
+        return noBasicos.length ? noBasicos : todos
+      }
+      return candidatosHueco(hueco, { excluidos, basico: true }).filter(encaja)
     }
+    let pool = poolDe(h).filter(e => !prohibidosIds?.has(e.id))
+    if (!pool.length && h.respaldo) pool = poolDe({ ...h, patterns: h.respaldo }).filter(e => !prohibidosIds?.has(e.id))
+    const enSemana = pool.filter(e => !evitarIds?.has(e.id))
+    if (enSemana.length) pool = enSemana // repetir de otra sesión de la semana solo si no queda otro
     const nuevos = pool.filter(e => e.id !== anteriores[h.n] && !anterioresIds.has(e.id))
     const ex = pickForWeek(nuevos.length ? nuevos : pool, semana)
     if (!ex) continue // hueco sin candidatos: se usa el siguiente

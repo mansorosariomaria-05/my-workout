@@ -9,7 +9,7 @@ vi.mock('firebase/firestore', () => ({
   Timestamp: { fromDate: vi.fn() }, deleteField: () => 'BORRAR',
 }))
 
-import { semanaNueva, asegurarSemana, semanaRehecha, rehacerSemana, semanaConEdicion, guardarEdicionDia } from './planSync'
+import { semanaNueva, asegurarSemana, semanaRehecha, rehacerSemana, semanaConEdicion, guardarEdicionDia, semanaConReglas, asegurarReglas } from './planSync'
 import { addDays } from '../utils/weeks'
 
 const LUNES = '2026-12-14'
@@ -107,5 +107,27 @@ describe('cambiar un día', () => {
     expect(semanaConEdicion({ plan: PLAN, lunes: LUNES, dia: 'jue', tipo: 'gimnasio' })).toBeNull()
     await guardarEdicionDia({ uid: 'u1', plan: p1, lunes: LUNES, dia: 'lun', tipo: 'descanso' })
     expect(setDoc.mock.calls.at(-1)[1].semanas[LUNES].ediciones).toEqual({ lun: 'descanso' })
+  })
+})
+
+describe('semana guardada con reglas viejas', () => {
+  it('se rearma una vez desde hoy (sin tocar lo entrenado) y se guarda; después no hace nada', async () => {
+    const p1 = semanaNueva({ plan: PLAN, lunes: LUNES })
+    const vieja = { ...p1, semanas: { [LUNES]: { ...p1.semanas[LUNES], reglas: undefined } } }
+    const workouts = [{ type: 'fuerza', date: LUNES }]
+    const hoy = addDays(LUNES, 1)
+    const p2 = semanaConReglas({ plan: vieja, lunes: LUNES, hoy, workouts })
+    expect(p2.semanas[LUNES].reglas).toBe(2)
+    expect(p2.semanas[LUNES].rutinas.lun).toEqual(p1.semanas[LUNES].rutinas.lun)
+    expect(semanaConReglas({ plan: p2, lunes: LUNES, hoy, workouts })).toBeNull()
+    await asegurarReglas({ uid: 'u1', plan: vieja, lunes: LUNES, hoy, workouts })
+    expect(setDoc).toHaveBeenCalledTimes(1)
+    expect(await asegurarReglas({ uid: 'u1', plan: p2, lunes: LUNES, hoy, workouts })).toBeNull()
+  })
+
+  it('el armado automático cuenta las fuertes desde hoy', () => {
+    const p = semanaNueva({ plan: PLAN, lunes: LUNES, hoy: addDays(LUNES, 2) }) // miércoles: el lunes ya pasó
+    const r = p.semanas[LUNES].rutinas
+    expect(['mie', 'vie'].map(d => r[d].plantilla)).toEqual(['cadera_traccion', 'rodilla_empuje'])
   })
 })

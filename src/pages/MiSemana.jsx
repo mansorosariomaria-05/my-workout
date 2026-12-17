@@ -109,7 +109,7 @@ export default function MiSemana() {
   const cambiar = async (dia, tipo) => {
     setGuardando(true); setError(null)
     try {
-      await guardarEdicionDia({ uid: user.uid, plan, lunes, dia, tipo, neverIds, workouts })
+      await guardarEdicionDia({ uid: user.uid, plan, lunes, dia, tipo, hoy: todayStr(), neverIds, workouts })
       setCambiando(null)
     } catch {
       setError('No pudimos guardar el cambio. Revisá tu conexión e intentá de nuevo.')

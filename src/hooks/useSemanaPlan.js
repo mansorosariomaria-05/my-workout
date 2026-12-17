@@ -3,8 +3,8 @@ import { useAuthContext } from '../context/AuthContext'
 import { useWorkouts } from './useWorkouts'
 import { usePlan } from './usePlan'
 import { getNeverList } from '../services/db'
-import { asegurarSemana } from '../services/planSync'
-import { getWeekStartLocal } from '../utils/dates'
+import { asegurarSemana, asegurarReglas } from '../services/planSync'
+import { getWeekStartLocal, getTodayLocal } from '../utils/dates'
 import { hasSavedAnswers } from '../utils/planAnswers'
 
 // Una sola vez por usuario y lunes en esta sesión de la app (Layout y Mi semana pueden montarse a la vez).
@@ -38,7 +38,11 @@ export function useSemanaPlan() {
     const clave = `${uid}|${lunes}`
     if (intentadas.has(clave)) return
     intentadas.add(clave)
-    asegurarSemana({ uid, plan, lunes, neverIds, workouts }).catch(() => intentadas.delete(clave))
+    const hoy = getTodayLocal()
+    // Sin la semana: se arma. Con una semana armada con reglas viejas: se rearma desde hoy (una vez).
+    asegurarSemana({ uid, plan, lunes, hoy, neverIds, workouts })
+      .then(p => (p ? null : asegurarReglas({ uid, plan, lunes, hoy, neverIds, workouts })))
+      .catch(() => intentadas.delete(clave))
   }, [uid, loaded, loading, neverIds, lunes, plan, workouts])
 
   return { plan, loaded, lunes, neverIds: neverIds ?? [] }

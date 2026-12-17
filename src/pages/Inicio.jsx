@@ -543,7 +543,7 @@ export default function Inicio() {
   const cambiarDia = async (dia, tipo) => {
     setGuardandoEdicion(true); setErrorEdicion(null)
     try {
-      await guardarEdicionDia({ uid: user.uid, plan, lunes, dia, tipo, neverIds: neverIds ?? [], workouts })
+      await guardarEdicionDia({ uid: user.uid, plan, lunes, dia, tipo, hoy, neverIds: neverIds ?? [], workouts })
     } catch {
       setErrorEdicion('No pudimos guardar el cambio. Revisá tu conexión e intentá de nuevo.')
     } finally { setGuardandoEdicion(false) }

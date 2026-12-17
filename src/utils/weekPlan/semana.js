@@ -1,5 +1,5 @@
 // Semana del plan a partir de las respuestas del cuestionario: qué toca cada día y, en los días de gimnasio, qué
-// sesión (piernas fuertes o suaves, plantilla y saltos). Función pura; todavía no la usa ninguna pantalla.
+// sesión (piernas fuertes o suaves, plantilla y saltos). Función pura.
 // Ver LOGICA_TECNICA.md, sección "Semana del plan: armarSemana".
 import { normalizeRespuestas } from '../planAnswers.js'
 import { addDays } from '../weeks.js'
@@ -35,34 +35,97 @@ export function diasFuertes(gimnasios, antesDelLargo = new Set()) {
   return pares[0]
 }
 
+// Foco de arriba de cada plantilla: dos días seguidos no deberían repetirlo.
+export const FOCO = {
+  [PLANTILLA_CADERA_TRACCION]: 'espalda',
+  [PLANTILLA_RODILLA_EMPUJE]: 'pecho',
+  [PLANTILLA_SUAVE_ESPALDA_HOMBROS]: 'espalda',
+  [PLANTILLA_SUAVE_PECHO_BRAZOS]: 'pecho',
+}
+const esFuerte = (p) => PLANTILLAS_FUERTES.includes(p)
+
+// Plantilla de cada día de gimnasio (índices 0..6 → plantilla).
+//   tipos: los 7 tipos efectivos. desde: primera fecha que se puede elegir (hoy, o el inicio del plan si es posterior);
+//   null = toda la semana. fijos: { [i]: { plantilla, hecho } } de los días que no cambian (ya pasaron o ya entrenados).
+// Reglas (ver LOGICA_TECNICA.md, "Semana del plan"):
+//   1. Las 2 fuertes salen de los días de gimnasio libres (desde `desde`, sin entrenar), con diasFuertes. Las fuertes
+//      ya hechas (fijos con hecho) cuentan: con una hecha se elige una sola más, la más separada de esa. Los días que
+//      pasaron sin entrenar no cuentan ni se eligen (conservan su plantilla si la tenían).
+//   2. Las suaves se reparten para que dos días seguidos no tengan el mismo foco de arriba (FOCO); a igualdad, el
+//      orden de siempre (espalda y hombros primero, alternando).
+//   Con un solo día de gimnasio en la semana: rodilla/cadera según la semana del año.
+export function asignarPlantillas({ tipos, lunes, desde = null, fijos = {} }) {
+  const gimnasios = tipos.map((t, i) => (t === 'gimnasio' ? i : null)).filter(i => i != null)
+  const res = {}
+  if (!gimnasios.length) return res
+  const fecha = (i) => addDays(lunes, i)
+  const antesDelLargo = new Set(tipos.map((t, i) => (t === 'running_largo' ? (i + 6) % 7 : null)).filter(i => i != null))
+
+  const hechos = gimnasios.filter(i => fijos[i]?.hecho && fijos[i]?.plantilla)
+  hechos.forEach(i => { res[i] = fijos[i].plantilla })
+  const libres = gimnasios.filter(i => !hechos.includes(i) && !(fijos[i] && !fijos[i].hecho) && (!desde || fecha(i) >= desde))
+  const pasados = gimnasios.filter(i => !hechos.includes(i) && !libres.includes(i))
+
+  if (gimnasios.length === 1 && libres.length === 1) {
+    res[libres[0]] = weekNumber(lunes) % 2 === 0 ? PLANTILLA_CADERA_TRACCION : PLANTILLA_RODILLA_EMPUJE
+    return res
+  }
+
+  // 1. Fuertes.
+  const fuertesHechas = hechos.filter(i => esFuerte(res[i]))
+  const faltan = Math.min(Math.max(0, 2 - fuertesHechas.length), libres.length)
+  let elegidas = []
+  if (faltan === 2) {
+    elegidas = diasFuertes(libres, antesDelLargo)
+  } else if (faltan === 1) {
+    const sep = (i) => (fuertesHechas.length ? Math.min(...fuertesHechas.map(f => separacion(i, f))) : 0)
+    elegidas = [[...libres].sort((a, b) => (sep(b) - sep(a)) || ((antesDelLargo.has(a) ? 1 : 0) - (antesDelLargo.has(b) ? 1 : 0)) || (a - b))[0]]
+  }
+  const disponibles = PLANTILLAS_FUERTES.filter(p => !fuertesHechas.some(i => res[i] === p))
+  ;[...elegidas].sort((a, b) => a - b).forEach((i, n) => { res[i] = disponibles[n] ?? PLANTILLAS_FUERTES[n % 2] })
+
+  // Los que pasaron sin entrenar conservan su plantilla; si no tenían, una suave (alternando con las demás).
+  pasados.forEach(i => { if (fijos[i]?.plantilla) res[i] = fijos[i].plantilla })
+
+  // 2. Suaves: todas las combinaciones (como mucho 2^5), la de menos días seguidos con el mismo foco.
+  const suaves = [...libres.filter(i => !elegidas.includes(i)), ...pasados.filter(i => !res[i])].sort((a, b) => a - b)
+  const cuentan = new Set([...hechos, ...libres]) // los que pasaron sin entrenar no se miran
+  let mejor = null
+  for (let mask = 0; mask < (1 << suaves.length); mask++) {
+    const prueba = { ...res }
+    suaves.forEach((i, k) => { prueba[i] = PLANTILLAS_SUAVES[(mask >> k) & 1] })
+    let choques = 0
+    for (let i = 0; i < 6; i++) {
+      if (cuentan.has(i) && cuentan.has(i + 1) && FOCO[prueba[i]] === FOCO[prueba[i + 1]]) choques++
+    }
+    const distinto = suaves.filter((i, k) => ((mask >> k) & 1) !== k % 2).length // orden de siempre: alternando
+    const clave = [choques, distinto]
+    if (!mejor || clave[0] < mejor.clave[0] || (clave[0] === mejor.clave[0] && clave[1] < mejor.clave[1])) mejor = { clave, prueba }
+  }
+  return mejor ? mejor.prueba : res
+}
+
 // respuestas: v2 o v1 (se normalizan). lunes: 'YYYY-MM-DD'. null sin respuestas o sin semana.
-export function armarSemana(respuestas, lunes) {
+// Opciones (rearmado): hoy / inicio → `desde` de asignarPlantillas; fijos: { [i]: { tipo, plantilla, hecho } } de los
+// días que quedan como estaban (su tipo manda para repartir las plantillas); ediciones: { [dia]: tipo } de esta semana.
+// `sesiones`: { [dia]: { plantilla, saltos } } de cada día que es gimnasio con las ediciones.
+export function armarSemana(respuestas, lunes, { hoy = null, inicio = null, fijos = {}, ediciones = {} } = {}) {
   if (!respuestas) return null
   const r = normalizeRespuestas(respuestas)
   if (!r.semana) return null
 
   const tipos = DIAS_SEMANA.map(d => r.semana[d])
-  const gimnasios = tipos.map((t, i) => (t === 'gimnasio' ? i : null)).filter(i => i != null)
-  const hayRunning = tipos.some(t => t === 'running' || t === 'running_largo')
-  const antesDelLargo = new Set(tipos.map((t, i) => (t === 'running_largo' ? (i + 6) % 7 : null)).filter(i => i != null))
-
-  // Plantilla de cada día de gimnasio.
-  const plantillas = {}
-  if (gimnasios.length === 1) {
-    plantillas[gimnasios[0]] = weekNumber(lunes) % 2 === 0 ? PLANTILLA_CADERA_TRACCION : PLANTILLA_RODILLA_EMPUJE
-  } else {
-    const fuertes = diasFuertes(gimnasios, antesDelLargo).sort((a, b) => a - b)
-    fuertes.forEach((i, n) => { plantillas[i] = PLANTILLAS_FUERTES[n] })
-    gimnasios.filter(i => !fuertes.includes(i)).forEach((i, n) => { plantillas[i] = PLANTILLAS_SUAVES[n % PLANTILLAS_SUAVES.length] })
-  }
-
+  const tiposEfectivos = tipos.map((t, i) => fijos[i]?.tipo ?? ediciones?.[DIAS_SEMANA[i]] ?? t)
+  const hayRunning = tiposEfectivos.some(t => t === 'running' || t === 'running_largo')
+  const desde = [hoy, inicio].filter(Boolean).sort().pop() ?? null
+  const plantillas = asignarPlantillas({ tipos: tiposEfectivos, lunes, desde, fijos })
   let orden = 0
   const dias = DIAS_SEMANA.map((dia, i) => {
     const tipo = tipos[i]
     const d = { dia, fecha: addDays(lunes, i), tipo }
     if (tipo === 'clase') d.claseTipo = r.clases[dia] ?? null
     if (tipo === 'gimnasio') {
-      const plantilla = plantillas[i]
+      const plantilla = plantillas[i] ?? PLANTILLAS_SUAVES[0]
       d.caminata = r.caminata[dia] === true
       d.sesion = {
         orden: ++orden,
@@ -79,5 +142,7 @@ export function armarSemana(respuestas, lunes) {
     dias,
     planificadas: tipos.filter(t => t !== 'descanso' && t !== 'extra').length,
     extra: DIAS_SEMANA.find(d => r.semana[d] === 'extra') ?? null,
+    sesiones: Object.fromEntries(DIAS_SEMANA.map((dia, i) => [dia, i]).filter(([, i]) => tiposEfectivos[i] === 'gimnasio')
+      .map(([dia, i]) => { const p = plantillas[i] ?? PLANTILLAS_SUAVES[0]; return [dia, { plantilla: p, saltos: p === PLANTILLA_RODILLA_EMPUJE && hayRunning }] })),
   }
 }

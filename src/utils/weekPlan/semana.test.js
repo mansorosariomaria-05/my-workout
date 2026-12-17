@@ -35,12 +35,12 @@ describe('armarSemana', () => {
     expect(s.dias.map(d => d.fecha)).toEqual(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'])
   })
 
-  it('4 gimnasios sin running: fuertes Lun y Jue (sin saltos), Mar y Vie suaves; caminata según respuestas', () => {
+  it('4 gimnasios sin running: fuertes Lun y Jue (sin saltos); Mar pecho y brazos (al lado de cadera), Vie espalda y hombros (al lado de rodilla)', () => {
     const s = armarSemana(resp({ lun: 'gimnasio', mar: 'gimnasio', jue: 'gimnasio', vie: 'gimnasio' }, { caminata: { lun: true, vie: true } }), LUNES)
     expect(dia(s, 'lun').sesion).toEqual({ orden: 1, piernas: 'fuertes', plantilla: PLANTILLA_CADERA_TRACCION, saltos: false })
-    expect(dia(s, 'mar').sesion).toEqual({ orden: 2, piernas: 'suaves', plantilla: PLANTILLA_SUAVE_ESPALDA_HOMBROS, saltos: false })
+    expect(dia(s, 'mar').sesion).toEqual({ orden: 2, piernas: 'suaves', plantilla: PLANTILLA_SUAVE_PECHO_BRAZOS, saltos: false })
     expect(dia(s, 'jue').sesion).toEqual({ orden: 3, piernas: 'fuertes', plantilla: PLANTILLA_RODILLA_EMPUJE, saltos: false })
-    expect(dia(s, 'vie').sesion).toEqual({ orden: 4, piernas: 'suaves', plantilla: PLANTILLA_SUAVE_PECHO_BRAZOS, saltos: false })
+    expect(dia(s, 'vie').sesion).toEqual({ orden: 4, piernas: 'suaves', plantilla: PLANTILLA_SUAVE_ESPALDA_HOMBROS, saltos: false })
     expect(['lun', 'mar', 'jue', 'vie'].map(d => dia(s, d).caminata)).toEqual([true, false, false, true])
     expect(s.planificadas).toBe(4)
     expect(s.extra).toBeNull()
@@ -52,19 +52,19 @@ describe('armarSemana', () => {
     expect(dia(s, 'mar').sesion.piernas).toBe('suaves')
   })
 
-  it('5 gimnasios: las suaves se alternan', () => {
+  it('5 gimnasios: suaves según el día de al lado (dos suaves seguidas, una de cada tipo)', () => {
     const s = armarSemana(resp({ lun: 'gimnasio', mar: 'gimnasio', mie: 'gimnasio', jue: 'gimnasio', vie: 'gimnasio' }), LUNES)
     // Pares con separación 3: lun-jue, lun-vie (Vie→Lun), mar-vie; gana el más temprano: lun-jue.
     expect(['lun', 'mar', 'mie', 'jue', 'vie'].map(d => plantilla(s, d))).toEqual([
-      PLANTILLA_CADERA_TRACCION, PLANTILLA_SUAVE_ESPALDA_HOMBROS, PLANTILLA_SUAVE_PECHO_BRAZOS, PLANTILLA_RODILLA_EMPUJE, PLANTILLA_SUAVE_ESPALDA_HOMBROS,
+      PLANTILLA_CADERA_TRACCION, PLANTILLA_SUAVE_PECHO_BRAZOS, PLANTILLA_SUAVE_ESPALDA_HOMBROS, PLANTILLA_RODILLA_EMPUJE, PLANTILLA_SUAVE_ESPALDA_HOMBROS,
     ])
     expect(s.dias.filter(d => d.sesion).map(d => d.sesion.orden)).toEqual([1, 2, 3, 4, 5])
   })
 
-  it('6 gimnasios: las suaves se repiten', () => {
+  it('6 gimnasios: ningún par de días seguidos con el mismo foco de arriba', () => {
     const s = armarSemana(resp({ lun: 'gimnasio', mar: 'gimnasio', mie: 'gimnasio', jue: 'gimnasio', vie: 'gimnasio', sab: 'gimnasio' }), LUNES)
     expect(['lun', 'mar', 'mie', 'jue', 'vie', 'sab'].map(d => plantilla(s, d))).toEqual([
-      PLANTILLA_CADERA_TRACCION, PLANTILLA_SUAVE_ESPALDA_HOMBROS, PLANTILLA_SUAVE_PECHO_BRAZOS, PLANTILLA_RODILLA_EMPUJE,
+      PLANTILLA_CADERA_TRACCION, PLANTILLA_SUAVE_PECHO_BRAZOS, PLANTILLA_SUAVE_ESPALDA_HOMBROS, PLANTILLA_RODILLA_EMPUJE,
       PLANTILLA_SUAVE_ESPALDA_HOMBROS, PLANTILLA_SUAVE_PECHO_BRAZOS,
     ])
   })
@@ -126,5 +126,53 @@ describe('armarSemana', () => {
     expect(armarSemana(undefined, LUNES)).toBeNull()
     expect(armarSemana({}, LUNES)).toBeNull()
     expect(armarSemana({ objetivo: 'fuerza', semana: null }, LUNES)).toBeNull()
+  })
+})
+
+describe('fuertes desde hoy', () => {
+  const G = (dias) => resp(Object.fromEntries(dias.map(d => [d, 'gimnasio'])))
+  const piernas = (s, d) => dia(s, d).sesion.piernas
+
+  it('gimnasio Lun (pasado, sin entrenar), Jue (hoy), Vie, Sáb → fuertes Jue y Sáb, Vie suave', () => {
+    const s = armarSemana(G(['lun', 'jue', 'vie', 'sab']), LUNES, { hoy: '2026-12-17' })
+    expect(['jue', 'vie', 'sab'].map(d => piernas(s, d))).toEqual(['fuertes', 'suaves', 'fuertes'])
+    expect(plantilla(s, 'jue')).toBe(PLANTILLA_CADERA_TRACCION)
+    expect(plantilla(s, 'sab')).toBe(PLANTILLA_RODILLA_EMPUJE)
+    expect(piernas(s, 'lun')).toBe('suaves')
+  })
+
+  it('una fuerte ya hecha esta semana: se elige solo una más, la más separada, con la otra plantilla', () => {
+    const fijos = { 0: { tipo: 'gimnasio', plantilla: PLANTILLA_CADERA_TRACCION, hecho: true } }
+    const s = armarSemana(G(['lun', 'mie', 'jue', 'sab']), LUNES, { hoy: '2026-12-16', fijos })
+    expect(plantilla(s, 'lun')).toBe(PLANTILLA_CADERA_TRACCION)
+    expect(plantilla(s, 'jue')).toBe(PLANTILLA_RODILLA_EMPUJE)
+    expect(['mie', 'sab'].map(d => piernas(s, d))).toEqual(['suaves', 'suaves'])
+    expect(plantilla(s, 'mie')).toBe(PLANTILLA_SUAVE_ESPALDA_HOMBROS) // al lado de rodilla (pecho)
+  })
+
+  it('los días de gimnasio que pasaron sin entrenar no cuentan: las 2 fuertes salen de los que faltan', () => {
+    const s = armarSemana(G(['lun', 'mar', 'jue', 'sab']), LUNES, { hoy: '2026-12-16' })
+    expect(['lun', 'mar', 'jue', 'sab'].map(d => piernas(s, d))).toEqual(['suaves', 'suaves', 'fuertes', 'fuertes'])
+  })
+
+  it('con el inicio del plan posterior a hoy, cuenta desde el inicio', () => {
+    const s = armarSemana(G(['lun', 'mar', 'jue', 'sab']), LUNES, { hoy: LUNES, inicio: '2026-12-17' })
+    expect(['jue', 'sab'].map(d => piernas(s, d))).toEqual(['fuertes', 'fuertes'])
+  })
+
+  it('suave al lado de una fuerte: de cadera → pecho y brazos; de rodilla → espalda y hombros', () => {
+    const a = armarSemana(G(['lun', 'mar', 'vie']), LUNES) // fuertes Lun y Vie (Lun-Vie, 3 días por domingo)
+    expect(plantilla(a, 'lun')).toBe(PLANTILLA_CADERA_TRACCION)
+    expect(plantilla(a, 'mar')).toBe(PLANTILLA_SUAVE_PECHO_BRAZOS)
+    const b = armarSemana(G(['lun', 'jue', 'vie']), LUNES) // fuertes Lun y Jue
+    expect(plantilla(b, 'jue')).toBe(PLANTILLA_RODILLA_EMPUJE)
+    expect(plantilla(b, 'vie')).toBe(PLANTILLA_SUAVE_ESPALDA_HOMBROS)
+  })
+
+  it('dos suaves seguidas: una de cada tipo', () => {
+    const s = armarSemana(G(['lun', 'mar', 'mie', 'vie']), LUNES) // fuertes Lun y Vie
+    expect(plantilla(s, 'mar')).not.toBe(plantilla(s, 'mie'))
+    expect(plantilla(s, 'mar')).toBe(PLANTILLA_SUAVE_PECHO_BRAZOS)
+    expect(plantilla(s, 'mie')).toBe(PLANTILLA_SUAVE_ESPALDA_HOMBROS)
   })
 })

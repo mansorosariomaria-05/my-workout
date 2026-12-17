@@ -36,9 +36,12 @@ describe('nombreSesion', () => {
     expect(nombreSesion([ex('Abdominales', 9), ex('Glúteos', 1), ex('Pecho', 1)])).toBe('Glúteos y Pecho')
   })
 
-  it('empate: gana el que aparece primero en MUSCLE_GROUPS', () => {
-    expect(nombreSesion([ex('Cuádriceps', 3), ex('Glúteos', 3), ex('Bíceps', 3), ex('Espalda', 3)])).toBe('Glúteos y Espalda')
-    expect(nombreSesion([ex('Abdominales', 3), ex('Core & Estabilidad', 3)])).toBe('Abdominales y Core & Estabilidad')
+  it('empate: gana el que aparece primero en la rutina', () => {
+    expect(nombreSesion([ex('Cuádriceps', 3), ex('Glúteos', 3), ex('Bíceps', 3), ex('Espalda', 3)])).toBe('Cuádriceps y Bíceps')
+    expect(nombreSesion([ex('Glúteos', 3), ex('Cuádriceps', 3), ex('Espalda', 3), ex('Bíceps', 3)])).toBe('Glúteos y Espalda')
+    expect(nombreSesion([ex('Core & Estabilidad', 3), ex('Abdominales', 3)])).toBe('Core & Estabilidad y Abdominales')
+    // Más series gana aunque aparezca después.
+    expect(nombreSesion([ex('Hombros', 3), ex('Gemelos', 3), ex('Espalda', 4)])).toBe('Gemelos y Espalda')
   })
 
   it('usa originalMuscle si existe (ejercicio reemplazado)', () => {

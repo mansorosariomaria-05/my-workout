@@ -3,7 +3,7 @@
 // Funciones PURAS (la escritura está en services/planSync.js). Ver LOGICA_TECNICA.md, sección "Mi semana".
 import { exercises as CATALOG } from '../../data/exercises.js'
 import { normalizeRespuestas } from '../planAnswers.js'
-import { armarSemana, PLANTILLAS_FUERTES, PLANTILLA_RODILLA_EMPUJE } from './semana.js'
+import { armarSemana, PLANTILLAS_FUERTES } from './semana.js'
 import { armarRutinaPlan, PLANTILLAS_PLAN } from './rutinas.js'
 import { DIAS_SEMANA } from './propuesta.js'
 import { addDays } from '../weeks.js'
@@ -11,6 +11,8 @@ import { addDays } from '../weeks.js'
 export const SEMANAS_GUARDADAS = 8
 export const ORIGEN_NUEVA = 'nueva'
 export const ORIGEN_EDITADA = 'editada'
+// Versión de las reglas de armado (2: fuertes desde hoy, suaves según el día de al lado, sin repetir ejercicios).
+export const REGLAS_SEMANA = 2
 
 export const TIPOS_DIA = [
   { key: 'gimnasio', label: 'Gimnasio' },
@@ -54,12 +56,16 @@ function rutinaAnterior(plantilla, propias, semanaPrevia) {
   return Object.values(semanaPrevia?.rutinas ?? {}).filter(r => r?.plantilla === plantilla).pop() ?? null
 }
 
-// Rutina (básica y con máquinas) de una plantilla. Devuelve { rutina, bloque }.
-export function rutinaDelDia({ plantilla, saltos, semanaConRunning, respuestas, lunes, neverIds, workouts, bloque, anterior }) {
+// Rutina (básica y con máquinas) de una plantilla. Devuelve { rutina, bloque }. evitarIds / prohibidosIds /
+// evitarPrincipales: ver armarRutinaPlan (no repetir ejercicios en la semana).
+export function rutinaDelDia({
+  plantilla, saltos, semanaConRunning, respuestas, lunes, neverIds, workouts, bloque, anterior,
+  evitarIds = null, prohibidosIds = null, evitarPrincipales = null,
+}) {
   const r = normalizeRespuestas(respuestas)
   const base = {
     plantilla, saltos, semanaConRunning, minutos: r.minutos ?? undefined, evitarEspalda: r.evitar.espalda,
-    neverIds, workouts, lunes, bloque, semanaAnterior: anterior,
+    neverIds, workouts, lunes, bloque, semanaAnterior: anterior, evitarIds, prohibidosIds, evitarPrincipales,
   }
   const basica = armarRutinaPlan(base)
   if (!basica) return { rutina: null, bloque }
@@ -67,80 +73,130 @@ export function rutinaDelDia({ plantilla, saltos, semanaConRunning, respuestas, 
   return { rutina: rutinaGuardable(basica, maq), bloque: basica.bloque }
 }
 
-// Semana nueva desde las respuestas: armarSemana + una rutina por día de gimnasio. semanaPrevia: la guardada de la
-// semana anterior (si existe). Devuelve { semana, bloque } o null sin respuestas.
-export function armarSemanaPlan({ respuestas, lunes, neverIds = [], workouts = [], bloque = null, semanaPrevia = null, origen = ORIGEN_NUEVA }) {
-  const s = armarSemana(respuestas, lunes)
-  if (!s) return null
-  const hayRunning = s.dias.some(d => esRunning(d.tipo))
-  const rutinas = {}
-  let b = bloque
-  for (const d of s.dias) {
-    if (d.tipo !== 'gimnasio') continue
-    const res = rutinaDelDia({
-      plantilla: d.sesion.plantilla, saltos: d.sesion.saltos, semanaConRunning: hayRunning, respuestas, lunes,
-      neverIds, workouts, bloque: b, anterior: rutinaAnterior(d.sesion.plantilla, rutinas, semanaPrevia),
-    })
-    if (res.rutina) rutinas[d.dia] = res.rutina
-    b = res.bloque
-  }
-  return { semana: { dias: s.dias, rutinas, ediciones: {}, origen }, bloque: b }
-}
-
 // ¿Hay algún entrenamiento registrado esa fecha?
 const hayEntrenamiento = (workouts, fecha) => (workouts ?? []).some(w => w.date === fecha)
 
-// Al guardar el cuestionario: la semana se rehace para hoy y los días que faltan. Los días anteriores a hoy y los días
-// con entrenamientos registrados quedan como estaban (tipo, rutina y edición). Sin semana guardada, es la nueva.
-export function rehacerDesdeHoy({ guardada, nueva, hoy, workouts = [] }) {
-  if (!guardada) return { ...nueva, origen: ORIGEN_EDITADA }
-  const dias = []
-  const rutinas = {}
-  const ediciones = {}
+// Orden de prioridad de los principales: las fuertes primero.
+const PRIORIDAD = Object.keys(PLANTILLAS_PLAN)
+const idsDeRutina = (r) => [...(r?.ids ?? []), ...(r?.maquinas?.ids ?? [])]
+
+// Arma (o rearma) la semana. Sin `guardada`, entera. Con `guardada`, los días que quedan como estaban (tipo, rutina y
+// edición) son los anteriores a `hoy` y los que tienen entrenamientos registrados (o un gimnasio hecho con planDia);
+// el resto se rehace con las respuestas y `ediciones` (tipos de "solo esta semana" que siguen).
+//   1. Plantillas (asignarPlantillas): fuertes desde hoy (y desde `inicio`, si el plan lo tiene), contando las ya
+//      hechas; suaves según el foco del día de al lado.
+//   2. Principales de cada plantilla de la semana, por prioridad (fuertes primero), sin repetir los de otra.
+//   3. Rutinas en orden de día: un accesorio no repite un ejercicio de otra sesión de la semana (salvo que el hueco no
+//      tenga otro candidato) y nunca uno de los días de al lado.
+// Devuelve { semana: { dias, rutinas, ediciones, origen, reglas }, bloque } o null sin respuestas.
+export function construirSemana({
+  respuestas, lunes, hoy = null, inicio = null, guardada = null, ediciones = {}, neverIds = [], workouts = [],
+  bloque = null, semanaPrevia = null, origen = ORIGEN_NUEVA,
+}) {
+  if (!armarSemana(respuestas, lunes)) return null
+  const fechas = DIAS_SEMANA.map((_, i) => addDays(lunes, i))
+  const queda = DIAS_SEMANA.map((dia, i) => !!guardada && (
+    (hoy && fechas[i] < hoy) || hayEntrenamiento(workouts, fechas[i]) ||
+    (tipoDelDia(guardada, dia) === 'gimnasio' && diaHecho('gimnasio', fechas[i], workouts, { lunes, dia }))
+  ))
+  const fijos = {}
   DIAS_SEMANA.forEach((dia, i) => {
-    const viejo = guardada.dias.find(d => d.dia === dia) ?? nueva.dias[i]
-    const queda = viejo.fecha < hoy || hayEntrenamiento(workouts, viejo.fecha)
-    const fuente = queda ? guardada : nueva
-    dias.push(queda ? viejo : nueva.dias[i])
-    if (fuente.rutinas?.[dia]) rutinas[dia] = fuente.rutinas[dia]
-    if (queda && guardada.ediciones?.[dia]) ediciones[dia] = guardada.ediciones[dia]
+    const pasado = hoy && fechas[i] < hoy
+    const entrenado = hayEntrenamiento(workouts, fechas[i])
+    if (!queda[i] && !pasado && !entrenado) return
+    const tipo = guardada ? tipoDelDia(guardada, dia) : undefined
+    const plantilla = guardada?.rutinas?.[dia]?.plantilla ?? guardada?.dias?.find(d => d.dia === dia)?.sesion?.plantilla
+    const hecho = tipo === 'gimnasio' ? diaHecho('gimnasio', fechas[i], workouts, { lunes, dia }) : entrenado
+    fijos[i] = { ...(tipo ? { tipo } : {}), plantilla, hecho: !!hecho && queda[i] }
   })
-  return { dias, rutinas, ediciones, origen: ORIGEN_EDITADA }
-}
+  const edic = Object.fromEntries(Object.entries(ediciones ?? {}).filter(([dia]) => !queda[DIAS_SEMANA.indexOf(dia)]))
+  const s = armarSemana(respuestas, lunes, { hoy, inicio, fijos, ediciones: edic })
 
-// Plantilla para un día que pasa a Gimnasio solo esta semana: la primera que no usa otro día de gimnasio de la semana
-// (fuertes primero); si están todas, la primera.
-export function plantillaParaEdicion(semana, dia) {
-  const usadas = new Set(DIAS_SEMANA
-    .filter(d => d !== dia && tipoDelDia(semana, d) === 'gimnasio')
-    .map(d => semana.rutinas?.[d]?.plantilla ?? semana.dias.find(x => x.dia === d)?.sesion?.plantilla)
-    .filter(Boolean))
-  const todas = Object.keys(PLANTILLAS_PLAN)
-  return todas.find(p => !usadas.has(p)) ?? todas[0]
-}
-
-// "Cambiar este día": otro tipo solo para esta semana (ediciones). Si pasa a Gimnasio y no tiene rutina, se arma. Volver
-// al tipo del plan borra la edición. El plan base (respuestas, dias) no cambia. Devuelve { semana, bloque }.
-export function editarDia({ semana, dia, tipo, respuestas, lunes, neverIds = [], workouts = [], bloque = null }) {
-  const base = semana.dias.find(d => d.dia === dia)?.tipo
-  const ediciones = { ...(semana.ediciones ?? {}) }
-  if (tipo === base) delete ediciones[dia]
-  else ediciones[dia] = tipo
-  let nueva = { ...semana, ediciones }
+  const rutinas = {}
+  DIAS_SEMANA.forEach((dia, i) => { if (queda[i] && guardada.rutinas?.[dia]) rutinas[dia] = guardada.rutinas[dia] })
+  const aArmar = DIAS_SEMANA.map((dia, i) => ({ dia, i, ses: s.sesiones[dia] })).filter(x => x.ses && !queda[x.i])
+  const hayRunning = DIAS_SEMANA.some((dia, i) => esRunning(queda[i] ? tipoDelDia(guardada, dia) : (edic[dia] ?? s.dias[i].tipo)))
   let b = bloque
-  if (tipo === 'gimnasio' && !semana.rutinas?.[dia]) {
-    const plantilla = plantillaParaEdicion(nueva, dia)
-    const hayRunning = DIAS_SEMANA.some(d => esRunning(tipoDelDia(nueva, d)))
+
+  // 2. Principales por plantilla (prioridad), sin repetir los de otra plantilla de la semana.
+  const principalesDe = {}
+  const tomados = new Set(Object.values(rutinas).flatMap(r => r.principales ?? []))
+  for (const plantilla of PRIORIDAD) {
+    const x = aArmar.find(d => d.ses.plantilla === plantilla)
+    if (!x) continue
     const res = rutinaDelDia({
-      plantilla, saltos: plantilla === PLANTILLA_RODILLA_EMPUJE && hayRunning, semanaConRunning: hayRunning,
-      respuestas, lunes, neverIds, workouts, bloque: b, anterior: rutinaAnterior(plantilla, nueva.rutinas ?? {}, null),
+      plantilla, saltos: x.ses.saltos, semanaConRunning: hayRunning, respuestas, lunes, neverIds, workouts, bloque: b,
+      anterior: null, evitarPrincipales: tomados,
     })
-    if (res.rutina) nueva = { ...nueva, rutinas: { ...(nueva.rutinas ?? {}), [dia]: res.rutina } }
+    b = res.bloque
+    principalesDe[plantilla] = res.rutina?.principales ?? []
+    principalesDe[plantilla].forEach(id => tomados.add(id))
+  }
+
+  // 3. Rutinas en orden de día.
+  const idsDelDia = (i) => {
+    const dia = DIAS_SEMANA[i]
+    if (!dia) return []
+    if (rutinas[dia]) return idsDeRutina(rutinas[dia])
+    const x = aArmar.find(d => d.i === i)
+    return x ? principalesDe[x.ses.plantilla] ?? [] : []
+  }
+  for (const { dia, i, ses } of aArmar) {
+    const propios = new Set(principalesDe[ses.plantilla] ?? [])
+    const evitar = new Set([...tomados, ...Object.entries(rutinas).flatMap(([d, r]) => (d === dia ? [] : idsDeRutina(r)))])
+    const prohibidos = new Set([...idsDelDia(i - 1), ...idsDelDia(i + 1)])
+    propios.forEach(id => { evitar.delete(id); prohibidos.delete(id) })
+    const res = rutinaDelDia({
+      plantilla: ses.plantilla, saltos: ses.saltos, semanaConRunning: hayRunning, respuestas, lunes, neverIds, workouts,
+      bloque: b, anterior: rutinaAnterior(ses.plantilla, rutinas, semanaPrevia), evitarIds: evitar, prohibidosIds: prohibidos,
+    })
+    if (res.rutina) rutinas[dia] = res.rutina
     b = res.bloque
   }
-  return { semana: nueva, bloque: b }
+
+  const dias = s.dias.map((d, i) => (queda[i] ? (guardada.dias.find(x => x.dia === d.dia) ?? d) : d))
+  const edicionesFinales = {}
+  DIAS_SEMANA.forEach((dia, i) => {
+    const e = queda[i] ? guardada.ediciones?.[dia] : edic[dia]
+    if (e && e !== dias[i].tipo) edicionesFinales[dia] = e
+  })
+  const ordenadas = Object.fromEntries(DIAS_SEMANA.filter(d => rutinas[d]).map(d => [d, rutinas[d]]))
+  return { semana: { dias, rutinas: ordenadas, ediciones: edicionesFinales, origen, reglas: REGLAS_SEMANA }, bloque: b }
 }
 
+// Semana nueva desde las respuestas (armado automático). hoy: los días anteriores sin entrenar no se toman en cuenta
+// para las fuertes. semanaPrevia: la guardada de la semana anterior (si existe).
+export function armarSemanaPlan({ respuestas, lunes, hoy = null, inicio = null, neverIds = [], workouts = [], bloque = null, semanaPrevia = null, origen = ORIGEN_NUEVA }) {
+  return construirSemana({ respuestas, lunes, hoy, inicio, neverIds, workouts, bloque, semanaPrevia, origen })
+}
+
+// Al guardar el cuestionario ("Editar mi plan"): la semana se rehace para hoy y los días que faltan, sin las ediciones
+// de esos días. Sin semana guardada, entera.
+export function rehacerDesdeHoy({ guardada, respuestas, lunes, hoy, inicio = null, neverIds = [], workouts = [], bloque = null, semanaPrevia = null }) {
+  return construirSemana({ respuestas, lunes, hoy, inicio, guardada, ediciones: {}, neverIds, workouts, bloque, semanaPrevia, origen: ORIGEN_EDITADA })
+}
+
+// "Cambiar este día": otro tipo solo para esta semana (ediciones; volver al tipo del plan la borra). Hoy y los días que
+// faltan se rearman con las reglas (fuertes, suaves, sin repetir); los anteriores y los entrenados no cambian. El plan
+// base (respuestas, tipos de `dias`) no cambia. Devuelve { semana, bloque }.
+export function editarDia({ semana, dia, tipo, respuestas, lunes, hoy = null, inicio = null, neverIds = [], workouts = [], bloque = null }) {
+  const ediciones = { ...(semana.ediciones ?? {}) }
+  ediciones[dia] = tipo
+  const res = construirSemana({
+    respuestas, lunes, hoy, inicio, guardada: semana, ediciones, neverIds, workouts, bloque, origen: semana.origen ?? ORIGEN_EDITADA,
+  })
+  return res ?? { semana: { ...semana, ediciones }, bloque }
+}
+
+// Semana guardada con reglas viejas (sin `reglas` o menor que REGLAS_SEMANA): se rearma desde hoy con las nuevas,
+// conservando las ediciones de "solo esta semana". null si ya está al día.
+export function actualizarReglas({ guardada, respuestas, lunes, hoy, inicio = null, neverIds = [], workouts = [], bloque = null, semanaPrevia = null }) {
+  if (!guardada || (guardada.reglas ?? 1) >= REGLAS_SEMANA) return null
+  return construirSemana({
+    respuestas, lunes, hoy, inicio, guardada, ediciones: guardada.ediciones ?? {}, neverIds, workouts, bloque, semanaPrevia,
+    origen: guardada.origen ?? ORIGEN_NUEVA,
+  })
+}
 // ─── Hechos ──────────────────────────────────────────────────────────────────────────────────────────────────────
 const esRunningWorkout = (w) => w.type === 'cardio' && /^running$/i.test(String(w.activity ?? '').trim())
 

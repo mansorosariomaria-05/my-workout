@@ -47,8 +47,10 @@ describe('orden del Inicio', () => {
     expect(t.indexOf('Esta semana')).toBeLessThan(t.indexOf('Racha semanal'))
     expect(t.indexOf('Racha semanal')).toBeLessThan(t.indexOf('Plan semanal'))
     // La etiqueta "Hoy" va en mayúsculas por CSS; el último entrenamiento es de hoy ("Último entrenamiento").
-    expect(t.indexOf('Plan semanal')).toBeLessThan(t.indexOf(' Hoy '))
-    expect(t.indexOf(' Hoy ')).toBeLessThan(t.indexOf('Último entrenamiento'))
+    // La frase del día cambia y puede decir "Hoy": se busca la etiqueta después del plan semanal.
+    const hoyEtiqueta = t.indexOf(' Hoy ', t.indexOf('Plan semanal'))
+    expect(hoyEtiqueta).toBeGreaterThan(t.indexOf('Plan semanal'))
+    expect(hoyEtiqueta).toBeLessThan(t.indexOf('Último entrenamiento'))
   })
   it('el aviso "¿Continuás donde lo dejaste?" va justo debajo del saludo', () => {
     const html = renderToStaticMarkup(h(InicioBloques, {

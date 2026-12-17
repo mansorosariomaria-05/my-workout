@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   armarSemanaPlan, podarSemanas, semanasValidas, rehacerDesdeHoy, editarDia, tipoDelDia, diaHecho, diasDeLaSemana,
-  idsCortos, idsDeSesion, aplicarMaquinas, rangoSemana, planDiaDe, plantillaParaEdicion, piernasDe,
+  idsCortos, idsDeSesion, aplicarMaquinas, rangoSemana, planDiaDe, piernasDe, actualizarReglas, REGLAS_SEMANA,
 } from './semanasPlan.js'
 import { exercises } from '../../data/exercises.js'
 import { addDays } from '../weeks.js'
@@ -72,23 +72,23 @@ describe('semanas guardadas', () => {
 describe('rehacer desde hoy', () => {
   const guardada = armar().semana
   const otras = { ...RESPUESTAS, semana: { lun: 'running', mar: 'gimnasio', mie: 'running', jue: 'gimnasio', vie: 'descanso', sab: 'gimnasio', dom: 'descanso' } }
-  const nueva = armarSemanaPlan({ respuestas: otras, lunes: LUNES }).semana
+  const rehacer = (o) => rehacerDesdeHoy({ respuestas: otras, lunes: LUNES, ...o }).semana
 
   it('los días anteriores a hoy quedan como estaban; hoy y los que faltan cambian', () => {
     const hoy = addDays(LUNES, 2) // miércoles
-    const r = rehacerDesdeHoy({ guardada: { ...guardada, ediciones: { mar: 'clase' } }, nueva, hoy })
+    const r = rehacer({ guardada: { ...guardada, ediciones: { mar: 'clase' } }, hoy })
     expect(r.dias.map(d => d.tipo)).toEqual(['gimnasio', 'running', 'running', 'gimnasio', 'descanso', 'gimnasio', 'descanso'])
     expect(r.rutinas.lun).toEqual(guardada.rutinas.lun)
     expect(r.rutinas.mie).toBeUndefined()
-    expect(r.rutinas.jue).toEqual(nueva.rutinas.jue)
+    expect(r.rutinas.jue.ids.length).toBeGreaterThan(0)
     expect(r.ediciones).toEqual({ mar: 'clase' })
     expect(r.origen).toBe('editada')
+    expect(r.reglas).toBe(REGLAS_SEMANA)
   })
 
   it('un día con entrenamiento registrado no cambia aunque sea hoy o después', () => {
-    const hoy = LUNES
     const workouts = [{ type: 'clase', date: addDays(LUNES, 4) }] // viernes
-    const r = rehacerDesdeHoy({ guardada, nueva, hoy, workouts })
+    const r = rehacer({ guardada, hoy: LUNES, workouts })
     expect(r.dias[4]).toEqual(guardada.dias[4])
     expect(r.rutinas.vie).toEqual(guardada.rutinas.vie)
     expect(r.dias[0].tipo).toBe('running')
@@ -96,28 +96,59 @@ describe('rehacer desde hoy', () => {
   })
 
   it('sin semana guardada, la nueva', () => {
-    expect(rehacerDesdeHoy({ guardada: null, nueva, hoy: LUNES }).dias).toEqual(nueva.dias)
+    expect(rehacer({ guardada: null, hoy: LUNES }).dias).toEqual(armarSemanaPlan({ respuestas: otras, lunes: LUNES, hoy: LUNES }).semana.dias)
+  })
+
+  it('una fuerte ya hecha cuenta: se elige solo una más entre los días que faltan', () => {
+    const G4 = { ...RESPUESTAS, semana: { lun: 'gimnasio', mar: 'running', mie: 'gimnasio', jue: 'gimnasio', vie: 'descanso', sab: 'gimnasio', dom: 'descanso' } }
+    const base = armarSemanaPlan({ respuestas: G4, lunes: LUNES }).semana
+    expect(piernasDe(base.rutinas.lun.plantilla)).toBe('fuertes')
+    const workouts = [{ type: 'fuerza', date: LUNES }]
+    const r = rehacerDesdeHoy({ guardada: base, respuestas: G4, lunes: LUNES, hoy: addDays(LUNES, 2), workouts }).semana
+    expect(r.rutinas.lun).toEqual(base.rutinas.lun)
+    const fuertes = ['mie', 'jue', 'sab'].filter(d => piernasDe(r.rutinas[d].plantilla) === 'fuertes')
+    expect(fuertes).toEqual(['jue'])
+    expect(r.rutinas.jue.plantilla).not.toBe(base.rutinas.lun.plantilla)
+  })
+})
+
+describe('reglas nuevas en una semana vieja', () => {
+  it('sin `reglas`: rearma desde hoy (conserva ediciones y días entrenados); al día → null', () => {
+    const { semana, bloque } = armar()
+    const vieja = { ...semana, reglas: undefined, ediciones: { dom: 'descanso' } }
+    const workouts = [{ type: 'fuerza', date: LUNES }]
+    const r = actualizarReglas({ guardada: vieja, respuestas: RESPUESTAS, lunes: LUNES, hoy: addDays(LUNES, 1), workouts, bloque }).semana
+    expect(r.reglas).toBe(REGLAS_SEMANA)
+    expect(r.rutinas.lun).toEqual(semana.rutinas.lun)
+    expect(r.ediciones).toEqual({ dom: 'descanso' })
+    expect(actualizarReglas({ guardada: r, respuestas: RESPUESTAS, lunes: LUNES, hoy: LUNES })).toBeNull()
   })
 })
 
 describe('cambiar un día (solo esta semana)', () => {
   const { semana, bloque } = armar()
 
-  it('a otro tipo: queda en ediciones; el plan base no cambia', () => {
+  it('a otro tipo: queda en ediciones; el plan base no cambia; las fuertes se rearman', () => {
     const r = editarDia({ semana, dia: 'lun', tipo: 'descanso', respuestas: RESPUESTAS, lunes: LUNES, bloque })
     expect(r.semana.ediciones).toEqual({ lun: 'descanso' })
-    expect(r.semana.dias).toEqual(semana.dias)
+    expect(r.semana.dias.map(d => d.tipo)).toEqual(semana.dias.map(d => d.tipo))
     expect(tipoDelDia(r.semana, 'lun')).toBe('descanso')
     expect(diasDeLaSemana(r.semana, LUNES, [])[0].rutina).toBeNull()
+    expect(['mie', 'vie'].map(d => piernasDe(r.semana.rutinas[d].plantilla))).toEqual(['fuertes', 'fuertes'])
   })
 
-  it('a Gimnasio: arma su rutina con una plantilla que no usa otro día', () => {
+  it('a Gimnasio: arma su rutina y reparte fuertes y suaves con las reglas', () => {
     const r = editarDia({ semana, dia: 'jue', tipo: 'gimnasio', respuestas: RESPUESTAS, lunes: LUNES, bloque })
-    const usadas = ['lun', 'mie', 'vie'].map(d => semana.rutinas[d].plantilla)
     expect(r.semana.ediciones).toEqual({ jue: 'gimnasio' })
     expect(r.semana.rutinas.jue.ids.length).toBeGreaterThan(0)
-    expect(usadas).not.toContain(r.semana.rutinas.jue.plantilla)
-    expect(plantillaParaEdicion(semana, 'jue')).toBe(r.semana.rutinas.jue.plantilla)
+    const p = ['lun', 'mie', 'jue', 'vie'].map(d => r.semana.rutinas[d].plantilla)
+    expect(p.filter(x => piernasDe(x) === 'fuertes')).toHaveLength(2)
+  })
+
+  it('con hoy: los días anteriores no cambian', () => {
+    const r = editarDia({ semana, dia: 'vie', tipo: 'descanso', respuestas: RESPUESTAS, lunes: LUNES, hoy: addDays(LUNES, 2), bloque })
+    expect(r.semana.rutinas.lun).toEqual(semana.rutinas.lun)
+    expect(r.semana.rutinas.vie).toBeUndefined()
   })
 
   it('volver al tipo del plan borra la edición y conserva la rutina', () => {
@@ -127,7 +158,6 @@ describe('cambiar un día (solo esta semana)', () => {
     expect(b.rutinas.lun).toEqual(semana.rutinas.lun)
   })
 })
-
 describe('hechos', () => {
   const { semana } = armar()
   const W = [

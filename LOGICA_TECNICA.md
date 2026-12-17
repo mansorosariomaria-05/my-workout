@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit 4e39693
+Última actualización: 2026-12-17 · commit a5dbd60
 
 # Lógica Técnica — My Workout
 
@@ -651,7 +651,7 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
   - Series por músculo (`originalMuscle ?? muscle`): `sets.length`, o 1 si no hay series cargadas (rutina generada, donde `sets` es un número). Movilidad no cuenta.
   - Abajo = Glúteos, Isquios, Cuádriceps, Abductores, Aductores, Gemelos · Arriba = Espalda, Pecho, Hombros, Tríceps, Bíceps · Core = Abdominales, Core & Estabilidad.
   - Con abajo y arriba: "[abajo top] y [arriba top]". Solo abajo o solo arriba: los dos primeros de ese grupo (o uno). Core solo si no hay ningún otro músculo (hasta dos).
-  - Orden: más series; en empate, el primero en `MUSCLE_GROUPS`. Sin ejercicios válidos: "Fuerza".
+  - Orden: más series; en empate, el que aparece primero en la lista (en una rutina del plan, el orden de la rutina: Hip Thrust + Jalón + Step-up + Press hombros + B-stance + Gemelos sigue dando "Glúteos y Espalda"). Sin ejercicios válidos: "Fuerza".
   - Se usa en `SessionCard` (historial y "Últimas sesiones" de Progreso), "Último entrenamiento" y detalle del día (`DiaDetalle`: tarjeta del día del Plan semanal y último entrenamiento desplegado) de Inicio, el aviso de entrenamiento en curso, `WorkoutSummary` y el nombre de la rutina del generador (GeneradorTab y FuerzaFlow). No se usa donde "Fuerza" es una categoría (gráficos, porcentajes, colores, filtros, `PeriodResume`, `StrengthCard`).
   - Tests: `utils/sessionName.test.js`.
 - **`MonthCalendar`**: color por tipo; el detalle del día se abre en un modal.
@@ -876,12 +876,18 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
   2. a igualdad, que ninguno caiga el día antes de un Running largo;
   3. el par más temprano (primero por el primer día, después por el segundo).
   - Con exactamente 2 días de gimnasio, los dos son fuertes aunque sean seguidos.
-  - La primera fuerte de la semana es `cadera_traccion` (sesión 1); la segunda, `rodilla_empuje` (sesión 2).
-- **Piernas suaves**: los demás días de gimnasio, en orden de la semana: `suave_espalda_hombros`, `suave_pecho_brazos`, y se repiten.
+  - La primera fuerte de la semana es `cadera_traccion`; la segunda, `rodilla_empuje`.
+- **Reparto** (`asignarPlantillas({ tipos, lunes, desde, fijos })`; `armarSemana(respuestas, lunes, { hoy, inicio, fijos, ediciones })`):
+  - `desde` = el mayor entre `hoy` y `inicio` (`plan.inicio`; si no existe, solo hoy). Sin `hoy`, toda la semana.
+  - `fijos`: `{ [i]: { tipo, plantilla, hecho } }` de los días que no cambian (anteriores a hoy o con entrenamientos). Su tipo manda.
+  - **Fuertes desde hoy**: se eligen con `diasFuertes` entre los gimnasios libres (desde `desde`, sin entrenar). Las fuertes ya hechas (fijos con `hecho` y plantilla fuerte) cuentan: con una hecha se elige una sola más, la más separada de esa (a igualdad, no el día antes del largo; después la más temprana), con la plantilla que falta. Los gimnasios que pasaron sin entrenar no cuentan ni se eligen: conservan su plantilla o, si no tenían, reciben una suave.
+  - Ej.: gimnasio Lun (pasado, sin entrenar), Jue (hoy), Vie, Sáb → fuertes Jue (`cadera_traccion`) y Sáb (`rodilla_empuje`), Vie suave.
+- **Piernas suaves** (foco de arriba, `FOCO`: `cadera_traccion` y `suave_espalda_hombros` = espalda; `rodilla_empuje` y `suave_pecho_brazos` = pecho): entre todas las combinaciones de las suaves gana la que tiene menos pares de días seguidos (de los que cuentan: libres y entrenados) con el mismo foco; a igualdad, la más parecida al orden de siempre (espalda y hombros primero, alternando). Resultado: al lado de `rodilla_empuje` va `suave_espalda_hombros`, al lado de `cadera_traccion` va `suave_pecho_brazos`, y dos suaves seguidas son una de cada tipo. Si no se puede todo (Vie entre una cadera y una rodilla), el que menos choca.
+- **`sesiones`**: `{ [dia]: { plantilla, saltos } }` de cada día que es gimnasio con las ediciones (lo usa `construirSemana`).
 - **Saltos**: `true` solo en `rodilla_empuje` y solo si la semana tiene algún Running o Running largo.
 - **1 solo gimnasio**: es fuerte y alterna por semana con `weekNumber(lunes)` (`utils/weekRotation.js`): par → `cadera_traccion`, impar → `rodilla_empuje`.
-- **Ejemplos**: fuerza con 4 (Lun Gimnasio · Mar Running · Jue Gimnasio · Sáb Running largo · Dom Extra) → Lun fuertes `cadera_traccion`, Jue fuertes `rodilla_empuje` con saltos, `planificadas` 4, `extra` 'dom'. Lun, Mar, Jue y Vie de gimnasio sin running → fuertes Lun y Jue (sin saltos), Mar `suave_espalda_hombros`, Vie `suave_pecho_brazos`. Lun, Mar y Mié → fuertes Lun y Mié, Mar suave.
-- **Tests**: `utils/weekPlan/semana.test.js` (propuesta de fuerza con 4, 4 gimnasios sin running, 3 seguidos, 5 y 6 gimnasios, desempate por el día antes del largo, 2 seguidos, 1 gimnasio en dos lunes seguidos, clase, respuestas v1 y vacías).
+- **Ejemplos**: fuerza con 4 (Lun Gimnasio · Mar Running · Jue Gimnasio · Sáb Running largo · Dom Extra) → Lun fuertes `cadera_traccion`, Jue fuertes `rodilla_empuje` con saltos, `planificadas` 4, `extra` 'dom'. Lun, Mar, Jue y Vie de gimnasio sin running → fuertes Lun y Jue (sin saltos), Mar `suave_pecho_brazos` (al lado de cadera), Vie `suave_espalda_hombros` (al lado de rodilla). Lun a Vie → cadera · pecho y brazos · espalda y hombros · rodilla · espalda y hombros. Lun, Mar y Mié → fuertes Lun y Mié, Mar suave.
+- **Tests**: `utils/weekPlan/semana.test.js` (propuesta de fuerza con 4, 4 gimnasios sin running, 3 seguidos, 5 y 6 gimnasios, desempate por el día antes del largo, 2 seguidos, 1 gimnasio en dos lunes seguidos, clase, respuestas v1 y vacías; fuertes desde hoy: el ejemplo de arriba, una fuerte ya hecha, días pasados sin entrenar, inicio del plan; suaves según el día de al lado y dos suaves seguidas de tipos distintos).
 
 ---
 
@@ -915,10 +921,12 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
   |---|---|
   | `cadera_traccion` | 1 (P) empuje_cadera · 2 (P) traccion_horizontal/vertical · 3 zancada/sentadilla · 4 empuje_vertical · 5 bisagra/curl_femoral (prefiere Isquios) · 6 gemelos · 7 core · 8 biceps/triceps/elevacion_lateral |
   | `rodilla_empuje` | 0 salto (solo con `saltos`) · 1 (P) zancada/sentadilla (prefiere Cuádriceps) · 2 (P) empuje_horizontal · 3 empuje_cadera/bisagra · 4 traccion_horizontal/deltoides_posterior · 5 curl_femoral · 6 gemelos · 7 aduccion/abduccion/core · 8 triceps/biceps |
-  | `suave_espalda_hombros` | 1 (P) traccion_vertical/horizontal · 2 abduccion · 3 (P) empuje_vertical · 4 gemelos · 5 deltoides_posterior/traccion_horizontal/biceps · 6 core · 7 elevacion_lateral · 8 biceps |
-  | `suave_pecho_brazos` | 1 (P) empuje_horizontal · 2 aduccion/abduccion · 3 (P) traccion_horizontal · 4 curl_femoral · 5 triceps/biceps · 6 core · 7 aperturas · 8 biceps/triceps |
+  | `suave_espalda_hombros` (sin pecho) | 1 (P) traccion_vertical/horizontal · 2 abduccion · 3 (P) empuje_vertical · 4 gemelos · 5 deltoides_posterior/biceps · 6 core · 7 elevacion_lateral · 8 biceps |
+  | `suave_pecho_brazos` (sin espalda) | 1 (P) empuje_horizontal · 2 aduccion (`respaldo`: abduccion si no queda ninguna) · 3 (P) aperturas/triceps · 4 curl_femoral · 5 biceps · 6 core · 7 triceps · 8 elevacion_lateral |
 
   - **Músculo preferido** (`muscles` del hueco): el hueco 1 de `rodilla_empuje` prefiere Cuádriceps y el hueco 5 de `cadera_traccion` prefiere Isquios. Si no queda ningún candidato con ese músculo, vale cualquiera. Así las dos sesiones fuertes cubren glúteos, cuádriceps, isquios y gemelos; sin esta preferencia, el principal de rodilla salía Sentadilla sumo (Aductores) por orden de id.
+  - **Pares** (posiciones 1+2, 3+4…): en las suaves, 1+2 y 3+4 son abajo + arriba; 5+6 va suelto (core) y 7+8 de `suave_espalda_hombros` es empuje + tracción. 7+8 de `suave_pecho_brazos` (tríceps + elevación lateral, los dos de empuje) no forma par: van sueltos (solo con 75 o 90 min).
+  - **Respaldo** (`respaldo` del hueco): si con sus patrones no queda ningún candidato, se usan esos.
   - **Running** (`semanaConRunning`, por defecto = `saltos`): en las fuertes, los huecos 5 y 6 se intercambian (gemelos antes). `huecosPlantilla(plantilla, opts)` devuelve los huecos efectivos.
 - **Cantidad** (`cantidadPorMinutos`): 30 → 4 · 45 → 5 · 60 → 6 · 75 → 7 · 90 → 8 (otro valor: el más cercano; sin minutos: 60). Los saltos cuentan como uno. Se toman los primeros huecos en orden; un hueco sin candidatos se salta y se usa el siguiente.
 - **Corta** (`corta: true`): los 4 primeros ejercicios sin contar los saltos (los dos primeros pares), más los saltos si van.
@@ -940,12 +948,13 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
   - Se excluye el accesorio de ese mismo hueco de `semanaAnterior.huecos` (o, si viene sin `huecos`, sus `ids`); si no queda otro, se repite (p. ej. Elevaciones laterales o Aperturas mancuernas, únicos básicos de su hueco).
   - Mismo `lunes` y mismos datos → mismo resultado.
 - **Con máquinas** (`conMaquinas`): solo los accesorios se eligen entre todos los equipos, prefiriendo los que no son básicos (si no hay, uno básico), con la misma semilla semanal. Principales y saltos no cambian.
+- **Sin repetir en la semana** (los pasa `construirSemana`): `evitarIds` = ejercicios de otras sesiones de la semana (un accesorio los usa solo si el hueco no tiene otro candidato); `prohibidosIds` = los de los días de al lado (nunca; si el hueco se queda sin candidatos, se salta); `evitarPrincipales` = principales de otras plantillas de la semana (un principal nuevo no los repite y uno guardado que coincide se cambia).
 - **`nombre`**: `nombreSesion` de los ejercicios elegidos (3 series cada uno). **`huecos`**: `{ [número de hueco]: id }`, para pasarlo como `semanaAnterior` la semana siguiente.
 - **Ejemplos** (biblioteca real, lunes 2026-12-14, sin historial, 90 min):
   - `cadera_traccion`: Hip Thrust · Remo con Mancuerna · Sentadilla goblet · Arnold Press · Curl femoral fitball · Elevación de tibial anterior · Reverse Crunch · Curl martillo ("Glúteos y Espalda").
   - `rodilla_empuje` con saltos: Skater · Sentadilla goblet · Press inclinado mancuernas · Hip Thrust a una pierna · Vuelo posterior · Elevación de tibial anterior · Nordic Curl · Hip Abduction de pie con banda.
-  - `suave_espalda_hombros`: Remo con Mancuerna · Hip Abduction de pie con banda · Press hombros · Elevación de tibial anterior · Curl martillo · Reverse Crunch · Elevaciones laterales · Curl concentrado.
-  - `suave_pecho_brazos`: Press inclinado mancuernas · Abducción piernas tobilleras · Remo con Mancuerna · Nordic Curl · Fondos de banco · Reverse Crunch · Aperturas mancuernas · Copa tríceps.
+  - `suave_espalda_hombros` ("Abductores y Hombros"): Remo con Mancuerna · Hip Abduction de pie con banda · Press hombros · Elevación de tibial anterior · Curl martillo · Reverse Crunch · Elevaciones laterales · Curl concentrado.
+  - `suave_pecho_brazos` ("Aductores y Tríceps"): Press inclinado mancuernas · Aducción de pie con banda o polea · Fondos de banco · Nordic Curl · Curl martillo · Reverse Crunch · Press Francés · Elevaciones laterales.
 - **Tests**: `utils/weekPlan/rutinas.test.js` cubre:
   - las 4 plantillas con 4, 6 y 8 ejercicios;
   - saltos;
@@ -955,6 +964,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
   - la rotación y estabilidad de los accesorios;
   - con máquinas, versión corta y nombre;
   - la cobertura de piernas en las dos sesiones fuertes durante 26 semanas.
+- `utils/weekPlan/sinRepetir.test.js`: suave de pecho y brazos sin espalda y de espalda y hombros sin pecho (60 y 90 min), orden de las plantillas, aducción / abducción y el respaldo, los dos primeros pares, ningún ejercicio repetido en la semana (3, 4 y 5 gimnasios; nunca en días seguidos) y principales sin repetir entre plantillas.
 
 ---
 
@@ -978,7 +988,8 @@ Archivos:
     dias,                                         // salida de armarSemana (lista de 7, sección 27)
     rutinas: { [dia]: { ids, principales, plantilla, nombre, huecos, maquinas: { ids, huecos } } },
     ediciones: { [dia]: tipo },                   // "Cambiar este día" (solo esa semana)
-    origen: 'nueva' | 'editada' } } }
+    origen: 'nueva' | 'editada',
+    reglas: 2 } } }                               // REGLAS_SEMANA: versión de las reglas de armado
 ```
 
 - **Escritura**: `savePlanSemanas(uid, { semanas, bloque })` hace `setDoc` con `mergeFields: ['semanas', 'bloque']`.
@@ -994,17 +1005,19 @@ Archivos:
 
 ### Armado automático
 
+- **`construirSemana({ respuestas, lunes, hoy, inicio, guardada, ediciones, neverIds, workouts, bloque, semanaPrevia, origen })`** arma o rearma una semana (todas las vías pasan por acá):
+  - **Días que quedan** (solo con `guardada`): anteriores a `hoy`, con algún entrenamiento esa fecha, o un gimnasio hecho con `planDia`. Quedan con su tipo, rutina y edición, y son los `fijos` de `armarSemana` (los entrenados con fuerte cuentan como fuertes hechas).
+  - **Plantillas**: `armarSemana(respuestas, lunes, { hoy, inicio, fijos, ediciones })` (sección 27: fuertes desde hoy, suaves según el día de al lado).
+  - **Principales** primero, por plantilla en orden de prioridad (`cadera_traccion`, `rodilla_empuje`, `suave_espalda_hombros`, `suave_pecho_brazos`), cada una con `evitarPrincipales` = los ya tomados en la semana (sección 29). Así actualizan el bloque.
+  - **Rutinas** en orden de día (`rutinaDelDia`, básica y con máquinas): `evitarIds` = principales de la semana + ejercicios de las otras rutinas ya armadas o que quedan; `prohibidosIds` = los del día anterior y el siguiente (rutina armada o que queda, o los principales de su plantilla). Su `semanaAnterior` es la rutina más reciente con esa plantilla (de esta semana o de la anterior).
+  - Guarda `reglas: REGLAS_SEMANA` (2).
 - **Al abrir la app**: `useSemanaPlan()` está montado en `Layout`.
-  - Cuando ya cargaron el plan (`usePlan` → `loaded`), los entrenamientos (`useWorkouts`) y la lista `never` (`useNeverIds`), si hay respuestas y no existe la semana del lunes actual (`getWeekStartLocal`), llama a `asegurarSemana` → `semanaNueva`.
-  - `semanaNueva` hace `armarSemanaPlan` con `armarSemana`, más `rutinaDelDia` por cada día de gimnasio.
-    - Cada rutina es `armarRutinaPlan` básica y con máquinas, con evitarEspalda y minutos de las respuestas, la lista `never`, los workouts reales y el bloque guardado.
-    - Recibe `semanaConRunning` si la semana tiene running.
-    - Su `semanaAnterior` es la rutina guardada más reciente con esa plantilla (de esta semana o de la anterior).
-  - Si la semana ya existe no se rehace, así que recargar no la cambia. Se intenta una vez por usuario y lunes en cada sesión de la app.
-- **Al guardar el cuestionario** (`PlanCuestionario` → `rehacerSemana` → `semanaRehecha` → `rehacerDesdeHoy`):
-  - La semana actual se arma de nuevo con las respuestas nuevas y se mezcla por día.
+  - Cuando ya cargaron el plan (`usePlan` → `loaded`), los entrenamientos (`useWorkouts`) y la lista `never` (`useNeverIds`), si hay respuestas y no existe la semana del lunes actual (`getWeekStartLocal`), llama a `asegurarSemana` → `semanaNueva` → `armarSemanaPlan` (`construirSemana` sin guardada, con `hoy`: los gimnasios anteriores sin entrenar no cuentan para las fuertes).
+    - Cada rutina es `armarRutinaPlan` básica y con máquinas, con evitarEspalda y minutos de las respuestas, la lista `never`, los workouts reales y el bloque guardado. Recibe `semanaConRunning` si la semana tiene running.
+  - Si la semana ya existe no se rehace, así que recargar no la cambia. Excepción: si se armó con reglas viejas (`reglas` < 2 o sin `reglas`), `asegurarReglas` → `semanaConReglas` → `actualizarReglas` la rearma una vez desde hoy (sin tocar días pasados ni entrenados, conservando las ediciones de "solo esta semana") y la guarda. Se intenta una vez por usuario y lunes en cada sesión de la app.
+- **Al guardar el cuestionario** (`PlanCuestionario` → `rehacerSemana` → `semanaRehecha` → `rehacerDesdeHoy` = `construirSemana` con la guardada y sin ediciones para los días que se rehacen):
   - Los días anteriores a hoy y los días con algún entrenamiento registrado esa fecha quedan como estaban: tipo, rutina y edición.
-  - Hoy y los que faltan toman lo nuevo.
+  - Hoy y los que faltan se rearman con las respuestas nuevas y las reglas.
   - Las respuestas quedan guardadas: no hace falta volver a responder.
 
 ### Pantalla "Mi semana" (`/plan`, dentro de `Layout`)
@@ -1024,9 +1037,9 @@ Archivos:
 - **Al tocar un día**:
   - En los de gimnasio se despliegan los ejercicios y los botones "Empezar" y "Versión corta".
   - En todos aparece "Cambiar este día", con los 6 tipos (`TIPOS_DIA`).
-- **"Cambiar este día"** (`guardarEdicionDia` → `editarDia`):
+- **"Cambiar este día"** (`guardarEdicionDia` → `semanaConEdicion` → `editarDia`, con `hoy`; también "Solo esta semana" del Inicio):
   - Guarda `ediciones[dia]`; volver al tipo del plan borra la edición.
-  - Si el día pasa a Gimnasio y no tiene rutina, se arma con la primera plantilla que no usa otro día de la semana (`plantillaParaEdicion`).
+  - Hoy y los días que faltan se rearman con `construirSemana` (fuertes desde hoy, suaves, sin repetir); un día que pasa a Gimnasio recibe su plantilla por esas reglas. Los anteriores y los entrenados no cambian.
   - El plan base (`respuestas` y `dias`) no cambia.
 - **"Editar mi plan"** lleva a `/plan/cuestionario` y al guardar vuelve a `/plan`.
 - **Textos**: sin términos técnicos (`TERMINOS_PROHIBIDOS`, controlado en `pages/MiSemana.test.js`). Probada a 320 px sin desborde.
@@ -1058,12 +1071,13 @@ Desde el 17/12 es la tarjeta "Hoy" (sección 15); PlanCard y `progresoSemana` se
 - `utils/weekPlan/semanasPlan.test.js`:
   - armado, evitar y never, semana anterior;
   - poda a 8 y campo viejo;
-  - rehacer desde hoy, días pasados y entrenados;
-  - ediciones;
+  - rehacer desde hoy, días pasados y entrenados, una fuerte ya hecha;
+  - reglas viejas (`actualizarReglas`);
+  - ediciones (rearman fuertes y suaves; con hoy, los días anteriores no cambian);
   - hechos;
   - versión corta, `planDia` e interruptor (solo accesorios, ida y vuelta, no toca series cargadas ni agregados);
   - textos.
-- `services/planSemanas.test.js`: no rehace si existe, semana anterior y bloque, 8 semanas, escritura con `mergeFields`, rehacer al editar respuestas y edición de un día.
+- `services/planSemanas.test.js`: no rehace si existe, semana anterior y bloque, 8 semanas, escritura con `mergeFields`, rehacer al editar respuestas, edición de un día, semana con reglas viejas (se rearma una vez y se guarda) y armado automático con las fuertes desde hoy.
 - `components/registro/FuerzaFlowPlan.test.js`: carga completa y corta con la precarga, no pisa un borrador, los interruptores solo en sesiones del plan ("Versión corta" debajo de "Con máquinas", prendido si se abrió corta).
 - `utils/weekPlan/versionCorta.test.js`: `aplicarCorta` ida y vuelta, no quita ejercicios con series, respeta "Cambiar" y agregados, combinado con "Con máquinas".
 - `pages/MiSemana.test.js`: días, hechos, hoy, rutina, piernas, caminata, ejercicios y botones, "Cambiar este día", "solo esta semana" y sin términos técnicos.

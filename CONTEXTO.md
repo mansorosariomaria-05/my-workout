@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit 4e39693
+Última actualización: 2026-12-17 · commit a5dbd60
 
 # Contexto técnico — My Workout
 
@@ -290,7 +290,13 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
 - **Respuestas v1** (cuestionario viejo de 10 preguntas): se convierten al leer, sin migrar Firestore (objetivo, días disponibles → semana sugerida con esos días, día de la larga, clases fijas, minutos, lesión de espalda → `evitar.espalda`). Los campos viejos (equipamiento, nivel, plazo, lesiones, etc.) quedan en Firestore sin leerse.
 - Al guardar escribe `data/plan` y el perfil: `diasSemana` (días que no son Descanso ni Extra) y `objetivo` (fuerza → 'Ganar fuerza', musculo → 'Ganar masa muscular', grasa → 'Tonificar', resistencia → 'Mejorar resistencia', salud → 'Bienestar general'; hoy no lo lee ningún cálculo). Ya no escribe `nivel`, `lesiones` ni `lesionesYes`.
 - Preguntas eliminadas el 17/12: objetivos secundarios, plazo, días disponibles, tipo de rutina, nivel, equipamiento, lesiones, actividades fijas y cardio preferido (y antes, la rama de carrera). `utils/lesiones.js` se eliminó.
-- **Semana del plan** (`armarSemana(respuestas, lunes)`, `utils/weekPlan/semana.js`, función pura que todavía no usa ninguna pantalla): de las respuestas arma los 7 días con su fecha y tipo; en cada Gimnasio, la sesión: 2 días de piernas fuertes (el par más separado; plantillas `cadera_traccion` y `rodilla_empuje`, esta con saltos si la semana tiene running) y el resto de piernas suaves (`suave_espalda_hombros` / `suave_pecho_brazos`, alternadas). Con 1 solo gimnasio, la plantilla fuerte alterna por semana. Detalle: `LOGICA_TECNICA.md` sección 27.
+- **Semana del plan** (`armarSemana`, `utils/weekPlan/semana.js`; el armado completo con rutinas es `construirSemana` en `semanasPlan.js`): de las respuestas arma los 7 días con su fecha y tipo; en cada Gimnasio, la sesión:
+  - **Fuertes desde hoy**: 2 días de piernas fuertes (`cadera_traccion` y `rodilla_empuje`, esta con saltos si la semana tiene running), elegidos entre los días de gimnasio desde hoy (y desde `plan.inicio`, si existe) con la regla de siempre (mayor separación, evitar el día antes del running largo, la más temprana). Las fuertes ya hechas esta semana cuentan (con una hecha se elige una sola más, la más separada); los gimnasios que pasaron sin entrenar no cuentan; los días entrenados no cambian. Ej.: gimnasio Lun (pasado, sin entrenar), Jue (hoy), Vie, Sáb → fuertes Jue y Sáb, Vie suave. Vale para el armado automático, "Solo esta semana" / "Cambiar este día" y "Editar mi plan".
+  - **Suaves que se complementan**: al lado de una `rodilla_empuje` (pecho) va `suave_espalda_hombros`; al lado de una `cadera_traccion` (espalda), `suave_pecho_brazos`; dos suaves seguidas, una de cada tipo. Si no se puede todo, lo que manda es que dos días seguidos no tengan el mismo foco de arriba.
+  - Con 1 solo gimnasio, la plantilla fuerte alterna por semana. Detalle: `LOGICA_TECNICA.md` secciones 27, 29 y 30.
+- **Plantillas suaves**: `suave_espalda_hombros` = tracción (P) · abducción · press de hombros (P) · gemelos · deltoides posterior o bíceps · core · elevación lateral · bíceps (sin pecho). `suave_pecho_brazos` = empuje horizontal (P) · aducción (si no hay, abducción) · aperturas o tríceps (P) · curl femoral · bíceps · core · tríceps · elevación lateral (sin espalda).
+- **Sin ejercicios repetidos en la semana**: un ejercicio no aparece en dos sesiones del plan de la misma semana (si un hueco no tiene otro candidato se permite, pero nunca en días seguidos). Los principales de cada plantilla ganan sobre los accesorios de las otras sesiones y no se repiten entre plantillas.
+- **Semanas armadas con las reglas viejas** (sin `reglas: 2`): al abrir la app se rearman una vez desde hoy (sin tocar días pasados ni entrenados, conservando las ediciones de "solo esta semana").
 
 ## Plan de carrera (eliminado)
 
@@ -380,7 +386,7 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 - Series por músculo: músculo = `originalMuscle ?? muscle`; cada ejercicio suma sus series (sin series cargadas, como una rutina recién generada, suma 1). Movilidad no cuenta.
 - Abajo = Glúteos, Isquios, Cuádriceps, Abductores, Aductores, Gemelos · Arriba = Espalda, Pecho, Hombros, Tríceps, Bíceps · Core = Abdominales, Core & Estabilidad.
 - Nombre: "[abajo con más series] y [arriba con más series]". Sin arriba, los dos de abajo; sin abajo, los dos de arriba; un solo músculo, ese solo. Core solo aparece si no hay ningún otro músculo.
-- Empates: el que va primero en `MUSCLE_GROUPS`. Sin ejercicios válidos: "Fuerza".
+- Empates: el que aparece primero en la rutina (la lista de ejercicios). Sin ejercicios válidos: "Fuerza".
 - Dónde se usa: título de la tarjeta del historial y de "Últimas sesiones" de Progreso (`SessionCard`; el subtítulo con la lista de músculos no cambia), "Último entrenamiento" y detalle del día (`WeekCalendar`) en Inicio, el aviso "¿Continuás donde lo dejaste?", el resumen post-guardado (`WorkoutSummary`) y el nombre de la rutina del generador. "Fuerza" como categoría (gráficos, porcentajes por tipo, colores, filtros, `PeriodResume`, `StrengthCard`) no cambia.
 
 ---

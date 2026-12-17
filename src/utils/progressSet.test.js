@@ -167,66 +167,46 @@ describe('integración con getProgressionAdvice (misma doble progresión, bono p
   })
 })
 
-describe('precarga: cantidad base de series (sin las series extra)', () => {
-  it('pirámide: 18×12 / 20×12 / 24×14 / 25×12 (extra) → 20×12 / 24×14 / 25×12', () => {
-    const last = [set(12, 18), set(12, 20), set(14, 24), set(12, 25, { isExtra: true })]
-    expect(selectPreloadSets(last)).toEqual([set(12, 20), set(14, 24), set(12, 25)])
-  })
-
-  it('fijas: 20×10 ×3 / 22.5×8 (extra) → 20×10 / 20×10 / 22.5×8', () => {
-    const last = [set(10, 20), set(10, 20), set(10, 20), set(8, 22.5, { isExtra: true })]
-    expect(selectPreloadSets(last)).toEqual([set(10, 20), set(10, 20), set(8, 22.5)])
-  })
-
-  it('desempate: a igual peso se descarta el de menos reps; a igual peso y reps, el más temprano', () => {
-    expect(selectPreloadSets([set(12, 20), set(10, 20), set(8, 25, { isExtra: true })])).toEqual([set(12, 20), set(8, 25)])
-    const iguales = selectPreloadSets([set(10, 20, { tag: 'a' }), set(10, 20, { tag: 'b' }), set(10, 20, { tag: 'c' }), set(8, 22.5, { isExtra: true })])
-    expect(iguales.map(s => s.tag)).toEqual(['b', 'c', undefined])      // se fue la primera (la más temprana)
-  })
-
-  it('conserva el orden original, ninguna serie precargada lleva isExtra y varias extras descartan varias series', () => {
-    const last = [set(12, 20), set(12, 22, { isExtra: true }), set(12, 24), set(10, 26, { isExtra: true }), set(8, 28)]
-    const r = selectPreloadSets(last)
+describe('precarga: la última sesión tal cual', () => {
+  it('mismas series, pesos y reps; sesiones viejas con isExtra se precargan completas y sin la marca', () => {
+    const vieja = [set(12, 18), set(12, 20), set(14, 24), set(12, 25, { isExtra: true })]
+    expect(selectPreloadSets(vieja)).toEqual([set(12, 18), set(12, 20), set(14, 24), set(12, 25)])
+    const r = selectPreloadSets([set(12, 20), set(12, 22, { isExtra: true }), set(10, 26, { isExtra: true })])
     expect(r).toHaveLength(3)
-    expect(r).toEqual([set(12, 24), set(10, 26), set(8, 28)])
     expect(r.every(s => !('isExtra' in s))).toBe(true)
   })
 
-  it('sesiones antiguas sin isExtra se precargan tal cual; pesos como texto y vacíos no rompen', () => {
-    const vieja = [set(10, 20), set(10, 20), set(10, 20)]
-    expect(selectPreloadSets(vieja)).toEqual(vieja)
-    expect(selectPreloadSets([set(10, '20'), set(10, ''), set(8, '22.5', { isExtra: true })])).toEqual([set(10, '20'), set(8, '22.5')])
+  it('sin isExtra se devuelve igual; pesos como texto y vacíos no rompen', () => {
+    const s = [set(10, 20), set(10, 20), set(10, 20)]
+    expect(selectPreloadSets(s)).toEqual(s)
+    expect(selectPreloadSets([set(10, '20'), set(10, ''), set(8, '22.5', { isExtra: true })])).toEqual([set(10, '20'), set(10, ''), set(8, '22.5')])
     expect(selectPreloadSets([])).toEqual([])
     expect(selectPreloadSets(undefined)).toEqual([])
-  })
-
-  it('si todas las series fueran extra, se precargan todas (sin el flag)', () => {
-    expect(selectPreloadSets([set(10, 20, { isExtra: true }), set(10, 20, { isExtra: true })])).toEqual([set(10, 20), set(10, 20)])
   })
 })
 
 describe('guardado: cleanSetsForSave', () => {
-  it('descarta la serie de progreso pendiente y los flags de interfaz; isExtra se conserva aunque se edite', () => {
+  it('quita los flags de interfaz (_progress, _opt) y no escribe isExtra', () => {
     const sets = [
       set(12, 20, { _suggested: { reps: true } }),
       set(12, 20),
-      { reps: 14, weight: 22, isExtra: true, _opt: 'weight' },            // aceptada
-      { isExtra: true, _pending: true, _opt: 'reps' },                     // pendiente sin tocar
+      { reps: 10, weight: 25, _progress: { weight: { weight: 25, reps: 10 }, reps: { weight: 23, reps: 14 } }, _opt: 'weight' },
+      set(12, 20, { isExtra: true }),                                    // de un borrador viejo
     ]
-    expect(cleanSetsForSave(sets)).toEqual([set(12, 20), set(12, 20), { reps: 14, weight: 22, isExtra: true }])
+    expect(cleanSetsForSave(sets)).toEqual([set(12, 20), set(12, 20), set(10, 25), set(12, 20)])
   })
 
-  it('una fila pendiente descartada no deja series extra: la precarga siguiente es tal cual', () => {
-    const saved = cleanSetsForSave([set(10, 20), set(10, 20), set(10, 20), { isExtra: true, _pending: true }])
-    expect(saved).toHaveLength(3)
-    expect(selectPreloadSets(saved)).toEqual([set(10, 20), set(10, 20), set(10, 20)])
+  it('serie verde sin tocar: se guarda con los valores precargados', () => {
+    const sets = [set(10, 23), set(10, 23), { reps: 10, weight: 23, _progress: { weight: { weight: 25, reps: 8 }, reps: null } }]
+    expect(cleanSetsForSave(sets)).toEqual([set(10, 23), set(10, 23), set(10, 23)])
   })
 
-  it('ciclo completo: la serie extra aceptada se guarda con isExtra y la próxima sesión conserva la cantidad base', () => {
-    const session1 = cleanSetsForSave([set(12, 18), set(12, 20), set(14, 24), { reps: 12, weight: 25, isExtra: true, _opt: 'weight' }])
-    expect(session1.filter(s => s.isExtra)).toHaveLength(1)
-    const preload = selectPreloadSets(session1)
-    expect(preload).toHaveLength(3)
-    expect(preload).toEqual([set(12, 20), set(14, 24), set(12, 25)])
+  it('las filas _pending de borradores viejos (fila de progreso sin tocar) se descartan', () => {
+    expect(cleanSetsForSave([set(10, 20), { isExtra: true, _pending: true, _opt: 'reps' }])).toEqual([set(10, 20)])
+  })
+
+  it('ciclo completo: lo guardado se precarga igual la sesión siguiente (misma cantidad de series)', () => {
+    const saved = cleanSetsForSave([set(12, 17), set(10, 23), { reps: 8, weight: 25, _progress: {}, _opt: 'weight' }])
+    expect(selectPreloadSets(saved)).toEqual([set(12, 17), set(10, 23), set(8, 25)])
   })
 })

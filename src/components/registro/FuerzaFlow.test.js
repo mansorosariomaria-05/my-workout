@@ -60,3 +60,61 @@ describe('FuerzaFlow al montarse', () => {
     expect(db.deleteCustomExercise).not.toHaveBeenCalled()
   })
 })
+
+describe('serie de progreso en el registro: sobre una serie existente, sin filas nuevas', () => {
+  beforeEach(() => { vi.clearAllMocks(); db.getCustomExercises.mockResolvedValue([]) })
+
+  const session = (pairs) => ({ date: '2026-12-01', sets: pairs.map(([weight, reps]) => ({ weight, reps })) })
+  const hookWith = (history) => ({ ...workoutsHook, getLastWeightsForExercise: () => history, getLearnedWeights: () => [23, 25] })
+  const entry = (pairs) => ({ exerciseId: 'glut_01', name: 'Hip Thrust', muscle: 'Glúteos', originalMuscle: 'Glúteos', unit: 'reps',
+    sets: pairs.map(([weight, reps]) => ({ weight, reps })) })
+  const render = (data, hook) => {
+    let changed = null
+    mountEffects.length = 0
+    const html = renderToStaticMarkup(h(FuerzaFlow, {
+      data, onChange: (d) => { changed = d }, profile: {}, workoutsHook: hook, deloadHook: { isActive: false }, onTimerStart: () => {},
+    }))
+    // Algunos efectos de montaje usan el DOM (no existe en Node): se ignoran; el que marca la serie verde no.
+    for (const effect of [...mountEffects]) { try { effect() } catch (e) { if (!/document|window/.test(String(e))) throw e } }
+    return { html, changed }
+  }
+  const rows = (html) => (html.match(/aria-label="Eliminar serie \d+"/g) ?? []).length
+
+  it('escalera 23·23·25: marca en verde la 2ª serie con sus opciones y no agrega filas', () => {
+    const pairs = [[23, 10], [23, 10], [25, 6]]
+    const hook = hookWith([session(pairs)])
+    const data = { exercises: [entry(pairs)], mode: 'libre' }
+    const first = render(data, hook)
+    const sets = first.changed.exercises[0].sets
+    expect(sets).toHaveLength(3)
+    expect(sets.map(s => !!s._progress)).toEqual([false, true, false])
+    expect(sets[1]._progress.weight).toEqual({ weight: 25, reps: 6 })
+    expect(sets[1].weight).toBe(23)                                       // sin tocar: queda con lo precargado
+    expect(first.changed.exercises[0].progressMarked).toBe(true)
+
+    const { html } = render(first.changed, hook)
+    expect(rows(html)).toBe(3)
+    expect((html.match(/data-progress="suggested"/g) ?? []).length).toBe(1)
+    expect(html).toContain('+ peso')
+    expect(html).toContain('+ reps')
+  })
+
+  it('sin sugerencia (la de 25 en 5 reps): ninguna serie verde y el objetivo de la escalera', () => {
+    const pairs = [[23, 10], [23, 10], [25, 5]]
+    const hook = hookWith([session(pairs)])
+    const { html, changed } = render({ exercises: [entry(pairs)], mode: 'libre' }, hook)
+    expect(changed?.exercises?.[0]?.progressMarked).toBeFalsy()
+    expect(rows(html)).toBe(3)
+    expect(html).not.toContain('data-progress')
+    expect(html).toContain('Objetivo: 6 reps en las series de 25')
+  })
+
+  it('si la serie verde ya se borró (progressMarked), la sugerencia no pasa a otra serie', () => {
+    const pairs = [[23, 10], [23, 10], [25, 6]]
+    const hook = hookWith([session(pairs)])
+    const data = { exercises: [{ ...entry([[23, 10], [25, 6]]), progressMarked: true }], mode: 'libre' }
+    const { html, changed } = render(data, hook)
+    expect(changed?.exercises?.[0]?.sets?.some(s => s._progress)).toBeFalsy()
+    expect(html).not.toContain('data-progress')
+  })
+})

@@ -23,11 +23,31 @@ export const REP_RANGES = {
   D: { min: 10, max: 15 },
 }
 
-export function detectPattern(sets) {
-  if (!sets?.length || sets.length < 2) return 'fixed'
-  const ws = sets.map(s => Number(s.weight) || 0)
-  if (ws.every(w => w === ws[0])) return 'fixed'
-  return ws.every((w, i) => i === 0 || w >= ws[i - 1]) ? 'pyramid' : 'fixed'
+const numW = (s) => Number(s?.weight) || 0
+const numR = (s) => Number(s?.reps) || 0
+const avgOf = (arr, fn) => arr.reduce((acc, x) => acc + fn(x), 0) / arr.length
+
+// Series de aproximación: las del PRINCIPIO de la sesión con peso ≤ 80 % del más alto de esa sesión. No cuentan
+// para el progreso ni reciben sugerencia. Devuelve el índice de la primera serie de trabajo (las de trabajo son
+// todas las que siguen). Sin peso cargado no hay aproximación. Ej.: 17·23·23 → 1 (aproximación 17, trabajo 23·23).
+export const APPROACH_RATIO = 0.8
+export function workingSetsStart(sets) {
+  const list = sets ?? []
+  const maxW = Math.max(0, ...list.map(numW))
+  if (maxW <= 0) return 0
+  let k = 0
+  while (k < list.length && numW(list[k]) <= APPROACH_RATIO * maxW) k++
+  return k
+}
+
+// Forma de las series de trabajo:
+//   'fixed'  → todas con el mismo peso;
+//   'ladder' → escalera en curso: de menor a mayor peso y la más pesada no está en todas;
+//   'mixed'  → cualquier otra (p. ej. 25·23·21): se usa el promedio.
+export function workingPattern(working) {
+  const ws = (working ?? []).map(numW)
+  if (ws.length < 2 || ws.every(w => w === ws[0])) return 'fixed'
+  return ws.every((w, i) => i === 0 || w >= ws[i - 1]) ? 'ladder' : 'mixed'
 }
 
 // Fórmula de Epley: estima cuántas reps rendirían a newWeight dado un desempeño previo (prevWeight, prevReps).
@@ -58,31 +78,107 @@ export const SECS_STEP          = 5
 export const SECS_WEIGHT_TARGET = 60
 export const SECS_RESET         = 30
 
-function getSecsAdvice(sessionHistory, learnedWeights, equip, returnState) {
-  const sets1 = sessionHistory[0].sets
-  const avg = (arr, fn) => arr.reduce((s, x) => s + fn(x), 0) / arr.length
-  const avgSecs1      = avg(sets1, s => Number(s.reps) || 0)
-  const currentWeight = avg(sets1, s => Number(s.weight) || 0)
+function getSecsAdvice(sessionHistory, learnedWeights, equip, returnState, level) {
+  const all1 = sessionHistory[0].sets
+  const start1 = workingSetsStart(all1)
+  const sets1 = all1.slice(start1)
+  const avgSecs1      = avgOf(sets1, numR)
+  const currentWeight = avgOf(sets1, numW)
   const returnActive  = !!returnState?.active
   const medicalReturn = returnActive && (returnState.motivo === 'enfermedad' || returnState.motivo === 'lesion')
   const returnMeta    = returnActive ? { returnActive: true, preGapLevel: returnState.preGapLevel } : {}
-  const base = { unit: 'secs', pattern: 'fixed', currentWeight }
+  const base = { unit: 'secs', pattern: 'fixed', currentWeight, workingStart: start1 }
 
   if (avgSecs1 <= 0) return { hasHistory: true, suggest: false, ...base, ...returnMeta }
 
-  const sets2 = sessionHistory[1]?.sets
-  if (currentWeight > 0 && sets2?.length) {
-    const avgSecs2 = avg(sets2, s => Number(s.reps) || 0)
-    const avgWt2   = avg(sets2, s => Number(s.weight) || 0)
+  // La sugerencia va sobre la ÚLTIMA serie (nunca agrega una fila).
+  const withTarget = (advice) => {
+    const setIndex = all1.length - 1
+    const options = progressOptionsForSet({ sets: all1, index: setIndex, advice, level, equip, learnedWeights, unit: 'secs' })
+    return { ...advice, setIndex: options.defaultKey ? setIndex : null, options }
+  }
+
+  const all2 = sessionHistory[1]?.sets
+  if (currentWeight > 0 && all2?.length) {
+    const sets2 = all2.slice(workingSetsStart(all2))
+    const avgSecs2 = avgOf(sets2, numR)
+    const avgWt2   = avgOf(sets2, numW)
     if (Math.abs(currentWeight - avgWt2) < 0.5 && avgSecs1 >= SECS_WEIGHT_TARGET && avgSecs2 >= SECS_WEIGHT_TARGET) {
       let newWeight = getNextWeight(currentWeight, learnedWeights, getEquipCategory(equip))
       if (returnActive && !medicalReturn && returnState.preGapLevel > 0) newWeight = Math.min(newWeight, returnState.preGapLevel)
       if (newWeight > currentWeight) {
-        return { hasHistory: true, suggest: true, suggestType: 'weight_secs', newWeight, resetSecs: SECS_RESET, ...base, ...returnMeta }
+        return withTarget({ hasHistory: true, suggest: true, suggestType: 'weight_secs', newWeight, resetSecs: SECS_RESET, ...base, ...returnMeta })
       }
     }
   }
-  return { hasHistory: true, suggest: true, suggestType: 'secs', addSecs: SECS_STEP, ...base, ...returnMeta }
+  return withTarget({ hasHistory: true, suggest: true, suggestType: 'secs', addSecs: SECS_STEP, ...base, ...returnMeta })
+}
+
+// ─── Opciones de la serie de progreso ([+ peso | + reps]) ──────────────────────────────────────────────
+// REGLA NO NEGOCIABLE: nunca se sugiere un peso menor al de la serie sobre la que se aplica la sugerencia (que en
+// una escalera o en series fijas ya es ≥ la serie anterior). Toda sugerencia es "más peso con reps iguales o
+// menores" o "mismo peso con más reps".
+export const REPS_CAP = 25
+export const REPS_STEP = 2
+
+const round2 = (n) => Math.round(n * 100) / 100
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max)
+
+// buildProgressOptions({ lastSet, level, equip, learnedWeights, unit, advice }): opciones calculadas a partir de
+// UNA serie { reps, weight } (la que recibe la sugerencia).
+//   · '+ peso': getNextWeight(peso de la serie) (en modo regreso, topado en el nivel previo al parate); reps por
+//     Epley entre repsMin y las reps de esa serie. En segundos: vuelve a SECS_RESET (sin pasar los de la serie).
+//   · '+ reps': EXACTAMENTE el mismo peso, reps + 2 (segundos: + 5). Tope REPS_CAP (25) en repeticiones.
+// '+ peso' solo si el peso calculado es estrictamente mayor; sin peso cargado solo hay '+ reps'.
+// → { weight: { weight, reps } | null, reps: { weight, reps } | null, defaultKey: 'weight' | 'reps' | null }
+export function buildProgressOptions({ lastSet, level, equip, learnedWeights = [], unit = 'reps', advice = null } = {}) {
+  const none = { weight: null, reps: null, defaultKey: null }
+  const lastWeight = numW(lastSet)
+  const lastReps = numR(lastSet)
+  if (!(lastReps > 0)) return none
+
+  let weightOpt = null
+  if (lastWeight > 0) {
+    let next = getNextWeight(lastWeight, learnedWeights, getEquipCategory(equip))
+    if (advice?.suggest && advice.useReturnRule && advice.preGapLevel != null) {
+      // Modo regreso: sube hacia el nivel previo al parate, sin pasarlo
+      next = Math.min(advice.preGapLevel, Math.max(next, floorWeight(lastWeight * 1.10, learnedWeights)))
+    }
+    next = round2(next)
+    if (next > lastWeight + 1e-9) {
+      const reps = unit === 'secs'
+        ? Math.min(advice?.resetSecs ?? SECS_RESET, lastReps)
+        : clamp(estimateRepsAtWeight(lastWeight, lastReps, next), (REP_RANGES[level] ?? REP_RANGES.D).min, lastReps)
+      weightOpt = { weight: next, reps }
+    }
+  }
+
+  let repsOpt = null
+  const nextReps = lastReps + (unit === 'secs' ? SECS_STEP : REPS_STEP)
+  if (unit === 'secs' || nextReps <= REPS_CAP) repsOpt = { weight: lastSet.weight ?? '', reps: nextReps }
+
+  const prefersWeight = !!(advice?.suggest && (advice.suggestType === 'weight' || advice.suggestType === 'weight_secs'))
+  const defaultKey = prefersWeight && weightOpt ? 'weight' : repsOpt ? 'reps' : weightOpt ? 'weight' : null
+  return { weight: weightOpt, reps: repsOpt, defaultKey }
+}
+
+// Opciones para la serie `index` de `sets` según el consejo. En una escalera ('ladder'), '+ peso' sube la serie al
+// peso de la siguiente (W') con las reps más bajas que hicieron las series con W'; '+ reps' es mismo peso + 2.
+// En los demás casos, buildProgressOptions sobre esa serie. Se usa con el historial (getProgressionAdvice) y con
+// la serie precargada del registro (que es la misma sesión, salvo una reducción de regreso).
+export function progressOptionsForSet({ sets, index, advice, level, equip, learnedWeights = [], unit = 'reps' }) {
+  const target = sets?.[index]
+  if (!target) return { weight: null, reps: null, defaultKey: null }
+  if (advice?.pattern !== 'ladder') {
+    return buildProgressOptions({ lastSet: target, level, equip, learnedWeights, unit, advice })
+  }
+  const heavyW = numW(sets[index + 1])
+  const heavy = sets.slice(index + 1).filter(s => numW(s) === heavyW)
+  const heavyReps = heavy.length ? Math.min(...heavy.map(numR)) : 0
+  const weightOpt = heavyW > numW(target) + 1e-9 && heavyReps > 0 ? { weight: sets[index + 1].weight, reps: heavyReps } : null
+  const nextReps = numR(target) + REPS_STEP
+  const repsOpt = numR(target) > 0 && nextReps <= REPS_CAP ? { weight: target.weight ?? '', reps: nextReps } : null
+  return { weight: weightOpt, reps: repsOpt, defaultKey: weightOpt ? 'weight' : repsOpt ? 'reps' : null }
 }
 
 // sessionHistory: [{date, sets: [{reps, weight}], fatigue}, ...]
@@ -93,6 +189,8 @@ function getSecsAdvice(sessionHistory, learnedWeights, equip, returnState) {
 // bono de salto) alcanza para sugerir subir, y el techo de la sugerencia es preGapLevel (no se
 // sugiere pasar de largo el peso que se manejaba antes del parate en un solo salto).
 // unit: 'reps' | 'secs' (opcional; si no viene se resuelve con getExerciseUnit por id/nombre).
+// Además del consejo, devuelve `setIndex` (a qué serie de la última sesión —es decir, de la precarga— se aplica la
+// sugerencia; null si no hay) y `options` ({ weight, reps, defaultKey }: los valores de cada opción).
 export function getProgressionAdvice(exerciseId, exerciseName, level, sessionHistory, learnedWeights = [], equip = '', returnState = null, unit = null) {
   // Pliometría y movilidad no tienen progresión: ni serie verde ni sugerencias de subir peso, reps o segundos.
   // La precarga desde el historial no depende de esto.
@@ -104,66 +202,72 @@ export function getProgressionAdvice(exerciseId, exerciseName, level, sessionHis
   }
 
   const exUnit = unit ?? getExerciseUnit({ exerciseId, name: exerciseName })
-  if (exUnit === 'secs') return getSecsAdvice(sessionHistory, learnedWeights, equip, returnState)
+  if (exUnit === 'secs') return getSecsAdvice(sessionHistory, learnedWeights, equip, returnState, level)
 
   const { min: repsMin, max: repsThreshold } = REP_RANGES[level] ?? REP_RANGES.D
-  const pattern = detectPattern(sessionHistory[0].sets)
   const equipCategory = getEquipCategory(equip)
 
-  const sets1 = sessionHistory[0].sets
-  const avg = (arr, fn) => arr.reduce((s, x) => s + fn(x), 0) / arr.length
-
-  // currentWeight se deriva de la sesión más reciente sola: pyramid → peso máximo, fixed → promedio.
-  const currentWeight = pattern === 'pyramid'
-    ? Math.max(0, ...sets1.map(s => Number(s.weight) || 0))
-    : avg(sets1, s => Number(s.weight) || 0)
-
-  const nextWeight = getNextWeight(currentWeight, learnedWeights, equipCategory)
+  // Última sesión: series de aproximación (no cuentan) + series de trabajo.
+  const all1 = sessionHistory[0].sets
+  const workingStart = workingSetsStart(all1)
+  const sets1 = all1.slice(workingStart)
+  const pattern = workingPattern(sets1)
 
   const returnActive  = !!returnState?.active
   const medicalReturn = returnActive && (returnState.motivo === 'enfermedad' || returnState.motivo === 'lesion')
   const useReturnRule = returnActive && !medicalReturn // motivo médico -> regla normal de 2 sesiones, por precaución
-
-  const jumpBonus = useReturnRule ? 0 : getJumpRepBonus(currentWeight, nextWeight)
-  const effectiveThreshold = repsThreshold + jumpBonus
-  const base = { pattern, repsThreshold, repsMin, effectiveThreshold, jumpBonus, nextWeight, useReturnRule }
   const returnMeta = returnActive ? { returnActive: true, preGapLevel: returnState.preGapLevel } : {}
 
+  // La sugerencia se aplica sobre una serie que ya existe (índice en la última sesión = en la precarga).
+  const withTarget = (advice, setIndex) => {
+    const options = progressOptionsForSet({ sets: all1, index: setIndex, advice, level, equip, learnedWeights, unit: 'reps' })
+    return { ...advice, setIndex: options.defaultKey ? setIndex : null, options }
+  }
+
+  // ── Regla 3: escalera en curso (de menor a mayor y la más pesada, W', no está en todas) ──────────────────
+  // Si TODAS las series con W' llegaron al mínimo del rango, se sube a W' la ÚLTIMA serie de trabajo que todavía
+  // tiene menos peso, con las reps más bajas de las series con W'. Alcanza 1 sesión (también fuera del regreso).
+  if (pattern === 'ladder') {
+    const ladderWeight = Math.max(...sets1.map(numW))
+    const heavy = sets1.filter(s => numW(s) === ladderWeight)
+    const base = { pattern, repsThreshold, repsMin, ladderWeight, currentWeight: ladderWeight, useReturnRule, workingStart }
+    if (!heavy.every(s => numR(s) >= repsMin)) return { hasHistory: true, suggest: false, ...base, ...returnMeta }
+    let lighterIdx = sets1.length - 1
+    while (lighterIdx > 0 && numW(sets1[lighterIdx]) >= ladderWeight) lighterIdx--
+    return withTarget({
+      hasHistory: true, suggest: true, suggestType: 'weight', newWeight: ladderWeight,
+      ladderReps: Math.min(...heavy.map(numR)), ...base, ...returnMeta,
+    }, workingStart + lighterIdx)
+  }
+
+  // ── Regla 2 (y 5): doble progresión con el promedio de las series de trabajo ────────────────────────────
+  // Todas con el mismo peso W ('fixed') o sin orden ('mixed', se usa el peso promedio). La sugerencia va en la
+  // ÚLTIMA serie de trabajo.
+  const currentWeight = avgOf(sets1, numW)
+  const nextWeight = getNextWeight(currentWeight, learnedWeights, equipCategory)
+  const jumpBonus = useReturnRule ? 0 : getJumpRepBonus(currentWeight, nextWeight)
+  const effectiveThreshold = repsThreshold + jumpBonus
+  const base = { pattern, repsThreshold, repsMin, effectiveThreshold, jumpBonus, nextWeight, useReturnRule, workingStart }
+  const lastIndex = all1.length - 1
+
+  const avgReps1 = avgOf(sets1, numR)
   let hitThreshold
   if (useReturnRule) {
-    // Modo regreso: 1 sola sesión (la última) alcanza.
-    const lastReps1 = pattern === 'pyramid'
-      ? Number(sets1[sets1.length - 1]?.reps) || 0
-      : avg(sets1, s => Number(s.reps) || 0)
-    hitThreshold = lastReps1 >= effectiveThreshold
+    hitThreshold = avgReps1 >= effectiveThreshold // modo regreso: 1 sola sesión (la última) alcanza
   } else {
-    if (sessionHistory.length < 2 || !sessionHistory[1]?.sets?.length) {
-      return { hasHistory: true, suggest: false, ...base, ...returnMeta }
-    }
-    const sets2 = sessionHistory[1].sets
-    if (pattern === 'pyramid') {
-      const maxW2     = Math.max(0, ...sets2.map(s => Number(s.weight) || 0))
-      const lastReps1 = Number(sets1[sets1.length - 1]?.reps) || 0
-      const lastReps2 = Number(sets2[sets2.length - 1]?.reps) || 0
-      hitThreshold = currentWeight === maxW2 && lastReps1 >= effectiveThreshold && lastReps2 >= effectiveThreshold
-    } else {
-      const avgReps1 = avg(sets1, s => Number(s.reps) || 0)
-      const avgReps2 = avg(sets2, s => Number(s.reps) || 0)
-      const avgWt2   = avg(sets2, s => Number(s.weight) || 0)
-      hitThreshold = Math.abs(currentWeight - avgWt2) < 0.5 && avgReps1 >= effectiveThreshold && avgReps2 >= effectiveThreshold
-    }
+    const all2 = sessionHistory[1]?.sets
+    if (!all2?.length) return { hasHistory: true, suggest: false, ...base, ...returnMeta }
+    const sets2 = all2.slice(workingSetsStart(all2))
+    hitThreshold = Math.abs(currentWeight - avgOf(sets2, numW)) < 0.5
+      && avgReps1 >= effectiveThreshold && avgOf(sets2, numR) >= effectiveThreshold
   }
 
   if (!hitThreshold) return { hasHistory: true, suggest: false, ...base, ...returnMeta }
 
   if (equipCategory === 'bodyweight' && currentWeight === 0) {
-    return {
-      hasHistory: true, suggest: true, pattern,
-      suggestType: 'reps',
-      currentWeight: 0,
-      suggestedReps: repsThreshold + 2,
-      repsThreshold, repsMin, ...returnMeta,
-    }
+    return withTarget({
+      hasHistory: true, suggest: true, suggestType: 'reps', currentWeight: 0, ...base, ...returnMeta,
+    }, lastIndex)
   }
 
   if (currentWeight <= 0) return { hasHistory: true, suggest: false, ...base, ...returnMeta }
@@ -174,11 +278,7 @@ export function getProgressionAdvice(exerciseId, exerciseName, level, sessionHis
     newWeight = Math.min(returnState.preGapLevel, Math.max(nextWeight, floorBased))
   }
 
-  return {
-    hasHistory: true, suggest: true, pattern,
-    suggestType: 'weight',
-    currentWeight,
-    newWeight,
-    ...base, ...returnMeta,
-  }
+  return withTarget({
+    hasHistory: true, suggest: true, suggestType: 'weight', currentWeight, newWeight, ...base, ...returnMeta,
+  }, lastIndex)
 }

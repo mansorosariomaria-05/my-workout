@@ -3,7 +3,7 @@ import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS } from '../../data/exe
 import { isTrainedMuscle, getExerciseTipo } from '../../utils/exerciseTipo'
 import { builtinRoutines } from '../../data/routines'
 import { getRestTimer, getProgressionAdvice } from '../../utils/progression'
-import { buildProgressOptions, resolveProgressValues, selectPreloadSets } from '../../utils/progressSet'
+import { progressOptionsForSet, selectPreloadSets, addCommonSet } from '../../utils/progressSet'
 import {
   generateRoutineDetailed, routineNotices, suggestNextExercise, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock,
   generatorCountOptions, generatedRoutineMuscles, EQUIP_OPTIONS,
@@ -151,87 +151,48 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
   const { sets } = exData
   const currentRestSecs = exData.restSecs ?? restSec
 
-  // ── Serie de progreso (fila verde) ─────────────────────────────────────────────────────────────────────
-  // Reemplaza a la tarjeta "¡Podés superarte!". Cuando corresponde progresar (getProgressionAdvice: misma doble
-  // progresión, modo regreso y bono por salto grande), se agrega UNA fila extra al final con dos opciones
-  // [+ peso | + reps] calculadas a partir de la serie anterior (utils/progressSet.js). Es "pendiente" (_pending)
-  // hasta que el usuario toca una opción o edita un campo; si queda pendiente al guardar, se descarta. Si el
-  // usuario elimina una fila extra, suggestionDismissed evita que vuelva a aparecer en esta sesión (viaja en el
-  // borrador). REGLA: nunca se sugiere un peso menor al de la serie anterior.
-  const dismissed = !!exData.suggestionDismissed
-  const hasExtra  = sets.some(s => s.isExtra)
-  const optionsFor = (i) => buildProgressOptions({
-    lastSet: sets[i - 1], level: ex.level, equip: ex.equip, learnedWeights, unit, advice: progressionAdvice,
-  })
-  const autoOptions = sets.length ? optionsFor(sets.length) : null
-  const shouldAutoAdd = !!progressionAdvice?.suggest && !dismissed && !hasExtra && !!autoOptions?.defaultKey
+  // ── Serie de progreso (serie verde) ────────────────────────────────────────────────────────────────────
+  // La precarga es la última sesión tal cual. Cuando corresponde progresar (getProgressionAdvice: aproximación,
+  // escalera, doble progresión, modo regreso y bono por salto), la sugerencia se aplica sobre la serie que indica
+  // `progressionAdvice.setIndex`: al montar se la marca (_progress = sus opciones [+ peso | + reps], calculadas con
+  // progressOptionsForSet sobre los valores precargados) y se muestra en verde. Nunca se agrega una fila.
+  //   · Tocar una opción aplica sus valores a esa serie (_opt = la elegida). Editarla a mano también vale.
+  //   · Si no se toca, la serie queda (y se guarda) con los valores precargados.
+  //   · Borrarla la borra como a cualquier otra: progressMarked evita que la sugerencia se mueva a otra serie en
+  //     esta sesión (viaja en el borrador; se quita al guardar).
+  // REGLA: nunca se sugiere un peso menor al de la serie.
+  const targetIdx = progressionAdvice?.suggest ? progressionAdvice.setIndex : null
+  const markOptions = targetIdx != null && sets[targetIdx]
+    ? progressOptionsForSet({ sets, index: targetIdx, advice: progressionAdvice, level: ex.level, equip: ex.equip, learnedWeights, unit })
+    : null
+  const shouldMark = !exData.progressMarked && !sets.some(s => s._progress) && !!markOptions?.defaultKey
   useEffect(() => {
-    if (!shouldAutoAdd) return
-    onChange({ ...exData, sets: [...sets, { isExtra: true, _pending: true, _opt: autoOptions.defaultKey }] })
-  }, [shouldAutoAdd]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Filas a mostrar: las pendientes se calculan en vivo a partir de la serie anterior (así nunca quedan por
-  // debajo de ella); una pendiente sin opciones válidas no se muestra.
-  const viewSets = sets.map((s, i) => {
-    const opts = s.isExtra ? optionsFor(i) : null
-    if (!s._pending) return { s, i, values: s, opts, selected: s._opt }
-    const v = resolveProgressValues(opts, s._opt)
-    return v ? { s, i, pending: true, values: { reps: v.reps, weight: v.weight }, opts, selected: v.key } : null
-  }).filter(Boolean)
+    if (!shouldMark) return
+    onChange({
+      ...exData,
+      progressMarked: true,
+      sets: sets.map((s, i) => (i === targetIdx ? { ...s, _progress: { weight: markOptions.weight, reps: markOptions.reps } } : s)),
+    })
+  }, [shouldMark]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateSet = (i, field, val) => {
-    const updated = sets.map((s, idx) => {
-      if (idx !== i) return s
-      let base = s
-      if (s._pending) {
-        const v = resolveProgressValues(optionsFor(i), s._opt)
-        if (!v) return s
-        base = { ...s, reps: v.reps, weight: v.weight, _opt: v.key }
-      }
-      const { _pending, ...rest } = base // editar la acepta: pasa a ser una serie real (sigue en verde)
-      return { ...rest, [field]: val === '' ? '' : Number(val) }
-    })
-    onChange({ ...exData, sets: updated })
+    onChange({ ...exData, sets: sets.map((s, idx) => (idx === i ? { ...s, [field]: val === '' ? '' : Number(val) } : s)) })
   }
 
-  // Tocar una opción acepta la fila (si estaba pendiente) y aplica sus valores
+  // Tocar una opción aplica sus valores a la serie verde (sigue en verde, con la opción marcada).
   const chooseOption = (i, key) => {
-    const o = optionsFor(i)?.[key]
+    const o = sets[i]?._progress?.[key]
     if (!o) return
-    onChange({ ...exData, sets: sets.map((s, idx) => (idx === i ? { reps: o.reps, weight: o.weight, isExtra: true, _opt: key } : s)) })
+    onChange({ ...exData, sets: sets.map((s, idx) => (idx === i ? { ...s, reps: o.reps, weight: o.weight, _opt: key } : s)) })
   }
 
-  // "+ Serie": agrega una fila con el mismo selector, calculada a partir de la última serie existente (incluida una
-  // fila verde ya aceptada), aunque no se cumpla la doble progresión. Se crea ya aceptada. Si hay una fila de
-  // progreso pendiente (calcularía lo mismo), "+ Serie" la acepta en vez de duplicarla.
-  const addSet = () => {
-    const pendingIdx = sets.findIndex(s => s._pending)
-    if (pendingIdx >= 0) {
-      const v = resolveProgressValues(optionsFor(pendingIdx), sets[pendingIdx]._opt)
-      if (v) { chooseOption(pendingIdx, v.key); return }
-    }
-    const base = sets.filter(s => !s._pending)
-    const last = base[base.length - 1]
-    // Sin progresión (pliometría, movilidad): "+ Serie" copia la última tal cual, sin fila verde.
-    if (progressionAdvice?.noProgression) {
-      onChange({ ...exData, sets: [...base, last ? { reps: last.reps ?? '', weight: last.weight ?? 0 } : { reps: 10, weight: 0 }] })
-      return
-    }
-    const v = last ? resolveProgressValues(buildProgressOptions({
-      lastSet: last, level: ex.level, equip: ex.equip, learnedWeights, unit, advice: progressionAdvice,
-    })) : null
-    // Sin opción válida (p. ej. serie vacía): se copia la última tal cual (nunca menos peso)
-    const row = v
-      ? { reps: v.reps, weight: v.weight, isExtra: true, _opt: v.key }
-      : last ? { reps: last.reps ?? 10, weight: last.weight ?? 0, isExtra: true } : { reps: 10, weight: 0 }
-    onChange({ ...exData, sets: [...base, row] })
-  }
+  // "+ Serie": agrega una serie común, copia de la última (mismo peso y reps), sin verde.
+  const addSet = () => onChange({ ...exData, sets: addCommonSet(sets) })
   const removeSet = (i) => {
-    if (viewSets.length <= 1) return
-    const removed = sets[i]
-    onChange({ ...exData, sets: sets.filter((_, idx) => idx !== i), ...(removed?.isExtra ? { suggestionDismissed: true } : {}) })
+    if (sets.length <= 1) return
+    onChange({ ...exData, sets: sets.filter((_, idx) => idx !== i) })
   }
-  const maxWeight = Math.max(0, ...sets.filter(s => !s._pending).map(s => s.weight ?? 0))
+  const maxWeight = Math.max(0, ...sets.map(s => Number(s.weight) || 0))
   const deloadPreview = deloadActive && maxWeight > 0 ? applyDeloadMultiplier(maxWeight, learnedWeights ?? []) : null
 
   const setRestSecs = (secs) => { onChange({ ...exData, restSecs: secs }); setShowPicker(false) }
@@ -288,15 +249,19 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
         <p className="text-app-green-light text-xs mb-2">🔁 Volviendo a tu nivel ({formatKg(progressionAdvice.preGapLevel)})</p>
       )}
       {progressionAdvice?.hasHistory && !progressionAdvice.suggest && !progressionAdvice.noProgression && (
-        progressionAdvice.effectiveThreshold != null ? (
+        progressionAdvice.pattern === 'ladder' ? (
           <p className="text-app-purple-light/60 text-xs mb-2">
-            Objetivo: {progressionAdvice.effectiveThreshold} reps {progressionAdvice.pattern === 'pyramid' ? 'en la última serie' : 'por serie'}
+            Objetivo: {progressionAdvice.repsMin} reps en las series de {formatKg(progressionAdvice.ladderWeight)}
+          </p>
+        ) : progressionAdvice.effectiveThreshold != null ? (
+          <p className="text-app-purple-light/60 text-xs mb-2">
+            Objetivo: {progressionAdvice.effectiveThreshold} reps por serie
           </p>
         ) : (
           <p className="text-app-purple-light/60 text-xs mb-2">✓ Mantené el peso, vas bien.</p>
         )
       )}
-      {progressionAdvice?.hasHistory && progressionAdvice.suggest && !dismissed && !hasExtra && !autoOptions?.defaultKey && (
+      {progressionAdvice?.hasHistory && progressionAdvice.suggest && !exData.progressMarked && !markOptions?.defaultKey && (
         <p className="text-app-purple-light/60 text-xs mb-2">✓ Mantené el peso, vas bien.</p>
       )}
 
@@ -314,25 +279,27 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
           <span className="text-center">{isSecs ? 'Seg' : 'Reps'}</span>
           <span className="text-center">{isSecs ? 'Peso (kg) opc.' : 'Peso (kg)'}</span>
         </div>
-        {viewSets.map(({ s, i, pending, values, opts, selected }) => {
-          const isExtra = !!s.isExtra
-          const inputCls = isExtra
+        {sets.map((s, i) => {
+          const opts = s._progress ?? null
+          const isProgress = !!opts
+          const selected = s._opt
+          const inputCls = isProgress
             ? 'border-app-green-light/50 focus:border-app-green-light'
             : 'border-white/8 focus:border-app-purple/50'
           return (
             <div
               key={i}
-              data-extra={isExtra ? (pending ? 'pending' : 'accepted') : undefined}
-              className={isExtra ? 'rounded-lg border border-app-green-light/40 bg-app-green/10 p-1 space-y-1' : ''}
+              data-progress={isProgress ? (selected ? 'applied' : 'suggested') : undefined}
+              className={isProgress ? 'rounded-lg border border-app-green-light/40 bg-app-green/10 p-1 space-y-1' : ''}
             >
               <div className="grid grid-cols-3 gap-1 items-center">
                 <button
                   onClick={() => removeSet(i)}
                   aria-label={`Eliminar serie ${i + 1}`}
-                  className={`relative bg-app-bg rounded-lg py-2 text-xs font-medium ${isExtra ? 'text-app-green-light' : 'text-app-muted'}`}
+                  className={`relative bg-app-bg rounded-lg py-2 text-xs font-medium ${isProgress ? 'text-app-green-light' : 'text-app-muted'}`}
                 >
                   {i + 1}
-                  {viewSets.length > 1 && (
+                  {sets.length > 1 && (
                     <span
                       aria-hidden="true"
                       className="absolute -top-1 -right-1 flex items-center justify-center rounded-full text-white"
@@ -342,17 +309,17 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
                     </span>
                   )}
                 </button>
-                <input type="number" aria-label={isSecs ? 'Segundos' : 'Repeticiones'} value={values.reps ?? ''} onChange={e => updateSet(i, 'reps', e.target.value)}
+                <input type="number" aria-label={isSecs ? 'Segundos' : 'Repeticiones'} value={s.reps ?? ''} onChange={e => updateSet(i, 'reps', e.target.value)}
                   className={`bg-app-bg border rounded-lg py-2 text-app-text text-sm text-center focus:outline-none ${inputCls}`}
                 />
-                <input type="number" step="0.5" aria-label="Peso en kilos" value={values.weight ?? ''} onChange={e => updateSet(i, 'weight', e.target.value)}
+                <input type="number" step="0.5" aria-label="Peso en kilos" value={s.weight ?? ''} onChange={e => updateSet(i, 'weight', e.target.value)}
                   placeholder={lastSets?.[0]?.weight ?? '0'}
                   className={`bg-app-bg border rounded-lg py-2 text-app-text text-sm text-center focus:outline-none ${inputCls}`}
                 />
               </div>
-              {isExtra && opts?.weight && opts?.reps && (
+              {isProgress && (opts.weight || opts.reps) && (
                 <div className="flex items-center gap-1 px-0.5" role="group" aria-label="Tipo de progresión">
-                  {['weight', 'reps'].map(k => (
+                  {['weight', 'reps'].filter(k => opts[k]).map(k => (
                     <button
                       key={k}
                       type="button"
@@ -369,8 +336,8 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
                   ))}
                 </div>
               )}
-              {pending && (
-                <p className="text-[10px] text-app-green-light/80 px-0.5 leading-tight">Serie de progreso: tocá una opción o editala para sumarla.</p>
+              {isProgress && !selected && (
+                <p className="text-[10px] text-app-green-light/80 px-0.5 leading-tight">Podés progresar en esta serie: tocá una opción para aplicarla.</p>
               )}
             </div>
           )
@@ -522,8 +489,8 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   }
 
   // Precarga = última sesión real tal cual (mismas series, reps y pesos) — sin reducciones
-  // automáticas de ningún tipo (deload, modo regreso). Las sugerencias de progresión son opcionales
-  // y se aplican a mano desde la tarjeta "¡Podés superarte!" en ExerciseCard, nunca acá.
+  // automáticas de ningún tipo (deload, modo regreso). Las sugerencias de progresión son opcionales:
+  // ExerciseCard marca en verde la serie que indica el consejo y se aplican a mano, nunca acá.
   const buildEntry = (ex) => {
     const history = getLastWeightsForExercise(ex.id)
     const unit = getExerciseUnit(ex)
@@ -535,7 +502,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
       return { exerciseId: ex.id, name: ex.name, muscle: ex.muscle, originalMuscle: ex.muscle, unit, sets: setsArr }
     }
 
-    // Series extra (isExtra) de la última sesión: se precarga solo la cantidad base (ver utils/progressSet.js)
+    // Todas las series de la última sesión; la marca isExtra de sesiones viejas se ignora (ver utils/progressSet.js)
     const lastSets = selectPreloadSets(history[0].sets)
     const setsArr  = lastSets.map(s => ({ reps: unit === 'secs' && !Number(s.reps) ? DEFAULT_SECS : (s.reps ?? ''), weight: s.weight ?? '' }))
 

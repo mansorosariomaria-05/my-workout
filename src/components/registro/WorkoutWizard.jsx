@@ -115,14 +115,14 @@ export default function WorkoutWizard({ initialType }) {
     return workoutMuscleGroups(detail.exercises) // "Movilidad" no cuenta como músculo entrenado
   }
 
-  // Limpia flags de UI antes de guardar: _suggested (brillo violeta) por serie y suggestionDismissed
-  // (estado de "ya elegiste/Hoy no" de la tarjeta de sugerencia) por ejercicio — ninguno de los dos
-  // tiene sentido fuera de la sesión en curso.
+  // Limpia flags de UI antes de guardar: por ejercicio, progressMarked (la serie verde ya se marcó en esta
+  // sesión) y suggestionDismissed (de borradores viejos); por serie, los de cleanSetsForSave. Ninguno tiene
+  // sentido fuera de la sesión en curso.
   const stripSuggestedFlags = (exs) =>
-    (exs ?? []).map(({ suggestionDismissed, ...ex }) => ({
+    (exs ?? []).map(({ suggestionDismissed, progressMarked, ...ex }) => ({ // eslint-disable-line no-unused-vars
       ...ex,
       unit: getExerciseUnit(ex), // 'reps' | 'secs' — los segundos se siguen guardando en sets[].reps
-      sets: cleanSetsForSave(ex.sets), // descarta la serie de progreso pendiente y los flags de interfaz; isExtra se conserva
+      sets: cleanSetsForSave(ex.sets), // quita _progress, _opt y los flags viejos; ya no se escribe isExtra
     }))
 
   const sanitizeWorkout = (w) => {

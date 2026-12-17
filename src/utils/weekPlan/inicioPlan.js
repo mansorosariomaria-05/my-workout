@@ -5,7 +5,9 @@ import { REAL_WORKOUT_TYPES } from '../streak.js'
 import { armarSemana } from './semana.js'
 import { DIAS_SEMANA } from './propuesta.js'
 import { addDays } from '../weeks.js'
-import { semanaGuardada, diasDeLaSemana, tipoLabel, idsDeSesion, inicioDelPlan, esPlanificado, lunesDelInicio } from './semanasPlan.js'
+import {
+  semanaGuardada, semanasValidas, diasDeLaSemana, tipoLabel, idsDeSesion, inicioDelPlan, esPlanificado, lunesDelInicio,
+} from './semanasPlan.js'
 
 const LETRAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 const esReal = (w) => REAL_WORKOUT_TYPES.includes(w.type)
@@ -132,17 +134,21 @@ export function anilloSemana({ plan, lunes, workouts = [], diasEntrenados = 0, o
   }
 }
 
-// Mínimo de la racha en la semana del inicio del plan (computeStreak, `minimos`): { [lunes]: planificadas desde el
-// inicio }. Vacío si no hay inicio o si el plan empezó un lunes (esa semana es completa y no cambia nada).
+// Planificadas de cada semana del plan, para el mínimo de la racha y las semanas cumplidas (computeStreak, `minimos`):
+// { [lunes]: planificadas (sin Descanso ni Extra, y en la semana del inicio solo desde el inicio) } de cada semana
+// guardada en data/plan.semanas, más la del inicio si no está guardada. Las semanas sin plan no aparecen (mínimo 3).
 export function minimosRacha(plan) {
   if (!hasSavedAnswers(plan)) return {}
-  const inicio = inicioDelPlan(plan)
-  const lunes = lunesDelInicio(inicio)
-  if (!lunes || lunes === inicio) return {}
-  const dias = diasPlan(plan, lunes, [])
-  return dias ? { [lunes]: dias.filter(esPlanificado).length } : {}
+  const lunesSet = new Set(Object.keys(semanasValidas(plan)))
+  const delInicio = lunesDelInicio(inicioDelPlan(plan))
+  if (delInicio) lunesSet.add(delInicio)
+  const res = {}
+  for (const lunes of [...lunesSet].sort()) {
+    const dias = diasPlan(plan, lunes, [])
+    if (dias) res[lunes] = dias.filter(esPlanificado).length
+  }
+  return res
 }
-
 // Sesiones planificadas de una semana (desde el inicio del plan en la primera): las del anillo, la racha y el resumen
 // semanal. null sin plan.
 export function planificadasSemana(plan, lunes) {

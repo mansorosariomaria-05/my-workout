@@ -430,7 +430,7 @@ export default function Inicio() {
   const { user, settings, profile, updateProfile } = useAuthContext()
   const { plan } = usePlan(user?.uid)
   const navigate = useNavigate()
-  const { workouts, loading, reload, getWeeklyStreak3Plus } = useWorkouts()
+  const { workouts, loading, reload } = useWorkouts()
 
   const { resolveDraft, clearDraft: clearWorkoutInProgress } = useWorkoutDraft()
   const [resumeDraft, setResumeDraft] = useState(null)
@@ -444,12 +444,12 @@ export default function Inicio() {
   const diasSemana = getThisWeekCount(workouts)
   const hoy = getTodayLocal()
   const lunes = getWeekStartLocal()
-  const { total: weeksWith3Plus } = getWeeklyStreak3Plus() // total histórico, memoizado en useWorkouts
-  const { streak, today } = useStreak() // el mismo cálculo que Progreso
+  const { streak, today, cumplidas, fuegoEncendido } = useStreak() // el mismo cálculo que Progreso
   const streakCard = {
     current: streak.current,
     ranking: listStreaks(streak, today).slice(0, 3),
-    total: weeksWith3Plus,
+    total: cumplidas.total,
+    encendido: fuegoEncendido,
   }
   const weeklyGoal = getWeeklyGoal(profile)
   const irA = (a) => navigate(a.path, a.state ? { state: a.state } : undefined)

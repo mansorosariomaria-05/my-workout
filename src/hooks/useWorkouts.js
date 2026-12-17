@@ -2,7 +2,7 @@ import { useContext, useMemo } from 'react'
 import { parseISO } from 'date-fns'
 import { WorkoutsContext } from '../context/WorkoutsContext'
 import { dateToLocal, getTodayLocal } from '../utils/dates'
-import { computeWeeklyStreak3Plus, computeMonthSummary } from '../utils/progressStats'
+import { computeMonthSummary } from '../utils/progressStats'
 import { isTrainedMuscle } from '../utils/exerciseTipo'
 import { compareWorkoutsDesc, exerciseSessions } from '../utils/workoutOrder'
 
@@ -86,18 +86,16 @@ export function useWorkouts() {
     return workouts.filter(w => w.date >= weekStartStr && w.date <= endStr)
   }
 
-  // "Racha semanal 3+" (total de semanas con 3+ días) y resumen del mes en curso (dorso de la tarjeta): la misma
-  // fuente para Inicio y Progreso (utils/progressStats.js). Se memoizan por workouts y por día.
+  // Resumen del mes en curso (dorso de la tarjeta de Progreso), memoizado por workouts y por día. Las "semanas
+  // cumplidas" (dorso de Inicio) están en useStreak: usan el mínimo por semana del plan.
   const today = getTodayLocal()
-  const weeklyStreak = useMemo(() => computeWeeklyStreak3Plus(workouts, today), [workouts, today])
   const monthSummary = useMemo(() => computeMonthSummary(workouts, today), [workouts, today])
-  const getWeeklyStreak3Plus = () => weeklyStreak
   const getMonthSummary = () => monthSummary
 
   return {
     workouts, loading, loadError, saveWorkout,
     getLastWeightsForExercise, getExerciseSessions, getPRForExercise, getLearnedWeights,
     getLastFatigueForExercise, getTrainedMusclesRecovery,
-    getWeekWorkouts, getWeeklyStreak3Plus, getMonthSummary, reload: refresh, forceReload,
+    getWeekWorkouts, getMonthSummary, reload: refresh, forceReload,
   }
 }

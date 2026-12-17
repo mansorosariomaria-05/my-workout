@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   computeRecords, computeMayorProgreso, computeMasTrabajado, computeTotals, getFatigueStatus, pctChange, getWeeklyGoal,
-  groupExercises, computeWeeklyStreak3Plus, computeMonthSummary, formatDaysPerWeek, workoutVolume, durationMinutes,
+  groupExercises, computeSemanasCumplidas, computeMonthSummary, formatDaysPerWeek, workoutVolume, durationMinutes,
 } from './progressStats.js'
 import { addDays, mondayOf } from './weeks.js'
 
@@ -55,8 +55,8 @@ describe('cansancio', () => {
   })
 })
 
-describe('racha semanal 3+ (total de semanas con 3+ días)', () => {
-  const total = (ws, today = TODAY) => computeWeeklyStreak3Plus(desc(ws), today)
+describe('semanas cumplidas (total de semanas que llegaron a su mínimo)', () => {
+  const total = (ws, today = TODAY) => computeSemanasCumplidas(desc(ws), today)
 
   it('cuenta el TOTAL de semanas con 3+ días aunque no sean consecutivas (huecos y parates largos)', () => {
     const ws = [
@@ -104,9 +104,17 @@ describe('racha semanal 3+ (total de semanas con 3+ días)', () => {
     ]
     expect(total(ws).total).toBe(0)
     expect(total([]).total).toBe(0)
-    expect(computeWeeklyStreak3Plus(undefined, TODAY).total).toBe(0)
+    expect(computeSemanasCumplidas(undefined, TODAY).total).toBe(0)
   })
 
+  it('usa el mismo mínimo por semana que la racha: 2 planificadas → 2 días cuentan; 0 planificadas no cuenta', () => {
+    const ws = [...weekDays(M(3), 2), ...weekDays(M(2), 2), ...weekDays(M(1), 3)]
+    expect(computeSemanasCumplidas(desc(ws), TODAY).total).toBe(1)
+    expect(computeSemanasCumplidas(desc(ws), TODAY, { [M(3)]: 2, [M(2)]: 5 }).total).toBe(2)
+    expect(computeSemanasCumplidas(desc(ws), TODAY, { [M(1)]: 0 }).total).toBe(0)
+    const enCurso = computeSemanasCumplidas(desc(weekDays(M(0), 2)), TODAY, { [M(0)]: 2 })
+    expect([enCurso.minDays, enCurso.currentWeekCounts, enCurso.total]).toEqual([2, true, 1])
+  })
 })
 
 describe('resumen del mes (dorso de la tarjeta)', () => {

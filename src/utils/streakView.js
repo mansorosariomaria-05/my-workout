@@ -5,7 +5,9 @@ import { getTodayLocal } from './dates.js'
 import { addDays, mondayOf } from './weeks.js'
 
 // Cuántas semanas completas hacia atrás puede haber ocurrido el corte para avisarlo.
-export const CUT_NOTICE_LOOKBACK = 4
+// El aviso de racha cortada solo vale para un corte de la semana pasada (la en curso nunca corta): así un corte viejo
+// que aparece solo por recalcular el historial con la regla nueva no avisa.
+export const CUT_NOTICE_LOOKBACK = 1
 
 export const formatWeeks = (n) => `${n} ${n === 1 ? 'semana' : 'semanas'}`
 
@@ -43,7 +45,7 @@ export function formatStreakRange(inicio, fin) {
 }
 
 // Aviso de la racha cortada más reciente, o null. No corresponde si:
-//   · el corte no ocurrió en las últimas 4 semanas completas;
+//   · el corte es anterior a la semana pasada (CUT_NOTICE_LOOKBACK = 1);
 //   · ya se vio (ultimoCorteVisto = fecha de fin de esa racha).
 export function getCutNotice({ streak, ultimoCorteVisto, today = getTodayLocal() }) {
   const last = streak?.history?.at(-1)

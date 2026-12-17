@@ -13,13 +13,14 @@ export const STREAK_CARD_HEIGHT = '140px'
 
 // Tarjeta "Racha semanal", compartida por Inicio y Progreso. El frente es el mismo en las dos: el título y 🔥 con las
 // semanas seguidas de la racha en curso (computeStreak), centrados; el dorso lo elige cada pantalla:
-// BestStreaksBack en Inicio y MonthSummaryBack en Progreso.
-export default function WeeklyStreakCard({ current, back, flipLabel, height = STREAK_CARD_HEIGHT }) {
+// BestStreaksBack en Inicio y MonthSummaryBack en Progreso. encendido (useStreak().fuegoEncendido): false mientras la
+// semana en curso no llegó a su mínimo o la racha es 0 → 🔥 gris y con poca opacidad; el número no cambia.
+export default function WeeklyStreakCard({ current, back, flipLabel, height = STREAK_CARD_HEIGHT, encendido = true }) {
   const front = (
     <div className={`${FACE} py-2 px-2.5 items-center justify-center`} style={{ backgroundColor: CARD_BG }}>
       <span className="text-[9px] text-app-muted leading-none">Racha semanal</span>
       <span className="text-4xl font-bold leading-none flex items-center gap-1.5 mt-2" style={{ color: PURPLE }}>
-        <span className="text-3xl">🔥</span>{current}
+        <span className={`text-3xl ${encendido ? '' : 'grayscale opacity-40'}`} data-fuego={encendido ? 'encendido' : 'apagado'}>🔥</span>{current}
       </span>
     </div>
   )
@@ -35,8 +36,8 @@ export default function WeeklyStreakCard({ current, back, flipLabel, height = ST
   )
 }
 
-// Dorso de Inicio: las mejores rachas y el total histórico de semanas con 3+ días.
-// ranking: las 3 primeras de listStreaks() · total: computeWeeklyStreak3Plus().total.
+// Dorso de Inicio: las mejores rachas y el total histórico de semanas cumplidas (mismo mínimo que la racha).
+// ranking: las 3 primeras de listStreaks() · total: computeSemanasCumplidas().total.
 export function BestStreaksBack({ ranking, total }) {
   return (
     <div className={`${FACE} px-2.5 py-1.5`} style={{ backgroundColor: CARD_BG }}>
@@ -61,7 +62,7 @@ export function BestStreaksBack({ ranking, total }) {
             ))}
           </ul>
           <p className="text-[9px] text-app-muted leading-tight border-t border-white/10 pt-1">
-            {formatWeeks(total)} con 3+ días en total
+            {formatWeeks(total)} cumplidas en total
           </p>
         </>
       )}

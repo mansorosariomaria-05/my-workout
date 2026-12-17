@@ -9,7 +9,7 @@ import { SectionTitle } from './ProgressUI'
 // rachas. No depende del selector de período.
 export default function StreakSection() {
   const { getMonthSummary } = useWorkouts()
-  const { streak, today } = useStreak()
+  const { streak, today, fuegoEncendido } = useStreak()
 
   return (
     <div className="space-y-6">
@@ -17,6 +17,7 @@ export default function StreakSection() {
         <SectionTitle>Tu racha</SectionTitle>
         <WeeklyStreakCard
           current={streak.current}
+          encendido={fuegoEncendido}
           flipLabel="Ver el resumen del mes"
           back={<MonthSummaryBack month={getMonthSummary()} />}
         />

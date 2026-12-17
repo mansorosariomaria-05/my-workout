@@ -41,4 +41,12 @@ describe('frente de la tarjeta', () => {
       expect(t).not.toContain('Esta semana podés empezar una nueva')
     }
   })
+
+  it('fuego apagado (gris y poca opacidad) mientras la semana en curso no llega al mínimo; encendido al llegar', () => {
+    const html = (encendido) => renderToStaticMarkup(h(WeeklyStreakCard, { current: 2, back: null, encendido }))
+    expect(html(false)).toMatch(/grayscale opacity-40" data-fuego="apagado">🔥/)
+    expect(html(true)).toContain('data-fuego="encendido"')
+    expect(html(true)).not.toContain('grayscale')
+    expect(text(html(false))).toBe(text(html(true))) // sin texto nuevo: el número igual
+  })
 })

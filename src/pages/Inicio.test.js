@@ -17,7 +17,7 @@ vi.mock('../context/AuthContext', () => ({
 }))
 vi.mock('../hooks/usePlan', () => ({ usePlan: () => ({ plan: estado.plan, loaded: true }) }))
 vi.mock('../hooks/useWorkouts', () => ({
-  useWorkouts: () => ({ workouts: estado.workouts, loading: false, reload: () => {}, getWeeklyStreak3Plus: () => ({ total: 0 }) }),
+  useWorkouts: () => ({ workouts: estado.workouts, loading: false, reload: () => {} }),
 }))
 vi.mock('../context/WorkoutDraftContext', () => ({
   useWorkoutDraft: () => ({ resolveDraft: () => Promise.resolve(null), clearDraft: () => {} }),

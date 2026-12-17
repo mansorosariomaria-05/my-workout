@@ -76,7 +76,7 @@ describe('plan que empieza un lunes', () => {
     const sinInicio = { ...planDesde(null) }
     expect(plan.semanas[LUNES].dias.some(d => d.antesDelPlan)).toBe(false)
     expect(Object.keys(plan.semanas[LUNES].rutinas)).toEqual(Object.keys(sinInicio.semanas[LUNES].rutinas))
-    expect(minimosRacha(plan)).toEqual({})
+    expect(minimosRacha(plan)).toEqual({ [LUNES]: 5 }) // semana completa: mínimo 3
     expect(anilloSemana({ plan, lunes: LUNES }).total).toBe(5)
     expect(planificadasSemana(plan, LUNES)).toBe(5)
   })

@@ -111,14 +111,16 @@ describe('getCutNotice', () => {
     expect(notice({ ultimoCorteVisto: '2025-01-05' })).not.toBeNull()
   })
 
-  it('no aparece si el corte fue hace más de 4 semanas completas', () => {
-    expect(notice({ today: addDays(monday(7), 6) })).not.toBeNull() // el corte es la 4ª semana hacia atrás
-    expect(notice({ today: monday(8) })).toBeNull()
+  it('solo avisa un corte de la semana pasada: uno más viejo (por ejemplo, del recálculo) no', () => {
+    expect(notice({ today: addDays(monday(4), 6) })).not.toBeNull() // el corte fue la semana pasada
+    expect(notice({ today: monday(5) })).toBeNull()
   })
 
-  it('cuenta la fecha del corte, no la del fin de la racha', () => {
-    const long = [...good(3), 1, 1, 1, 1, 0] // 4 semanas neutras antes de la vacía
-    expect(getCutNotice({ streak: streakOf(long), today: todayAfter(long) })).not.toBeNull()
+  it('una semana de 1 o 2 días también corta y avisa', () => {
+    for (const dias of [1, 2]) {
+      const w = [...good(3), dias]
+      expect(getCutNotice({ streak: streakOf(w), today: todayAfter(w) })).toMatchObject({ semanas: 3 })
+    }
   })
 
   it('sin rachas cortadas no avisa', () => {

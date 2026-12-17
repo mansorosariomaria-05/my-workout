@@ -11,7 +11,7 @@
 
 import { compareWorkoutsAsc } from './workoutOrder.js'
 import { exercises as DEFAULT_CATALOG, canonicalExerciseId } from '../data/exercises.js'
-import { REAL_WORKOUT_TYPES, STREAK_MIN_DAYS } from './streak.js'
+import { REAL_WORKOUT_TYPES, diasPorSemana, minimoSemana } from './streak.js'
 import { getExerciseUnit } from './exerciseUnit.js'
 import { getSessionDurationSeconds } from './sessionDuration.js'
 import { getEffectiveDurationSeconds } from './cardio.js'
@@ -242,25 +242,24 @@ export function computeTotals(workouts, today = getTodayLocal()) {
   }
 }
 
-// ─── Racha semanal 3+ ────────────────────────────────────────────────────────
+// ─── Semanas cumplidas ───────────────────────────────────────────────────────
 
-// "Racha semanal 3+": cantidad TOTAL de semanas (lunes a domingo) de todo el historial con 3 o más días
-// DISTINTOS de entrenamiento real. No exige semanas consecutivas y nunca baja (un parate largo no la reinicia).
-// La semana en curso suma apenas alcanza 3 días. Reemplaza a la racha de semanas consecutivas.
-export function computeWeeklyStreak3Plus(workouts, today = getTodayLocal()) {
-  const weeks = new Map()
-  realWorkouts(workouts, today).forEach(w => {
-    const mon = mondayOf(w.date)
-    if (!weeks.has(mon)) weeks.set(mon, new Set())
-    weeks.get(mon).add(w.date)
-  })
+// "Semanas cumplidas": cantidad TOTAL de semanas (lunes a domingo) de todo el historial que llegaron a su mínimo
+// (minimoSemana: el menor entre 3 y las planificadas del plan guardado; 3 sin plan), el mismo criterio que la racha.
+// No exige semanas consecutivas y nunca baja por un parate. Una semana con mínimo 0 (sin planificadas) no cuenta.
+// La semana en curso suma apenas llega a su mínimo. minimos: { lunes: planificadas } (minimosRacha).
+export function computeSemanasCumplidas(workouts, today = getTodayLocal(), minimos = {}) {
+  const weeks = diasPorSemana(workouts, today)
   let total = 0
-  weeks.forEach(days => { if (days.size >= STREAK_MIN_DAYS) total += 1 })
+  weeks.forEach((days, mon) => {
+    const minimo = minimoSemana(minimos, mon)
+    if (minimo > 0 && days.size >= minimo) total += 1
+  })
   const currentWeekStart = mondayOf(today)
   const currentWeekDays = weeks.get(currentWeekStart)?.size ?? 0
-  return { total, minDays: STREAK_MIN_DAYS, currentWeekStart, currentWeekDays, currentWeekCounts: currentWeekDays >= STREAK_MIN_DAYS }
+  const minDays = minimoSemana(minimos, currentWeekStart)
+  return { total, minDays, currentWeekStart, currentWeekDays, currentWeekCounts: currentWeekDays >= minDays }
 }
-
 // Reparte 100 entre las categorías con el método del resto mayor (los porcentajes enteros suman exactamente
 // 100). Desempate: mayor resto, luego mayor cantidad, luego el orden recibido.
 export function percentagesSummingTo100(entries) {

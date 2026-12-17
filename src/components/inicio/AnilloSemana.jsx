@@ -66,6 +66,7 @@ export default function AnilloSemana({ anillo, streakCard }) {
       <div className="flex-1 min-w-0">
         <WeeklyStreakCard
           current={streakCard.current}
+          encendido={streakCard.encendido ?? true}
           flipLabel="Ver tus mejores rachas"
           back={<BestStreaksBack ranking={streakCard.ranking} total={streakCard.total} />}
           height={STATS_CARD_HEIGHT}

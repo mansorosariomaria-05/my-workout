@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit ab808b2
+Última actualización: 2026-12-17 · commit 2a1a02d
 
 # Lógica Técnica — My Workout
 
@@ -488,31 +488,32 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 
 ## 16. Racha y avisos de Inicio
 
-- **`computeStreak(workouts, semanasJustificadas = {}, today, minimos = {})`** (`utils/streak.js`, vía `hooks/useStreak.js`). Recorre las semanas desde el primer workout real:
-  - **3+ días distintos**: +1 (`STREAK_MIN_DAYS = 3`, independiente de `diasSemana`).
-  - **Semana del inicio del plan** (`minimos = { [lunes]: planificadas }`, de `minimosRacha(plan)` en `inicioPlan.js`; `useStreak` lo arma con `usePlan`): el mínimo de esa semana es `min(3, planificadas desde el inicio)`; los días entrenados antes del inicio cuentan igual. Con 0 planificadas la semana es neutra (no suma ni corta). Si el plan empezó un lunes, `minimos` queda vacío y nada cambia.
-  - **1–2 días**: neutra; cierra el bloque de semanas vacías.
-  - **0 días, justificada** (`viaje`, `enfermedad` o `lesion` en `semanasJustificadas`): neutra, hasta 3 por bloque de vacías consecutivas.
-  - **0 días sin justificar, `otro` o la 4.ª justificada**: corta (`current = 0`; la racha pasa a `history` si era ≥ 1).
-  - La semana en curso nunca cuenta como vacía. Las fechas futuras se ignoran.
+- **`computeStreak(workouts, semanasJustificadas = {}, today, minimos = {})`** (`utils/streak.js`, vía `hooks/useStreak.js`). Recorre las semanas desde la del primer workout real hasta la en curso, con los días distintos de entrenamiento real de cada una (`diasPorSemana`):
+  - **Mínimo de la semana** (`minimoSemana(minimos, lunes)`): `min(3, planificadas)` si `minimos[lunes]` existe; si no, 3 (`STREAK_MIN_DAYS`). `minimos` = `minimosRacha(plan)` (`inicioPlan.js`): las planificadas (sin Descanso ni Extra, con las ediciones; en la semana del inicio, solo desde el inicio) de cada semana guardada en `data/plan.semanas`, más la del inicio si no está guardada. `useStreak` lo arma con `usePlan`. Sin ese dato, mínimo 3 en todas.
+  - **Mínimo 0** (semana del plan sin planificadas): neutra, no suma ni corta.
+  - **Días ≥ mínimo**: +1 y reinicia la cuenta de justificadas.
+  - **Días < mínimo** (0, 1 o 2): corta (`current = 0`; la racha pasa a `history` si era ≥ 1). Ya no hay semanas neutras de 1 o 2 días.
+  - **Justificada** (`viaje`, `enfermedad` o `lesion` en `semanasJustificadas`, solo las guardadas antes: la app ya no pide motivos): no corta, hasta 3 seguidas; la 4.ª corta (`motivo: 'cuarta_justificada'`); `otro` no justifica.
+  - **Semana en curso**: nunca corta; suma recién al llegar a su mínimo. Las fechas futuras se ignoran.
+  - Todo el historial se recalcula con la regla (no hay nada guardado): el récord puede bajar, porque una racha vieja que pasaba por semanas de 1 o 2 días (antes neutras) ahora se corta ahí.
   - Devuelve `{ current, record, history[{ inicio, fin, semanas, corte, motivo }], currentInicio, currentFin }`.
-  - Los motivos ya no se piden: toda semana vacía nueva corta.
+- **`semanaEnCurso(workouts, today, minimos)`**: `{ lunes, dias, minimo, cumplida }`. `useStreak` devuelve `fuegoEncendido = current > 0 && cumplida` (y `cumplidas` = `computeSemanasCumplidas`).
 - **`listStreaks(streak, today)`** (`utils/streakView.js`): las cortadas + la en curso (si `current ≥ 1`), por semanas desc; en empate, la más reciente. Lo usan el dorso de Inicio (top 3) y el podio de Progreso.
 - **`getStreakMessage`**:
   - `current === record`: "Estás en tu mejor racha…".
   - `0 < current < record`: "Tu récord es de X semanas. Estás a N de igualarlo."
   - `current === 0`: "Ya lograste X semanas seguidas…".
 - **Tarjeta "Racha semanal"** (`WeeklyStreakCard`, 140 px = `STREAK_CARD_HEIGHT`):
-  - Frente (igual en Inicio y Progreso): "Racha semanal" + `🔥 current`, centrados, sin texto debajo. El récord se ve en el dorso de Inicio ("Tus mejores rachas") y, en Progreso, en el historial de rachas.
-  - Dorso en Inicio (`BestStreaksBack`): las 3 mejores rachas + "{total} semanas con 3+ días en total".
+  - Frente (igual en Inicio y Progreso): "Racha semanal" + `🔥 current`, centrados, sin texto debajo. **Fuego apagado** (`encendido={fuegoEncendido}`): mientras la semana en curso no llegó a su mínimo, o con racha 0, el 🔥 lleva `grayscale opacity-40` (`data-fuego="apagado"`); el número es el mismo. El récord se ve en el dorso de Inicio ("Tus mejores rachas") y, en Progreso, en el historial de rachas.
+  - Dorso en Inicio (`BestStreaksBack`): las 3 mejores rachas + "{total} semanas cumplidas en total".
   - Dorso en Progreso (`MonthSummaryBack`): `computeMonthSummary`.
-- **`computeWeeklyStreak3Plus(workouts, today)`** (`progressStats`): total histórico de semanas con 3+ días. No es consecutivo, nunca baja y la semana en curso suma al llegar a 3.
+- **`computeSemanasCumplidas(workouts, today, minimos)`** (`progressStats`; antes `computeWeeklyStreak3Plus`, en `useWorkouts`; ahora lo calcula `useStreak`): total histórico de semanas que llegaron a su mínimo (`minimoSemana`, el mismo de la racha; mínimo 0 no cuenta). No es consecutivo, nunca baja por un parate y la semana en curso suma al llegar a su mínimo. Devuelve también `minDays`, `currentWeekDays` y `currentWeekCounts` de la semana en curso.
 - **`computeMonthSummary`**:
   - Días por semana = días distintos del mes / (día del mes / 7), con 1 decimal.
   - % por tipo sobre workouts, repartido por resto mayor para que sume 100.
   - "Otros" aparece solo si existe.
   - Mes vacío → `empty`.
-- **Aviso de racha cortada** (`getCutNotice`): sobre la racha cortada más reciente, si su `corte` cae dentro de las últimas 4 semanas completas (`CUT_NOTICE_LOOKBACK`) y `fin !== profile.ultimoCorteVisto`. Al cerrarlo se guarda `ultimoCorteVisto = fin`.
+- **Aviso de racha cortada** (`getCutNotice`): sobre la racha cortada más reciente, si su `corte` es la semana pasada (`CUT_NOTICE_LOOKBACK = 1`; la en curso nunca corta) y `fin !== profile.ultimoCorteVisto`. Una semana de 1 o 2 días también corta y avisa; un corte más viejo, que aparece solo por recalcular el historial con la regla nueva, no avisa. Al cerrarlo se guarda `ultimoCorteVisto = fin`.
 - **Cola de avisos** (`utils/homeNotices.js`):
   - Prioridad: racha cortada > inactividad > resumen semanal (el borrador en curso ya no es modal: va como aviso debajo del saludo; `draft` queda en el orden de `NOTICE_ORDER` pero el Inicio lo pasa siempre en `false`) (lunes, `weekly_summary_{lunes}` al mostrarse).
   - Uno por vez; cada uno como máximo una vez por carga de la app.

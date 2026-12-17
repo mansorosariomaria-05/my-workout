@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit ab808b2
+Última actualización: 2026-12-17 · commit 2a1a02d
 
 # Contexto técnico — My Workout
 
@@ -476,11 +476,16 @@ El historial se recarga al volver la app a primer plano y al cambiar el día (ch
 
 ## Racha
 
-- **Racha semanal** (`computeStreak` en `utils/streak.js`, vía `useStreak`): cuenta semanas lunes–domingo con 3+ días distintos de entrenamiento real (`REAL_WORKOUT_TYPES`: fuerza, cardio, clase, tabata). En la semana del inicio del plan (si no empezó un lunes) el mínimo es el menor entre 3 y las sesiones planificadas desde el inicio; con 0 planificadas, esa semana es neutra.
-  - Las semanas de 1-2 días son neutras.
-  - La primera semana vacía sin justificar la corta. `semanasJustificadas` (legacy) puede volver neutras hasta 3 semanas vacías por bloque.
+- **Racha semanal** (`computeStreak` en `utils/streak.js`, vía `useStreak`): semanas lunes–domingo seguidas que llegaron a su mínimo. Días que cuentan: días distintos con entrenamiento real (`REAL_WORKOUT_TYPES`: fuerza, cardio, clase, tabata).
+  - **Mínimo de cada semana**: el menor entre 3 y las sesiones planificadas de esa semana en `data/plan.semanas` (sin la extra; en la semana del inicio, solo desde el inicio). Sin plan guardado para esa semana, 3. Con 0 planificadas, la semana es neutra (no suma ni corta).
+  - Días ≥ mínimo: suma 1. Días < mínimo (0, 1 o 2): corta. Ya no hay semanas neutras de 1 o 2 días.
+  - Justificadas guardadas en `profile.semanasJustificadas` (viaje, enfermedad, lesión; 'otro' no): no cortan, hasta 3 seguidas.
+  - La semana en curso nunca corta y suma recién cuando llega a su mínimo.
+  - Se recalcula todo el historial con esta regla (current, record e historial): el récord puede bajar, porque las rachas viejas que se sostenían con semanas de 1 o 2 días ahora se cortan ahí.
+  - **Fuego apagado**: en la tarjeta (Inicio y Progreso), el 🔥 se ve gris y con poca opacidad mientras la semana en curso no llegó a su mínimo, y también con racha 0; el número no cambia y no hay texto nuevo.
+  - **Aviso de racha cortada**: solo por un corte de la semana pasada (un corte más viejo, que aparece solo por el recálculo, no avisa).
   - Devuelve `{ current, record, history, currentInicio, currentFin }`. La usan Inicio, Progreso y el aviso de racha cortada.
-- **Semanas 3+ en total** (`computeWeeklyStreak3Plus`, progressStats): total histórico, no consecutivo. Se muestra en el dorso de la tarjeta de Inicio.
+- **Semanas cumplidas** (`computeSemanasCumplidas`, progressStats; antes `computeWeeklyStreak3Plus`): total histórico, no consecutivo, de semanas que llegaron a su mínimo (el mismo de la racha). Se muestra en el dorso de la tarjeta de Inicio ("N semanas cumplidas en total").
 - **Logros y medallas semanales**: eliminados el 2026-12-14 (vitrina, medallas, tarjeta de Progreso y chequeo al guardar). De ese código se conservó la rotación semanal determinista en `utils/weekRotation.js`.
 
 ---

@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit 79952c0
+Última actualización: 2026-12-17 · commit 644455d
 
 # Lógica Técnica — My Workout
 
@@ -516,7 +516,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   - `0 < current < record`: "Tu récord es de X semanas. Estás a N de igualarlo."
   - `current === 0`: "Ya lograste X semanas seguidas…".
 - **Tarjeta "Racha semanal"** (`WeeklyStreakCard`, 140 px = `STREAK_CARD_HEIGHT`):
-  - Frente: `🔥 current`, "Récord: N" / "¡Es tu récord!" / "Esta semana podés empezar una nueva".
+  - Frente (igual en Inicio y Progreso): "Racha semanal" + `🔥 current`, centrados, sin texto debajo. El récord se ve en el dorso de Inicio ("Tus mejores rachas") y, en Progreso, en el historial de rachas.
   - Dorso en Inicio (`BestStreaksBack`): las 3 mejores rachas + "{total} semanas con 3+ días en total".
   - Dorso en Progreso (`MonthSummaryBack`): `computeMonthSummary`.
 - **`computeWeeklyStreak3Plus(workouts, today)`** (`progressStats`): total histórico de semanas con 3+ días. No es consecutivo, nunca baja y la semana en curso suma al llegar a 3.

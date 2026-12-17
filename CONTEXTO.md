@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit 79952c0
+Última actualización: 2026-12-17 · commit 644455d
 
 # Contexto técnico — My Workout
 
@@ -383,7 +383,7 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 Orden de arriba hacia abajo:
 1. **HeroPortada** (120 px).
 2. Banner "Semana de descarga activa" (si `settings.deloadActive`).
-3. **StatsCards**: 2 tarjetas de 140 px. La primera es "Esta semana", un anillo de días entrenados que se llena con `diasSemana`; la segunda es "Racha semanal" (FlipCard, dorso "Tus mejores rachas").
+3. **StatsCards**: 2 tarjetas de 140 px. La primera es "Esta semana", un anillo de días entrenados que se llena con `diasSemana`; la segunda es "Racha semanal" (FlipCard; frente: "Racha semanal" + 🔥 con el número, sin texto debajo; dorso "Tus mejores rachas", donde se ve el récord).
 4. Banner de los lunes "Entrenaste el sábado…" (si hubo entrenamiento real el sábado; una vez por semana).
 5. **PlanCard** (una fila, `mx-4`, dentro de un `mb-2`; `estadoTarjetaPlan`):
    - Sin respuestas: "Generar plan" + "Contanos tu objetivo y armamos tu semana" → cuestionario.
@@ -443,7 +443,7 @@ Caché por día en `daily_suggestion_{uid}`. Con cardio o descanso, el botón "R
      - Cardio: "Ver cardio" → `/progreso/running`.
      - Bienestar: esfuerzo percibido, `BodyBlock`.
   5. **Desde el inicio**.
-  6. **Rachas** (tarjeta + ranking con podio).
+  6. **Rachas** (tarjeta con el mismo frente que Inicio, "Racha semanal" + 🔥 con el número, y dorso "Este mes"; + ranking con podio).
   7. **Resumen del período**: su "Mejoraste en N ejercicios" usa el mismo conteo que la tarjeta Fuerza.
   8. **Últimas 5 sesiones**.
 - **Running** (`/progreso/running`, `computeRunningDetail`):

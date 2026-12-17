@@ -2,16 +2,7 @@ import { getNextWeight, getEquipCategory, floorWeight } from './weights.js'
 import { getExerciseUnit } from './exerciseUnit.js'
 import { hasProgression } from './exerciseTipo.js'
 
-export const OBJETIVO_PARAMS = {
-  'Tonificar':           { sets: 3, repsMin: 12, repsMax: 15, restSec: 75 },
-  'Ganar masa muscular': { sets: 4, repsMin: 8,  repsMax: 12, restSec: 105 },
-  'Ganar fuerza':        { sets: 4, repsMin: 4,  repsMax: 6,  restSec: 210 },
-  'Mejorar resistencia': { sets: 3, repsMin: 15, repsMax: 20, restSec: 52 },
-  'Bienestar general':   { sets: 3, repsMin: 10, repsMax: 15, restSec: 75 },
-}
-
-export const getRestTimer = (objetivo) =>
-  OBJETIVO_PARAMS[objetivo]?.restSec ?? 90
+// El descanso entre series ya no depende del objetivo: lo decide utils/superseries.js (descansoPorDefecto).
 
 // ─── Doble progresión ─────────────────────────────────────────────────────────
 

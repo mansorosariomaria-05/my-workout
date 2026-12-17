@@ -9,6 +9,8 @@ import {
 } from '../../utils/routineGenerator'
 import { nombreSesion } from '../../utils/sessionName'
 import { useAuthContext } from '../../context/AuthContext'
+import { usePlan } from '../../hooks/usePlan'
+import { normalizeRespuestas } from '../../utils/planAnswers'
 import { useWorkoutDraft } from '../../context/WorkoutDraftContext'
 import { saveCustomRoutine } from '../../services/db'
 import Button from '../ui/Button'
@@ -17,6 +19,9 @@ import Card from '../ui/Card'
 export default function GeneradorTab({ workouts }) {
   const { user } = useAuthContext()
   const { setDraft } = useWorkoutDraft()
+  // "Peso en la espalda baja" del plan guardado (evitar.espalda): el generador saca los cargaLumbar.
+  const { plan } = usePlan(user?.uid)
+  const evitarEspalda = normalizeRespuestas(plan?.respuestas).evitar.espalda
   const navigate = useNavigate()
   const [selectedMuscles, setSelectedMuscles] = useState([])
   const [selectedBlocks, setSelectedBlocks]   = useState([])
@@ -59,7 +64,7 @@ export default function GeneradorTab({ workouts }) {
   const generate = (regenerate = false) => {
     if (!selectedMuscles.length && !selectedBlocks.length) return
 
-    const result = generateRoutineDetailed({ muscles: selectedMuscles, blocks: selectedBlocks, count, equip, workouts, regenerate })
+    const result = generateRoutineDetailed({ muscles: selectedMuscles, blocks: selectedBlocks, count, equip, workouts, regenerate, evitarEspalda })
     const ordered = result.exercises
     setNotices(routineNotices(result, equip))
 

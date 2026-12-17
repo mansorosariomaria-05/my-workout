@@ -2,7 +2,10 @@ import { useState, useEffect, useRef } from 'react'
 import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS } from '../../data/exercises'
 import { isTrainedMuscle, getExerciseTipo } from '../../utils/exerciseTipo'
 import { builtinRoutines } from '../../data/routines'
-import { getRestTimer, getProgressionAdvice } from '../../utils/progression'
+import { getProgressionAdvice } from '../../utils/progression'
+import { armarGrupos, descansoPorDefecto, TEXTO_PAR } from '../../utils/superseries'
+import { normalizeRespuestas } from '../../utils/planAnswers'
+import { usePlan } from '../../hooks/usePlan'
 import { progressOptionsForSet, selectPreloadSets, addCommonSet } from '../../utils/progressSet'
 import {
   generateRoutineDetailed, routineNotices, suggestNextExercise, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock,
@@ -149,6 +152,8 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
   const [restRunning, setRestRunning]       = useState(false)
   const [showHistory, setShowHistory]       = useState(false)
   const { sets } = exData
+  // Descanso: el elegido a mano (restSecs) o el de superseries.js (null = primero de un par: sin timer, se pasa
+  // directo al otro ejercicio; con ✏️ se puede poner uno igual).
   const currentRestSecs = exData.restSecs ?? restSec
 
   // ── Serie de progreso (serie verde) ────────────────────────────────────────────────────────────────────
@@ -349,14 +354,20 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
           + Serie
         </button>
         <div className="flex-1 flex gap-1">
-          <button
-            onClick={() => { if (!restRunning) { setRestRunning(true); setShowPicker(false) } }}
-            className={`flex-1 py-2 rounded-xl text-xs border transition-all ${
-              restRunning ? 'bg-app-bg border-white/5 text-app-muted/40 cursor-default' : 'bg-app-purple/20 text-app-purple-light border-app-purple/20'
-            }`}
-          >
-            ⏱ {Math.floor(currentRestSecs / 60)}:{String(currentRestSecs % 60).padStart(2, '0')}
-          </button>
+          {currentRestSecs == null ? (
+            <span className="flex-1 py-2 px-1 rounded-xl text-[11px] text-center border border-white/5 bg-app-bg text-app-muted/70 min-w-0 break-words">
+              Pasá al siguiente
+            </span>
+          ) : (
+            <button
+              onClick={() => { if (!restRunning) { setRestRunning(true); setShowPicker(false) } }}
+              className={`flex-1 py-2 rounded-xl text-xs border transition-all ${
+                restRunning ? 'bg-app-bg border-white/5 text-app-muted/40 cursor-default' : 'bg-app-purple/20 text-app-purple-light border-app-purple/20'
+              }`}
+            >
+              ⏱ {Math.floor(currentRestSecs / 60)}:{String(currentRestSecs % 60).padStart(2, '0')}
+            </button>
+          )}
           <button onClick={() => { setShowPicker(p => !p); setRestRunning(false) }}
             className="px-2.5 py-2 rounded-xl bg-app-bg border border-white/8 text-app-muted text-xs"
           >✏️</button>
@@ -375,7 +386,7 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
         </div>
       )}
 
-      {restRunning && (
+      {restRunning && currentRestSecs != null && (
         <InlineRestTimer totalSec={currentRestSecs} onDone={() => setRestRunning(false)} onSkip={() => setRestRunning(false)} />
       )}
 
@@ -441,10 +452,13 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     return () => { cancelled = true }
   }, [user?.uid])
 
-  const objetivo = profile?.objetivo ?? 'Bienestar general'
-  const restSec  = getRestTimer(objetivo)
+  // "Peso en la espalda baja" del plan guardado (evitar.espalda): el generador y la sugerencia sacan los cargaLumbar.
+  const { plan } = usePlan(user?.uid)
+  const evitarEspalda = normalizeRespuestas(plan?.respuestas).evitar.espalda
 
   const exerciseList = data.exercises ?? []
+  // Pares (superseries.js): se recalculan con cada cambio de la lista (agregar, quitar, cambiar o reordenar).
+  const grupos = armarGrupos(exerciseList)
 
   // Recently trained muscles (48h)
   const recentMuscles = new Set()
@@ -528,13 +542,13 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   }
 
   const handleSuggest = () => {
-    const result = suggestNextExercise({ muscles: selectedMuscles, currentExercises: exerciseList, workouts, excludeIds: [] })
+    const result = suggestNextExercise({ muscles: selectedMuscles, currentExercises: exerciseList, workouts, excludeIds: [], evitarEspalda })
     setSuggestExcludeIds(result ? [result.exercise.id] : [])
     setSuggestion(result ?? 'empty')
   }
 
   const handleSuggestAnother = () => {
-    const result = suggestNextExercise({ muscles: selectedMuscles, currentExercises: exerciseList, workouts, excludeIds: suggestExcludeIds })
+    const result = suggestNextExercise({ muscles: selectedMuscles, currentExercises: exerciseList, workouts, excludeIds: suggestExcludeIds, evitarEspalda })
     if (result) {
       setSuggestExcludeIds(prev => [...prev, result.exercise.id])
       setSuggestion(result)
@@ -664,7 +678,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
 
   const generateForFlow = (regenerate = false) => {
     if (!genMuscles.length && !genBlocks.length) return
-    const result = generateRoutineDetailed({ muscles: genMuscles, blocks: genBlocks, count: genCount, equip: genEquip, workouts, regenerate })
+    const result = generateRoutineDetailed({ muscles: genMuscles, blocks: genBlocks, count: genCount, equip: genEquip, workouts, regenerate, evitarEspalda })
     const ordered = result.exercises
     setGenNotices(routineNotices(result, genEquip))
     setGenGenerated({
@@ -688,6 +702,42 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     setGenGenerated(null)
     onChange({ ...data, exercises: exs, mode: 'libre', selectedMuscles: genGenerated.muscles ?? [] })
     onTimerStart?.()
+  }
+
+  // Tarjeta del ejercicio en la posición i, con su descanso por defecto (superseries.js: suelto 120/75 s según nivel;
+  // en un par, el primero sin timer y el segundo 120/75 s).
+  const renderExerciseCard = (i) => {
+    const entry = exerciseList[i]
+    const ex = exercises.find(e => e.id === entry.exerciseId)
+      ?? { id: entry.exerciseId, name: entry.name, muscle: entry.muscle, level: 'C', custom: true }
+    const lastSetsHistory = getLastWeightsForExercise(entry.exerciseId)
+    const pr      = getPRForExercise(entry.exerciseId)
+    const learned = getLearnedWeights(entry.exerciseId)
+    const returnState = getReturnStateFor(ex)
+    const advice  = getProgressionAdvice(entry.exerciseId, ex.name, ex.level, lastSetsHistory, learned, ex.equip, returnState, getExerciseUnit(entry))
+    const origExName = entry.originalExerciseId
+      ? (allExercises.find(e => e.id === entry.originalExerciseId)?.name ?? null)
+      : null
+
+    return (
+      <ExerciseCard
+        key={i}
+        ex={ex}
+        exData={entry}
+        onChange={(u) => updateExercise(i, u)}
+        onRemove={() => removeExercise(i)}
+        onSwapToAlt={() => swapToAlt(i)}
+        onReplace={() => setReplacingIndex(i)}
+        origExName={origExName}
+        pr={pr}
+        lastSession={lastSetsHistory[0]}
+        progressionAdvice={advice}
+        restSec={descansoPorDefecto(i, grupos, exerciseList)}
+        deloadActive={deloadActive}
+        learnedWeights={learned}
+        allSessions={lastSetsHistory}
+      />
+    )
   }
 
   return (
@@ -1060,36 +1110,16 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
             <p className="text-app-purple-light text-[11px] mb-1.5">🔁 Regreso: pesos −{formatPercent(data.regreso.pct)}</p>
           )}
           <p className="text-app-muted text-xs mb-3">Ejercicios de la sesión</p>
-          {exerciseList.map((entry, i) => {
-            const ex = exercises.find(e => e.id === entry.exerciseId)
-              ?? { id: entry.exerciseId, name: entry.name, muscle: entry.muscle, level: 'C', custom: true }
-            const lastSetsHistory = getLastWeightsForExercise(entry.exerciseId)
-            const pr      = getPRForExercise(entry.exerciseId)
-            const learned = getLearnedWeights(entry.exerciseId)
-            const returnState = getReturnStateFor(ex)
-            const advice  = getProgressionAdvice(entry.exerciseId, ex.name, ex.level, lastSetsHistory, learned, ex.equip, returnState, getExerciseUnit(entry))
-            const origExName = entry.originalExerciseId
-              ? (allExercises.find(e => e.id === entry.originalExerciseId)?.name ?? null)
-              : null
-
+          {grupos.map(g => {
+            const cards = g.indices.map(i => renderExerciseCard(i))
+            if (g.tipo !== 'par') return cards[0]
             return (
-              <ExerciseCard
-                key={i}
-                ex={ex}
-                exData={entry}
-                onChange={(u) => updateExercise(i, u)}
-                onRemove={() => removeExercise(i)}
-                onSwapToAlt={() => swapToAlt(i)}
-                onReplace={() => setReplacingIndex(i)}
-                origExName={origExName}
-                pr={pr}
-                lastSession={lastSetsHistory[0]}
-                progressionAdvice={advice}
-                restSec={restSec}
-                deloadActive={deloadActive}
-                learnedWeights={learned}
-                allSessions={lastSetsHistory}
-              />
+              <div key={`par-${g.indices[0]}`} data-par={g.numero} className="rounded-2xl border border-app-purple/30 bg-app-purple/5 p-2 pb-0 mb-3 min-w-0">
+                <p className="text-app-purple-light text-xs font-medium px-1 pt-0.5 pb-2 min-w-0 break-words">
+                  Par {g.numero} · {TEXTO_PAR}
+                </p>
+                {cards}
+              </div>
             )
           })}
 

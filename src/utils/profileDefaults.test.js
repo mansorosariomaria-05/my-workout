@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest'
-import { getRestTimer } from './progression.js'
 import { getReturnReductionPct } from './returnRoutine.js'
 import { getWeeklyGoal } from './progressStats.js'
 import { computeDailySuggestion } from './dailySuggestion.js'
@@ -10,11 +9,6 @@ import { textoGenero } from './genero.js'
 const NEW_PROFILE = { name: 'Ro', genero: 'femenino', fechaNacimiento: '1990-05-01', pesoKg: 60, alturaCm: 165, onboardingDone: true }
 
 describe('perfil nuevo sin nivel, diasSemana, objetivo ni lesiones', () => {
-  it('descanso entre series: 90 s', () => {
-    expect(getRestTimer(NEW_PROFILE.objetivo)).toBe(90)
-    expect(getRestTimer(undefined)).toBe(90)
-  })
-
   it('rutina de regreso: no suma el +5 % de principiante', () => {
     expect(getReturnReductionPct({ days: 20, lastStrengthDate: '2026-11-20', profile: NEW_PROFILE })).toBe(10)
     expect(getReturnReductionPct({ days: 20, lastStrengthDate: '2026-11-20', profile: { ...NEW_PROFILE, nivel: 'principiante' } })).toBe(15)

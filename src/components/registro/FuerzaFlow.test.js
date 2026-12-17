@@ -17,6 +17,7 @@ const db = vi.hoisted(() => ({
   saveCustomExercise: vi.fn(() => Promise.resolve()),
   getCustomRoutines: vi.fn(() => Promise.resolve([])),
   getNeverList: vi.fn(() => Promise.resolve([])),
+  getPlan: vi.fn(() => Promise.resolve(null)),
 }))
 vi.mock('../../services/db', () => db)
 vi.mock('../../context/AuthContext', () => ({ useAuthContext: () => ({ user: { uid: 'u1' } }) }))
@@ -116,5 +117,36 @@ describe('serie de progreso en el registro: sobre una serie existente, sin filas
     const { html, changed } = render(data, hook)
     expect(changed?.exercises?.[0]?.sets?.some(s => s._progress)).toBeFalsy()
     expect(html).not.toContain('data-progress')
+  })
+})
+
+describe('pares y descanso en el registro', () => {
+  beforeEach(() => { vi.clearAllMocks(); db.getCustomExercises.mockResolvedValue([]) })
+  const ent = (exerciseId, extra = {}) => ({ exerciseId, name: exerciseId, muscle: 'X', unit: 'reps', sets: [{ weight: 10, reps: 10 }], ...extra })
+  const html = (exercises) => renderToStaticMarkup(h(FuerzaFlow, {
+    data: { exercises, mode: 'libre' }, onChange: () => {}, profile: {}, deloadHook: { isActive: false }, onTimerStart: () => {},
+    workoutsHook: { ...workoutsHook, getLastWeightsForExercise: () => [] },
+  }))
+
+  it('agrupa el par con su título; el primero sin timer, el segundo 2:00; suelto C/D 1:15', () => {
+    // Sentadilla Libre (A) + Flexiones (B) = par; Puente de Glúteo (C) suelto.
+    const out = html([ent('cua_01'), ent('pec_03'), ent('glut_07')])
+    expect((out.match(/data-par="/g) ?? []).length).toBe(1)
+    expect(out).toContain('Par 1 · Hacé una serie de cada uno y después descansá')
+    expect(out).not.toMatch(/superserie/i)
+    expect((out.match(/Pasá al siguiente/g) ?? []).length).toBe(1)
+    expect(out).toContain('⏱ 2:00')
+    expect(out).toContain('⏱ 1:15')
+  })
+  it('sin pares compatibles: todos sueltos (A/B 2:00)', () => {
+    const out = html([ent('cua_01'), ent('glut_01')])
+    expect(out).not.toContain('data-par=')
+    expect((out.match(/⏱ 2:00/g) ?? []).length).toBe(2)
+  })
+  it('el descanso elegido a mano se respeta, también en el primero del par', () => {
+    const out = html([ent('cua_01', { restSecs: 90 }), ent('pec_03', { restSecs: 45 })])
+    expect(out).toContain('⏱ 1:30')
+    expect(out).toContain('⏱ 0:45')
+    expect(out).not.toContain('Pasá al siguiente')
   })
 })

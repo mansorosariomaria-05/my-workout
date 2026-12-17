@@ -152,6 +152,20 @@ export const EQUIP_OPTIONS = [
   { value: 'Solo básico', label: 'Solo básico' },
 ]
 
+// Equipamiento comparable (minúsculas, sin acentos ni espacios sobrantes), para el desempate que prefiere no cambiar
+// de lugar en el gimnasio.
+const equipKey = (e) => normalizeEquip(e?.equip).replace(/\s+/g, ' ').trim()
+export const sameEquip = (a, b) => !!equipKey(a) && equipKey(a) === equipKey(b)
+
+// Ejercicios con carga axial alta sobre la zona lumbar (cargaLumbar): se excluyen si el plan tiene evitar.espalda.
+export const CARGA_LUMBAR_IDS = CATALOG.filter(e => e.cargaLumbar).map(e => e.id)
+
+// Excluidos del generador: la lista "never" y, con evitarEspalda, los de cargaLumbar. null si no hay ninguno.
+export function excludedIds(neverIds, evitarEspalda = false) {
+  const ids = [...(neverIds ?? []), ...(evitarEspalda ? CARGA_LUMBAR_IDS : [])]
+  return ids.length ? new Set(ids) : null
+}
+
 export function equipFilter(e, equip) {
   if (equip !== 'Solo básico') return true
   return isBasicEquip(e.equip)
@@ -355,9 +369,13 @@ function tierOf(e) {
 }
 
 // Reglas duras entre un ejercicio candidato y el anterior ya ubicado — compartida por el orden de
-// generateRoutine y por suggestNextExercise (botón "Sugerencia" del modo libre).
+// generateRoutine y por suggestNextExercise (botón "Sugerencia" del modo libre):
+// - nunca el mismo patrón seguido;
+// - nunca dos con cargaEspaldaBaja seguidos;
+// - nunca dos unilaterales de tren inferior seguidos.
 export function hardRulesOk(candidate, prev) {
   if (candidate.pattern === prev.pattern) return false
+  if (candidate.cargaEspaldaBaja && prev.cargaEspaldaBaja) return false
   const bothUnilateralInferior =
     candidate.unilateral && prev.unilateral &&
     PATTERN_REGION[candidate.pattern] === 'inferior' && PATTERN_REGION[prev.pattern] === 'inferior'
@@ -366,7 +384,8 @@ export function hardRulesOk(candidate, prev) {
 
 // Prioridad de exploración en cada posición: tier ascendente (así el orden "natural" ya es
 // compuestos → accesorios → core), y a igual tier, distinta PATTERN_ZONE que el anterior primero
-// (regla blanda), y a igual zona, el orden de músculos elegido por el usuario (insertionIndex).
+// (regla blanda); a igual zona, el mismo equipamiento que el anterior primero (regla blanda: no cambiar de lugar en
+// el gimnasio); y después, el orden de músculos elegido por el usuario (insertionIndex).
 function candidatePriority(items, usedMask, prev) {
   const idxs = []
   for (let i = 0; i < items.length; i++) if (!usedMask[i]) idxs.push(i)
@@ -377,6 +396,9 @@ function candidatePriority(items, usedMask, prev) {
       const sameZoneA = PATTERN_ZONE[items[a].pattern] === PATTERN_ZONE[prev.pattern] ? 1 : 0
       const sameZoneB = PATTERN_ZONE[items[b].pattern] === PATTERN_ZONE[prev.pattern] ? 1 : 0
       if (sameZoneA !== sameZoneB) return sameZoneA - sameZoneB
+      const otherEquipA = sameEquip(items[a], prev) ? 0 : 1
+      const otherEquipB = sameEquip(items[b], prev) ? 0 : 1
+      if (otherEquipA !== otherEquipB) return otherEquipA - otherEquipB
     }
     return items[a].insertionIndex - items[b].insertionIndex
   })
@@ -424,7 +446,8 @@ function orderSegment(items) {
   return fallback
 }
 
-function orderRoutine(picked) {
+// Exportada para los tests del orden (reglas duras y desempates).
+export function orderRoutine(picked) {
   const withMeta = picked.map((e, i) => ({ ...e, tier: tierOf(e), insertionIndex: i }))
   // Los ejercicios de core van siempre al final: se ordenan como dos segmentos independientes
   // (no-core y core) y se concatenan, en vez de dejar que emerja de las reglas duras/blandas.
@@ -447,6 +470,7 @@ function orderRoutine(picked) {
 // Opcionales (los usa la rutina de regreso, utils/returnRoutine.js; sin ellos nada cambia):
 // neverIds: exerciseIds a excluir. patternsByMuscle: { [músculo]: patrones permitidos }.
 // referenceDate: 'YYYY-MM-DD' desde la que se cuentan los 56 días del historyScore (por defecto hoy).
+// evitarEspalda: true si el plan tiene evitar.espalda (GeneradorTab y el generador de FuerzaFlow): saca los cargaLumbar.
 //
 // blocks (opcional): ids de grupos de MUSCLE_BLOCKS ('piernas' | 'traccion' | 'empuje' | 'brazos'). Sin
 // `blocks` el comportamiento es exactamente el de siempre (lo usan dailySuggestion y returnRoutine). Con
@@ -463,7 +487,7 @@ export function generateRoutine(params) {
   return generateRoutineDetailed(params).exercises
 }
 
-export function generateRoutineDetailed({ muscles, blocks = null, count, equip, workouts, regenerate = false, neverIds = null, patternsByMuscle = null, referenceDate = null }) {
+export function generateRoutineDetailed({ muscles, blocks = null, count, equip, workouts, regenerate = false, neverIds = null, patternsByMuscle = null, referenceDate = null, evitarEspalda = false }) {
   const blockDefs = [...new Set(blocks ?? [])].map(id => MUSCLE_BLOCKS.find(b => b.id === id)).filter(Boolean)
   const entries = [
     ...blockDefs.map(block => ({ block })),
@@ -476,7 +500,7 @@ export function generateRoutineDetailed({ muscles, blocks = null, count, equip, 
   const globalUsed = new Set()
   const usedPatterns = new Set()
   let allPicked = []
-  const neverSet = neverIds?.length ? new Set(neverIds) : null
+  const neverSet = excludedIds(neverIds, evitarEspalda)
   const blockMeta = new Map()
   const summary = []
 
@@ -554,7 +578,8 @@ function firstNonEmptyLevel(pool, levelOrder) {
 // currentExercises: exData.sets-shaped entries de la sesión en curso ({ exerciseId, muscle,
 // originalMuscle? }), tal como están en data.exercises.
 // excludeIds: ids ya mostrados en la ronda actual de "Otra", para no repetirlos.
-export function suggestNextExercise({ muscles, currentExercises, workouts, excludeIds = [] }) {
+// evitarEspalda: true si el plan tiene evitar.espalda (saca los cargaLumbar, igual que el generador).
+export function suggestNextExercise({ muscles, currentExercises, workouts, excludeIds = [], evitarEspalda = false }) {
   const current = currentExercises ?? []
 
   // "Movilidad" no es un músculo a entrenar: nunca es objetivo de la sugerencia.
@@ -585,7 +610,7 @@ export function suggestNextExercise({ muscles, currentExercises, workouts, exclu
   })
 
   const currentIds = new Set(current.map(e => e.exerciseId))
-  const excluded = new Set(excludeIds)
+  const excluded = new Set([...excludeIds, ...(evitarEspalda ? CARGA_LUMBAR_IDS : [])])
   const usedPatterns = new Set(
     current.map(e => CATALOG.find(x => x.id === e.exerciseId)?.pattern).filter(Boolean)
   )
@@ -616,19 +641,21 @@ export function suggestNextExercise({ muscles, currentExercises, workouts, exclu
     }
     if (!candidates.length) continue
 
-    // Orden de preferencia: reglas duras > pattern nuevo en la sesión > distinta zona > historial > azar.
+    // Orden de preferencia: reglas duras > pattern nuevo en la sesión > distinta zona > historial > mismo
+    // equipamiento que el anterior (desempate) > azar.
     const scored = candidates.map(e => ({
       e,
       hard: lastExercise?.pattern ? hardRulesOk(e, lastExercise) : true,
       newPattern: !usedPatterns.has(e.pattern),
       diffZone: lastExercise?.pattern ? PATTERN_ZONE[e.pattern] !== PATTERN_ZONE[lastExercise.pattern] : true,
       score: historyScore(workouts, e.id),
+      sameEq: lastExercise ? sameEquip(e, lastExercise) : false,
     }))
     scored.sort((a, b) =>
-      (b.hard - a.hard) || (b.newPattern - a.newPattern) || (b.diffZone - a.diffZone) || (b.score - a.score)
+      (b.hard - a.hard) || (b.newPattern - a.newPattern) || (b.diffZone - a.diffZone) || (b.score - a.score) || (b.sameEq - a.sameEq)
     )
     const top = scored[0]
-    const tied = scored.filter(s => s.hard === top.hard && s.newPattern === top.newPattern && s.diffZone === top.diffZone && s.score === top.score)
+    const tied = scored.filter(s => s.hard === top.hard && s.newPattern === top.newPattern && s.diffZone === top.diffZone && s.score === top.score && s.sameEq === top.sameEq)
     const chosen = pickRandom(tied).e
 
     const reason = isPrincipal

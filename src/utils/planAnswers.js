@@ -52,7 +52,8 @@ export const MINUTOS = [30, 45, 60, 75, 90]
 
 export const AVISO_GIMNASIOS_SEGUIDOS = 'Tus piernas descansan mejor con un día en el medio'
 
-// profile.objetivo: etiqueta de OBJETIVO_PARAMS (utils/progression.js); hoy solo decide el descanso entre series.
+// profile.objetivo: etiqueta del objetivo en el perfil. Hoy no la lee ningún cálculo (el descanso entre series pasó
+// a depender del ejercicio, utils/superseries.js).
 export const OBJETIVO_PERFIL = {
   fuerza:      'Ganar fuerza',
   musculo:     'Ganar masa muscular',

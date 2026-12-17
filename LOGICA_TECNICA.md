@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit 3ff79c2
+Última actualización: 2026-12-17 · commit e7e4a15
 
 # Lógica Técnica — My Workout
 
@@ -30,7 +30,7 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
 23. Pendiente / no implementado
 24. Deuda técnica detectada
 25. Cuestionario del plan
-26. Motor del plan: carrera
+26. Reglas de running: utils/correr
 
 ---
 
@@ -87,7 +87,7 @@ Rutas en `users/{uid}/…` (ver `CONTEXTO.md`). Todo pasa por `services/db.js`.
 - **`customExercises/{id}`**: `{ id: 'custom_' + Date.now(), name, muscle, group = muscle, level: 'C', equip: '', alt: '', custom: true }`. No tiene `pattern`, `unilateral` ni `unit`.
 - **`customRoutines/{id}`**: ordenadas por `createdAt` desc. Al leerlas se normalizan los alias (sección 21).
 - **`data/achievements`**: sin uso desde el 2026-12-14 (se eliminó el sistema de logros). Los documentos quedan en Firestore; la app no los lee ni los escribe.
-- **`data/plan`**: `{ version: 1, respuestas, actualizadoEl }` (cuestionario, sección 25, `savePlanAnswers`) + `{ estado, motorVersion, generadoEl, factibilidad, semanas }` (motor, sección 26, `savePlanGenerado`). Las dos funciones usan setDoc con merge y escriben solo sus campos; `getPlan` lee el documento.
+- **`data/plan`**: `{ version: 1, respuestas, actualizadoEl }` (cuestionario, sección 25, `savePlanAnswers` con setDoc y merge); `getPlan` lee el documento. Los campos del plan de carrera eliminado el 17/12 (`estado`, `motorVersion`, `generadoEl`, `factibilidad`, `semanas`) pueden seguir en documentos viejos: no se leen ni se borran.
 - **`data/settings`**: `{ deloadActive, restTimerSeconds, coverUrl }` (+ `deloadsCompleted` legacy, que ya no se escribe ni se lee). Si no existe se usa `DEFAULT_SETTINGS` (`utils/profileLoad.js`): `{ deloadActive: false, restTimerSeconds: 90, coverUrl: '' }`.
 - **`data/profile`**: lo escriben `updateProfile` (solo los campos recibidos, `setDoc` merge) y `completeOnboarding`. Campos y lectores en `CONTEXTO.md`.
   - `inactividad = { motivo: 'enfermedad'|'lesion'|'estres'|'descanso'|'sin_respuesta', lastWorkoutDate, days, answeredAt }`.
@@ -723,9 +723,8 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 
 ## 23. Pendiente / no implementado
 
-- **Asignación de días y ejercicios**: el plan de carrera (sección 26) da por semana las corridas (corta y larga, con km y ritmo) y las sesiones de gimnasio, sin días concretos ni ejercicios. Las actividades fijas todavía no se cuentan. Cuando exista, va a usar `respuestas.tipoRutina` (cuerpo completo o dividido).
+- **Plan semanal y asignación de días y ejercicios**: no se genera ningún plan (el plan de carrera se eliminó el 17/12; las reglas de running a reutilizar están en `utils/correr/`, sección 26). Las actividades fijas todavía no se cuentan. Cuando exista, va a usar `respuestas.tipoRutina` (cuerpo completo o dividido).
 - **Sugerencia diaria desde el plan**: la sugerencia (sección 15) sigue recalculándose cada día solo desde el historial.
-- **Otros objetivos**: solo el objetivo principal carrera tiene motor; para los demás no se genera nada. Los objetivos secundarios no modifican el plan de carrera.
 - **Reglas de frecuencia por músculo u objetivo** (volumen semanal objetivo, fatiga acumulada, tiempo desde el último récord): no implementadas.
 - **Filtro por equipamiento disponible**: `respuestas.equipamiento` se guarda, pero ningún generador ni sugerencia lo usa (todos usan 'Gym completo' o la elección en pantalla).
 - **Uso de `fechaNacimiento`, `pesoKg` y `alturaCm`** en cualquier cálculo: se piden y se guardan, pero todavía nadie los lee fuera de "Mis datos".
@@ -793,16 +792,18 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 
 ## 25. Cuestionario del plan
 
-`utils/planAnswers.js` (lógica pura), `components/plan/PlanWizard.jsx`, `pages/PlanCuestionario.jsx` (ruta `/plan/cuestionario`, fuera de `Layout`), `hooks/usePlan.js`, `components/inicio/PlanCard.jsx`, `services/db.js` (`getPlan`, `savePlanAnswers`), `services/planSync.js`. Guarda respuestas, sincroniza el perfil y, con objetivo principal carrera, genera el plan (sección 26).
+`utils/planAnswers.js` (lógica pura), `components/plan/PlanWizard.jsx`, `pages/PlanCuestionario.jsx` (ruta `/plan/cuestionario`, fuera de `Layout`), `hooks/usePlan.js`, `components/inicio/PlanCard.jsx`, `services/db.js` (`getPlan`, `savePlanAnswers`), `services/planSync.js`. Guarda respuestas y sincroniza el perfil. No genera ningún plan.
 
-- **Documento**: el cuestionario escribe `{ version: 1, respuestas, actualizadoEl }` en `users/{uid}/data/plan` (`planDoc`; sin `estado`, `semanas` ni `factibilidad`, que son del motor). Se guarda con merge; `normalizeRespuestas` devuelve siempre todas las claves (las que no corresponden en `null`) para que el merge no conserve respuestas viejas (por ejemplo, la carrera si se quitó ese objetivo). Números como número (acepta coma), días en orden de la semana, textos sin espacios sobrantes.
+- **Rama de carrera eliminada el 17/12, reemplazada por el plan semanal**: el objetivo "Correr una carrera" y sus preguntas (distancia, fecha, meta, km actuales, 21K, tiempo reciente, día de la larga, otras carreras / carreras intermedias, `aceptaRiesgo`) ya no existen, ni la precarga de km desde el historial (`runningBaseline`).
+  - **Respuestas viejas**: un objetivo `carrera` guardado se lee como `fuerza` ("Ganar fuerza") en `objetivoLabel`, `initialRespuestas`, `normalizeRespuestas` y `profileSyncFor` (también se quita de los secundarios). `initialRespuestas` descarta `carrera`, `aceptaRiesgo` y `otrasCarreras`, y `normalizeRespuestas` ya no los escribe; si quedaron en Firestore, nadie los lee.
+- **Documento**: el cuestionario escribe `{ version: 1, respuestas, actualizadoEl }` en `users/{uid}/data/plan` (`planDoc`). Se guarda con merge; `normalizeRespuestas` devuelve siempre todas las claves (las que no corresponden en `null`) para que el merge no conserve respuestas viejas (por ejemplo, el cardio preferido si se quitó reducir grasa). Números como número (acepta coma), días en orden de la semana, textos sin espacios sobrantes. Los campos del plan de carrera eliminado (`estado`, `motorVersion`, `generadoEl`, `factibilidad`, `semanas`) pueden seguir en documentos viejos: no se leen ni se borran.
 - **Preguntas** (`planSteps(r)`, una por pantalla, en este orden):
 
   | Paso | Campo | Valores | Validación (`validateStep`) |
   |---|---|---|---|
-  | objetivoPrincipal | `objetivoPrincipal` | carrera, reducir_grasa, masa, fuerza, resistencia, hiit, salud, movilidad, volver | obligatorio |
+  | objetivoPrincipal | `objetivoPrincipal` | reducir_grasa, masa, fuerza, resistencia, hiit, salud, movilidad, volver | obligatorio |
   | objetivosSecundarios | `objetivosSecundarios` | la misma lista sin el principal | hasta 2, sin repetir, nunca el principal |
-  | plazo | `fechaObjetivo`, `horizonteSemanas` | fecha 'YYYY-MM-DD' / 8, 12, 16 | carrera principal: fecha obligatoria y futura (> hoy). Otros: fecha futura **o** "Sin fecha" con 8/12/16 semanas |
+  | plazo | `fechaObjetivo`, `horizonteSemanas` | fecha 'YYYY-MM-DD' / 8, 12, 16 | fecha futura (> hoy) **o** "Sin fecha" con 8/12/16 semanas |
   | diasDisponibles | `diasDisponibles` | lun…dom | mínimo 2 |
   | minutosPorSesion | `minutosPorSesion` | 30, 45, 60, 75, 90 | obligatorio |
   | tipoRutina | `tipoRutina` | fullbody (cuerpo completo: tren inferior y superior en cada sesión), split (dividido: días de tren inferior y días de superior), indistinto (me da igual: el plan elige según los días) | obligatorio |
@@ -810,115 +811,52 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
   | equipamiento | `equipamiento` | gym, basico, sin_equipo | obligatorio |
   | lesiones | `lesiones: { tiene, detalle }` | sí/no + texto | "Sí" necesita texto |
   | actividadesFijas | `actividadesFijas: [{ dia, tipo, nombre, minutos }]` | clase (`CLASES`, `data/clases.js`) o deporte (texto) | opcional; cada día dentro de `diasDisponibles`; minutos opcionales, enteros 1–300 |
-  | carreraObjetivo | `carrera.distancia`, `meta`, `tiempoObjetivo` | 5K/10K/21K/42K; 'terminar' o 'tiempo' (h:mm:ss) | distancia y meta; con 'tiempo', h:mm:ss > 0 |
-  | carreraVolumen | `carrera.kmSemanaActual`, `largaActualKm` | km | 0–200 y 0–50 |
-  | carreraExperiencia | `carrera.yaCorrio21k`, `tiempoReciente` | sí/no; `{ distancia: 5K/10K/21K, tiempo }` opcional | sí/no obligatorio; el tiempo reciente, si está, completo |
-  | diaLarga | `carrera.diaLarga` | un día | dentro de `diasDisponibles` |
   | cardioPreferido | `cardioPreferido` | correr, bici, clases, hiit | al menos uno |
 
-- **`respuestas.otrasCarreras`** (paso opcional `otrasCarreras`, solo con objetivo principal carrera, último de los de carrera): carreras intermedias, con `OtraCarreraForm` (fecha con `DateInput` entre mañana y la principal − 21 días, chips 5K / 10K / 21K / Otra, nombre opcional) y "Quitar". En la revisión: "Nombre · 10K · DD/MM/AAAA" (`otraCarreraTexto`). Reglas y validaciones: sección 26.
-- **`respuestas.tipoRutina`** (`TIPOS_RUTINA`): **todavía no la usa nada**; ni el motor del plan ni la sugerencia diaria la leen. Es para el paso de asignación de días y ejercicios. Quien guardó el cuestionario antes de esta pregunta no la tiene: `validateRespuestas` la marca como faltante y `initialRespuestas` la precarga en 'fullbody' (`TIPO_RUTINA_DEFAULT`) al abrir el asistente. No se migra nada en Firestore y la tarjeta del Inicio no cambia.
-- **Condicionales**: las 4 de carrera aparecen si el principal **o** un secundario es carrera; `cardioPreferido`, si alguno es reducir_grasa (no se pregunta peso objetivo ni calorías). Si combinan carrera con masa o fuerza (en cualquier orden) se muestra "Tu objetivo principal manda; el secundario se suma sin competir con él" (`mostrarNotaCombinacion`). Elegir carrera como principal la saca de los secundarios y borra el horizonte.
-- **Precarga de running** (`runningBaseline(workouts, today)`): Running (`type: 'cardio'`, actividad "running" sin distinguir mayúsculas) con distancia > 0 entre hoy−29 y hoy. `kmSemanaActual` = total × 7 / 30 y `largaActualKm` = la más larga, con un decimal y topes 200/50. Sin carreras → `null`. Se usa solo si esos campos están vacíos (`initialRespuestas`, `emptyCarrera`); la persona puede corregirlos.
-- **Asistente**: mismo diseño, barra de progreso y botón volver que `BasicDataWizard`. "Continuar" queda deshabilitado con error; el error se muestra después de tocar la pregunta. Al final, "Revisá tus respuestas" (`stepSummary`) con "Editar" por respuesta y los errores de `validateRespuestas`; "Guardar respuestas" se habilita sin errores. Editando desde la revisión, "Volver al resumen" va primero a la próxima pregunta inválida (por ejemplo, las de carrera recién sumadas).
+- **`respuestas.tipoRutina`** (`TIPOS_RUTINA`): **todavía no la usa nada**; ni la sugerencia diaria la lee. Es para el plan semanal. Quien guardó el cuestionario antes de esta pregunta no la tiene: `validateRespuestas` la marca como faltante y `initialRespuestas` la precarga en 'fullbody' (`TIPO_RUTINA_DEFAULT`) al abrir el asistente. No se migra nada en Firestore.
+- **Condicional**: `cardioPreferido` aparece si el principal **o** un secundario es reducir_grasa (no se pregunta peso objetivo ni calorías).
+- **Asistente**: mismo diseño, barra de progreso y botón volver que `BasicDataWizard`. "Continuar" queda deshabilitado con error; el error se muestra después de tocar la pregunta. Al final, "Revisá tus respuestas" (`stepSummary`) con "Editar" por respuesta y los errores de `validateRespuestas`; "Guardar respuestas" se habilita sin errores. Editando desde la revisión, "Volver al resumen" va primero a la próxima pregunta inválida (por ejemplo, cardio preferido recién sumado).
 - **Arranque**: con las respuestas guardadas (`usePlan`: caché `plan_cache_{uid}` y después Firestore, con tope de 6 s). Si existe `plan_draft_{uid}` (`{ step, respuestas, savedAt }`, se escribe desde el primer cambio), ofrece "Continuar" (mismo paso) o "Empezar de nuevo" (lo borra). Al guardar se borra el borrador.
-- **Guardado** (`guardarRespuestasYGenerar`, `services/planSync.js`): `savePlanAnswers`, `generarPlan` + `savePlanGenerado` y `updateProfile(profileSyncFor(...))`, cada escritura con tope de 8 s. Pasado el tope (sin conexión) se da por guardado: Firestore deja las escrituras encoladas en su caché persistente. Otro error muestra "No pudimos guardar…" y no sale. Si el plan queda en `plazo_insuficiente`, va a `/plan/plazo`; si no, vuelve a donde estaba. Si cambió la fecha o la distancia, `aceptaRiesgo` vuelve a `false` (`reiniciaRiesgo`).
+- **Guardado** (`guardarRespuestas`, `services/planSync.js`): `savePlanAnswers` y `updateProfile(profileSyncFor(...))`, cada escritura con tope de 8 s (`escrituraTolerante`). Pasado el tope (sin conexión) se da por guardado: Firestore deja las escrituras encoladas en su caché persistente. Otro error muestra "No pudimos guardar…" y no sale. Después vuelve a donde estaba. El documento combinado queda en `plan_cache_{uid}`.
 - **Sincronización con el perfil** (`profileSyncFor`, una sola fuente de verdad: Configuración ya no edita estos campos):
   - `diasSemana` = cantidad de `diasDisponibles`.
   - `nivel` = 'principiante' | 'intermedio' | 'avanzado' (`isBeginner` sigue funcionando).
   - `lesiones` = el texto, o 'Ninguna' si respondió que no; `lesionesYes` = `lesionesYesFor(lesiones)`.
-  - `objetivo` (etiqueta de `OBJETIVO_PARAMS`, solo para el descanso entre series). **Mapeo provisorio hasta el motor del plan** (`OBJETIVO_PERFIL`): fuerza y carrera → 'Ganar fuerza'; masa → 'Ganar masa muscular'; reducir_grasa → 'Tonificar'; resistencia y hiit → 'Mejorar resistencia'; salud, movilidad y volver → 'Bienestar general'.
+  - `objetivo` (etiqueta de `OBJETIVO_PARAMS`, solo para el descanso entre series). **Mapeo provisorio** (`OBJETIVO_PERFIL`): fuerza (y un `carrera` viejo) → 'Ganar fuerza'; masa → 'Ganar masa muscular'; reducir_grasa → 'Tonificar'; resistencia y hiit → 'Mejorar resistencia'; salud, movilidad y volver → 'Bienestar general'.
   - Sin respuestas, la app sigue con los valores por defecto (sección 3).
-- **Tarjeta del Inicio** (`PlanCard`, entre StatsCards y la frase del día, `mx-4` dentro de un `mb-2`, una fila). `estadoTarjetaPlan(plan, today)`:
-  - `vacio` (sin respuestas): "Generar plan" + "Contanos tu objetivo y armamos tu semana" y "Empezar".
-  - `pronto` (principal sin motor): "El plan para este objetivo llega pronto" + el objetivo y "Editar respuestas".
-  - `semana`: "Tu plan · Esta semana" + "N de M hechas" (`progresoSemana`, sección 26) y la etiqueta chica si tiene; abajo, "Próxima: Corrida larga · 12 km" (`proximaSesion`, la primera sesión pendiente en el orden de la lista) o "Semana completa"; botón "Ver plan". Con `factibilidad.riesgo`, un punto coral (`aria-label` "Plan con poco tiempo").
-  - `plazo`: "Revisá el plazo de tu plan", "Necesitás más semanas para tu maratón" y "Ver opciones". `preparacion` (carrera sin generar): "Tu plan está en preparación". `terminado` (la semana actual es posterior a la última): "Tu plan terminó".
-  - Inicio genera una vez el plan cuando `necesitaRegenerar` (respuestas de carrera sin plan, o plan de otra `motorVersion`; `generarYGuardar`).
+- **Tarjeta del Inicio** (`PlanCard`, entre StatsCards y la frase del día, `mx-4` dentro de un `mb-2`, una fila). Dos estados, sin términos técnicos, según `hasSavedAnswers(plan)`; los dos llevan a `/plan/cuestionario`:
+  - Sin respuestas: "Iniciar plan" · "Contanos tu objetivo y armamos tu semana" · botón "Empezar".
+  - Con respuestas: "Tu plan" · "Tu semana nueva llega pronto" · botón "Editar respuestas". Un documento viejo con plan de carrera generado se muestra igual.
+- **Rutas viejas**: `/plan` y `/plan/plazo` redirigen a `/plan/cuestionario` (`App.jsx`).
 - **Configuración**: la sección "Plan" tiene "Editar respuestas del plan". La sección "Mi perfil" se eliminó.
-- **Tests**: `planAnswers.test.js`, `components/plan/PlanRender.test.js` y `services/planDb.test.js`.
+- **Tests**: `planAnswers.test.js` (incluye un objetivo `carrera` guardado), `components/plan/PlanRender.test.js` (solo `PlanCard` y el cuestionario, con el control de `TERMINOS_PROHIBIDOS` sobre los textos en pantalla), `components/configuracion/ConfigPage.test.js` y `services/planDb.test.js`.
 
 ---
 
-## 26. Motor del plan: carrera
+## 26. Reglas de running: `utils/correr/`
 
-`utils/planEngine/`: `constantes.js` (cada constante con su fuente; `MOTOR_VERSION = 2`), `historial.js` (referencias), `ritmos.js`, `factibilidad.js`, `carrera.js` (el plan) e `index.js` (`generarPlan`, `planGeneradoDoc`, `necesitaRegenerar`, tarjeta y textos). Funciones puras: sin Firestore ni fecha del sistema (`today` es parámetro); mismas entradas → mismo plan. No asigna días, no elige ejercicios y no cambia la sugerencia diaria. Solo corre con objetivo principal `carrera`, `carrera.distancia` y `fechaObjetivo`; si no, `{ estado: 'respuestas' }`. **Los objetivos secundarios y las actividades fijas todavía no modifican el plan.**
+**Motor del plan de carrera: eliminado el 17/12, reemplazado por el plan semanal** (`utils/planEngine/`, `/plan`, `/plan/plazo`, carreras intermedias, `progresoSemana`, la regeneración del Inicio y `savePlanGenerado`). De ese motor se conservaron, sin nada que dependa de una carrera, las reglas de running que va a reutilizar el plan semanal. Todavía no las usa ninguna pantalla. Funciones puras: `today` es parámetro.
 
-**El plan apunta a terminar la carrera, sin trabajo de velocidad**: centrado en el gimnasio y un running simple, con solo dos salidas (corta y larga), cada una con distancia y un rango de ritmo cómodo. No hay distribución de intensidades, sesiones de calidad ni zonas. Las reglas de seguridad (10 %, semanas livianas, taper, plazo mínimo) siguen por dentro.
-
-Fuentes: **[A]** meta-análisis o guía · **[B]** estudio grande · **[C]** práctica de entrenadores.
-
-- **Tipos de corrida** (`CORRIDA_LABEL`): `corta` "Corrida corta" · `larga` "Corrida larga" · `competencia` "Carrera" (semana de la carrera) · `practica_21k` "21K de práctica" (hito) · `caminar_trotar` "Caminar y trotar" (fase previa, en minutos).
-- **Referencias** (`referencias`; carreras = cardio "Running" con distancia > 0 y fecha ≤ hoy, cinta incluida):
-  - `largaRef` = salida más larga de hoy−29 a hoy; sin historial, `carrera.largaActualKm` (o 0).
-  - `kmSemanaRef` = km de hoy−27 a hoy ÷ 4; sin historial, `carrera.kmSemanaActual` (o 0).
-- **Ritmos** (`ritmos.js`):
-  - `ritmoBase` = mediana del ritmo (`paceSecondsPerKm`, o duración ÷ distancia en workouts viejos; entre 180 y 720 s/km) de las corridas de Running de hoy−59 a hoy, sin las de `runType: 'competencia'`.
-  - Sin historial de ritmo: con `carrera.tiempoReciente`, ritmo de ese tiempo (5 / 10 / 21,0975 km) + 60 s/km; si no, `null`.
-  - Corta: ritmoBase − 10 a + 10 s/km. Larga y 21K de práctica: ritmoBase + 15 a + 45 s/km. Redondeado a 5 s.
-  - Cada corrida guarda `{ km, ritmoMin, ritmoMax }` (s/km o `null`). Sin ritmo base se muestra "a ritmo cómodo, que puedas hablar". Texto: "6:30–6:50 /km" (`ritmoTexto`).
-  - `factibilidad.ritmoBase` y `ritmoFuente` ('historial' | 'tiempo_reciente' | null).
-- **Constantes**:
+- **`constantes.js`** (cada constante con su fuente: [A] meta-análisis o guía · [B] estudio grande · [C] práctica de entrenadores):
 
   | Constante | Valor | Fuente |
   |---|---|---|
-  | Larga del pico (`LARGA_OBJETIVO_KM`) | 5K 7 · 10K 11 · 21K 18 · 42K 30 km | [C] |
-  | Pico (`PICO_SEMANAS_ANTES`) | 3 semanas antes de la carrera | [C] |
-  | Semanas de taper (`TAPER_SEMANAS`; la última es la de la carrera) | 5K y 10K 1 · 21K 2 · 42K 3 | [C, base Bosquet 2007] |
-  | Factores de taper (`TAPER_FACTORES`, sobre la larga del pico) | 1 → 0,55 · 2 → 0,70 y 0,50 · 3 → 0,80, 0,65 y 0,50 | [A: reducir 41-60 % sin cambiar frecuencia] |
-  | Progresión (`PROGRESION_MAX`) | ninguna salida > 1,10 × la más larga de los 30 días anteriores | [B: Frandsen 2025] |
-  | Semana liviana (`LIVIANA_CADA`, `LIVIANA_FACTOR`) | cada 4ª semana, larga y cortas × 0,75 | [C] |
-  | Corta (`CORTA_*`) | 45 % de la larga de la semana, entre 4 y 10 km | [C] |
-  | Fase previa (`PREVIA_*`) | larga < 3 km → 8 semanas de caminar y trotar hasta 30 min seguidos; después la progresión desde 4 km | [C] |
-  | Hito 21K de práctica (`HITO_21K_KM`) | 42K: la primera semana con larga ≥ 21 km | [B: NYC 2017] |
-  | Reparto (`REPARTO_SEMANA`) | ver abajo | [A: la fuerza reduce lesiones y mejora la economía de carrera] |
+  | Regla del 10 % (`PROGRESION_MAX`) | ninguna salida planificada supera 1,10 × la más larga de los 30 días anteriores | [B: Frandsen 2025] |
+  | `VENTANA_DIAS` | 30 | |
+  | `REF_SEMANAS` (promedio semanal) | 4 (28 días) | |
+  | `RITMO_DIAS` | 60 | [C] |
+  | `RITMO_CORTA` | base − 10 a + 10 s/km | [C] |
+  | `RITMO_LARGA` | base + 15 a + 45 s/km | [C] |
+  | `RITMO_REDONDEO` | 5 s | |
+  | `RITMO_TEXTO_SIN_DATOS` | "a ritmo cómodo, que puedas hablar" | |
 
-- **Factibilidad** (`calcularMinimo`, `evaluarFactibilidad`; **la fórmula no cambia**):
-  - inicio = 4 km con fase previa, si no `largaRef`.
-  - `semanasProgresion` = inicio ≥ objetivo ? 0 : ceil(ln(objetivo / inicio) / ln(1,10)).
-  - `semanasDescarga` (semanas livianas) = floor(semanasProgresion / 3).
-  - `semanasMinimas` = (8 si hay fase previa) + progresión + livianas + taper + 1 (pico). Ejemplo: 10 km → 42K = 12 + 4 + 3 + 1 = **20**.
-  - `semanasDisponibles` = semanas desde el lunes de la semana actual hasta la semana de la carrera, inclusive.
-  - Si disponibles < mínimas → `estado: 'plazo_insuficiente'` (sin semanas nuevas; quedan las pasadas) con `opciones`:
-    - `fechaSugerida`: la semana número `semanasMinimas`, el mismo día de la semana que la fecha elegida.
-    - `distanciaIntermedia`: la más larga de las distancias más cortas cuyo mínimo entra en el plazo, o `null`.
-    - Seguir igual (`respuestas.aceptaRiesgo: true`): plan con `riesgo: true`; la larga crece respetando el 10 % hasta lo alcanzable y `faltaPicoKm` dice cuánto le falta al pico. Con la carrera ya pasada (disponibles < 1) no hay plan.
-- **Estructura** (`estructuraSemanas`), en orden: previa (8, si corresponde) → base (~33 %) → construcción → pico → (consolidación) → taper → semana de la carrera. El pico cae 3 semanas antes de la carrera: si el taper es más corto, las semanas entre el pico y el taper son de consolidación (larga = 0,85 × pico). Con riesgo no hay consolidación y, si faltan semanas, se recortan la previa, la base y la construcción.
-- **Progresión simple de la larga**: sube de forma pareja desde `largaRef` hasta el pico: cada semana normal, larga = min(pico, redondeo a 0,5 de (anterior + (pico − anterior) ÷ semanas normales que quedan hasta el pico), tope). Con más plazo, el aumento semanal es más chico; ya no se mantiene plana.
-- **Regla del 10 %** (manda sobre la progresión): cada salida ≤ 1,10 × la más larga de la ventana, redondeado hacia abajo a 0,1 km (por eso, cuando manda el tope, un km puede no ser múltiplo de 0,5; en un plan justo que arranca de la fase previa el pico puede quedar hasta 0,5 km corto, y `faltaPicoKm` lo informa). La ventana son las carreras reales con fecha ≥ lunes − 30 días, la `largaRef` (como corrida de hoy) mientras hoy esté en esa ventana y las 4 semanas planificadas anteriores. Exentas: la fase previa (se mide en minutos; termina en 3,7 km estimados, así 4 km entra en el 10 %) y la competencia.
-- **Semana liviana**: después de 3 semanas normales, larga y cortas × 0,75 (de la larga anterior), redondeadas a 0,5. La semana del pico nunca es liviana.
-- **Hito 21K de práctica** (solo 42K): la primera semana en que la larga llega a 21 km, esa corrida es `practica_21k` (con sus km) y la semana anterior es liviana (si no tocaba, se agrega y el hito pasa a la siguiente). Sin hito si la larga nunca llega a 21 km, si ya llegaba antes del plan (`largaRef` ≥ 21 o una semana pasada con larga ≥ 21) o si ya estaba en una semana pasada.
-- **Taper**: larga = factor × la larga del pico (redondeado a 0,5). **Semana de la carrera**: las cortas de la semana y la competencia (`fecha` = fecha de la carrera, `km` = 5 / 10 / 21,1 / 42,2, sin ritmo).
-- **Corta**: 45 % de la larga de la semana, entre 4 y 10 km, redondeada a 0,5 (y nunca sobre el tope del 10 %).
-- **Fase previa**: `caminar_trotar` con `minutos`, `nota` (por ejemplo "5 × (3 min trote + 2 min caminata)") y km estimado; tantas salidas como cortas + 1.
-- **Reparto de la semana** según `respuestas.diasDisponibles` (gimnasio primero; `repartoSemana`, de 2 a 7 días):
-
-  | Días | Gimnasio | Cortas | Larga | Combinadas (corta después del gimnasio, el mismo día) |
-  |---|---|---|---|---|
-  | 2 | 1 | 1 | 1 | 1 |
-  | 3 | 2 | 1 | 1 | 1 |
-  | 4 | 3 | 1 | 1 | 1 |
-  | 5 | 3 | 1 | 1 | 0 |
-  | 6 y 7 | 3 | 2 | 1 | 0 |
-
-  - Enfoque: 'pesada'. En las últimas 8 semanas antes del taper: máximo 2, 'mantenimiento'. En el taper y la semana de la carrera: 1, 'liviana'. `combinadas` nunca supera `sesiones`.
-  - Las actividades fijas todavía no se cuentan (paso siguiente).
-- **Etiquetas** (`ETIQUETA_LABEL`, una por semana como máximo): `previa` "Empezar a correr" · `liviana` "Semana liviana" · `practica_21k` "21K de práctica" · `bajamos` "Bajamos la carga para llegar descansada" · `carrera` "Semana de la carrera" · `carrera_intermedia` "Carrera: 10K" (o el nombre) · `null`.
-- **Carreras intermedias** (`respuestas.otrasCarreras` = `[{ id, fecha, distanciaKm, nombre }]`; `carrerasPorSemana`): se toman las que caen en las semanas nuevas del plan, una por semana y nunca en la de la carrera principal. Validación en `planAnswers.js` (`validarOtraCarrera`, paso `otrasCarreras`): fecha futura (> hoy), ≤ fecha principal − 21 días, 3 a 42 km y menor que la principal (`DISTANCIA_PRINCIPAL_KM`), sin dos en la misma semana (lunes) y hasta `OTRAS_CARRERAS_MAX` = 6 próximas. Las de fecha ≤ hoy quedan como historia y no se validan. `normalizeOtrasCarreras` ordena por fecha; sin objetivo principal carrera queda `[]`.
-  - **Semana de la carrera**: liviana (`tipo: 'liviana'`; en base y construcción, larga = 0,75 × la última larga normal; en consolidación y taper, 0,75 × la larga de esa semana). Etiqueta `carrera_intermedia`, que reemplaza a cualquier otra ("Carrera: 10K" o el nombre, `etiquetaSemana`).
-  - **Reemplazo**: corrida `{ tipo: 'carrera_intermedia', km, ritmoMin: null, ritmoMax: null, fecha, carreraId, nombre }`. Si km ≥ la larga planificada de esa semana, reemplaza a la larga; si no, a una corta (en la fase previa, a una salida de caminar y trotar). No cuenta en `kmObjetivo`.
-  - **Preparación**: en cada semana normal anterior, la candidata es al menos ceil05(nivel + (distancia ÷ 1,10 − nivel) ÷ semanas normales que quedan antes de la carrera), siempre con el tope del 10 %. Si al llegar a la carrera 1,10 × la más larga de la ventana < distancia, la semana lleva `nota`: "Es más larga que lo que venís corriendo: tomala tranquila" (`NOTA_CARRERA_SIN_PREPARACION`).
-  - **Después**: con 21 km o más (`CARRERA_LARGA_DESPUES_KM`), la semana siguiente también es liviana (0,75 × la última larga normal). Una carrera intermedia de 21 km o más (próxima o pasada, antes de la principal) elimina el hito "21K de práctica".
-  - **Livianas**: las de la carrera y la siguiente son "fijas" y reinician la cuenta de cada 4; una liviana de cada 4 que quedaría justo antes de una fija se saltea (nunca dos livianas seguidas por la regla de cada 4). Tampoco se agrega la liviana previa al hito justo antes de una fija. Las semanas normales que quedan hasta el pico no cuentan las fijas, así la progresión sigue pareja.
-  - **Regla del 10 %**: la carrera intermedia es excepción (como la principal), pero cuenta en la ventana de las corridas planificadas después.
-- **Cada semana**: `{ n, lunes, fase, tipo ('previa' | 'normal' | 'liviana' | 'taper' | 'carrera'), etiqueta, kmObjetivo, corridas: [{ tipo, km, ritmoMin, ritmoMax, minutos?, nota?, fecha? }], gimnasio: { sesiones, enfoque, combinadas }, nota? }`; `kmObjetivo` = km de entrenamiento, sin la competencia.
-- **Regeneración**: `generarPlan({ respuestas, workouts, today, previo })` conserva tal cual las semanas de `previo` con lunes anterior al de la semana actual y recalcula desde la semana actual con las respuestas nuevas y el historial real; la numeración sigue.
-- **`motorVersion`**: `planGeneradoDoc` lo guarda en `data/plan`. `necesitaRegenerar(plan)` es true con objetivo principal carrera (con distancia y fecha) y sin plan generado, o con `motorVersion` distinto de `MOTOR_VERSION` (los planes del motor 1 no lo tienen). El Inicio y `/plan` regeneran una vez al abrir (`generarYGuardar`); las semanas pasadas viejas se conservan como están (con `fuerza`, `zona` y tipos viejos), y la vista y la tarjeta las muestran (`gimnasioDe` usa `fuerza`; los tipos viejos se muestran con su nombre). Si la regeneración falla en `/plan`, se muestra el plan guardado.
-- **Guardado** (`savePlanGenerado`, `planGeneradoDoc`): `{ estado, motorVersion, factibilidad, semanas, generadoEl }` con merge, sin `respuestas`. Ningún valor queda `undefined` (Firestore los rechaza).
-- **Pantallas del plan** (`textos.js`, `progresoSemana.js`; solo presentación, no cambian el plan):
-  - **Lenguaje**: en `/plan`, `/plan/plazo` y la tarjeta del Inicio no aparece ninguno de `TERMINOS_PROHIBIDOS` (base, construcción, pico, taper, fase, descarga, tempo, intervalos, zona, calidad, factibilidad, referencia). Se usa "Corrida corta", "Corrida larga", "Gimnasio", "Semana liviana", "21K de práctica", "Bajamos la carga para llegar descansada", "Semana de la carrera" y "Empezar a correr". Distancias: `nombreDistancia` (Maratón, Media maratón, 10K, 5K, con sus formas "a la maratón", "una media maratón", "tu 10K"). Las corridas de semanas pasadas del motor 1 (suave, tempo, intervalos, regenerativo, ritmo de carrera) se muestran como "Corrida corta" (`tipoVisible`).
-  - **Sesiones de una semana** (`sesionesSemana`), en orden: gimnasio (`gimnasio.sesiones`, o `fuerza` en semanas viejas; las primeras `combinadas` dicen "+ corrida corta después"), cortas o caminar y trotar, y la larga, la carrera o el 21K de práctica. La corta combinada sigue siendo su propia fila (se tilda aparte).
-  - **Ejercicios por sesión** (`EJERCICIOS_POR_MINUTOS`, según `respuestas.minutosPorSesion`): 30 → 4 · 45 → 5 · 60 → 6 · 75 → 7 · 90 → 8; sin minutos no se muestra la cantidad. Rutina: "Rutina dividida" con `tipoRutina` 'split'; si no, "Rutina de cuerpo completo".
-  - **`progresoSemana(semana, workouts, respuestas)`** → `{ sesiones (con hecha), hechas, total }`, con los workouts de lunes a domingo de esa semana. Gimnasio: se tildan tantas sesiones como workouts `type: 'fuerza'`. Running (cardio "Running"): la corrida más larga tilda la larga (o la carrera, o el 21K de práctica) si mide al menos el 80 % de lo planificado (`UMBRAL_LARGA`) y tiene distancia; las demás corridas, en orden de fecha, tildan las cortas (o caminar y trotar). Lo que sobra no se tilda dos veces; si la más larga no llega al 80 %, tilda una corta. Carrera intermedia (se resuelve primero): la tilda una corrida de esa semana con `runType: 'competencia'` o de al menos el 80 % de su distancia.
-  - Formato: km con `formatKm` (coma decimal), ritmos m:ss ("entre 6:30 y 6:50 por km"), fechas DD/MM (DD/MM/AAAA para la carrera y la fecha sugerida).
-- **Tests**: `planEngine/ritmos.test.js` (mediana, sin competencias, tiempo reciente + 60 s, sin datos, redondeo a 5 s) y `planEngine/planEngine.test.js`: la fórmula, una matriz de 144 planes (6 historiales × 4 distancias × 6 plazos, de 2 a 7 días, con "seguir igual") contra la regla del 10 % verificada aparte, la progresión pareja (51 semanas, 7,8 km → 30 km 3 semanas antes), semanas livianas, corta, taper, el hito, el reparto de gimnasio y correr, etiquetas, las tres opciones, la regeneración (también de planes del motor 1), el determinismo y que respuestas y plan no se pisen. Pantallas: `planEngine/progresoSemana.test.js` (sesiones, ejercicios por minutos, gimnasio, corta y larga, regla del 80 %, carrera e hito, semanas sin datos) y `components/plan/PlanRender.test.js` (tarjeta "Esta semana" con combinadas y sin ritmo, próximas semanas, anteriores plegadas, tarjeta del Inicio con la próxima sesión, textos de `/plan/plazo` y la búsqueda de términos prohibidos en el texto visible de todas las pantallas del plan). Carreras intermedias: validaciones (`planAnswers.test.js`), reemplazo de la larga o de una corta, preparación con y sin tiempo, liviana después de un 21K, el 21K real que reemplaza al hito, livianas que no quedan seguidas, 144 planes más con carreras contra la regla del 10 %, el tildado, el formulario de `/plan`, el paso del cuestionario y la regeneración que conserva las semanas pasadas.
+- **`historial.js`**:
+  - `corridasReales(workouts, today)`: cardio "Running" (sin distinguir mayúsculas, cinta incluida) con distancia > 0 y fecha ≤ hoy → `[{ date, km }]`, de la más antigua a la más reciente.
+  - `referencias(workouts, today)` → `{ largaRef, kmSemanaRef }`: `largaRef` = salida más larga de hoy−29 a hoy; `kmSemanaRef` = km de hoy−27 a hoy ÷ 4. Sin corridas en el período, 0. (Ya no tiene el respaldo de `carrera.largaActualKm` / `kmSemanaActual` ni los flags `largaDeHistorial` / `kmDeHistorial`.)
+  - `round1` (a 0,1) y `floor1` (hacia abajo a 0,1, para que redondear nunca pase el tope del 10 %).
+- **`ritmos.js`**:
+  - `calcularRitmoBase(workouts, today)` → `{ segundos, fuente }`: mediana del ritmo (`getEffectivePaceSecondsPerKm`) de las corridas de Running de hoy−59 a hoy, sin `runType: 'competencia'` y solo ritmos válidos (3:00–12:00 /km). Sin historial de ritmo, `{ segundos: null, fuente: null }` (se borró el respaldo con un tiempo reciente de carrera y `KM_RECIENTE`).
+  - `rangoRitmo(base, tipo)`: 'corta' o 'larga' → `{ ritmoMin, ritmoMax }` redondeados a 5 s; sin base u otro tipo, nulls.
+  - `formatRitmo(s)` → "m:ss"; `ritmoTexto(c)` → "6:30–6:50 /km" o el texto sin datos.
+- **`textos.js`**: `TERMINOS_PROHIBIDOS` (base, construcción, pico, taper, fase, descarga, tempo, intervalos, zona, calidad, factibilidad, referencia: no pueden aparecer en los textos visibles del plan) y `EJERCICIOS_POR_MINUTOS` (30 → 4, 45 → 5, 60 → 6, 75 → 7, 90 → 8).
+- **Tests**: `utils/correr/correr.test.js` (constantes, corridas reales, referencias con y sin historial, redondeos, ritmo base, rangos y textos).

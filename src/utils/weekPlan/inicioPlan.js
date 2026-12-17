@@ -5,9 +5,8 @@ import { REAL_WORKOUT_TYPES } from '../streak.js'
 import { armarSemana } from './semana.js'
 import { DIAS_SEMANA } from './propuesta.js'
 import { addDays } from '../weeks.js'
-import { semanaGuardada, diasDeLaSemana, tipoLabel, idsDeSesion } from './semanasPlan.js'
+import { semanaGuardada, diasDeLaSemana, tipoLabel, idsDeSesion, inicioDelPlan, esPlanificado, lunesDelInicio } from './semanasPlan.js'
 
-const NO_PLANIFICADOS = ['descanso', 'extra']
 const LETRAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 const esReal = (w) => REAL_WORKOUT_TYPES.includes(w.type)
 
@@ -21,12 +20,14 @@ export const accionClase = (claseTipo) => ({
   state: { type: 'clase', ...(claseTipo ? { detail: CLASES.includes(claseTipo) ? { clase: claseTipo } : { clase: 'otra', otra: claseTipo } } : {}) },
 })
 
-// Días de la semana guardada (o, si todavía no se armó, los de las respuestas sin rutina).
-function diasPlan(plan, lunes, workouts) {
+// Días de la semana guardada (o, si todavía no se armó, los de las respuestas sin rutina). Los anteriores al inicio del
+// plan quedan fuera del plan (antesDelPlan, tipo null).
+export function diasPlan(plan, lunes, workouts) {
+  const inicio = inicioDelPlan(plan)
   const guardada = semanaGuardada(plan, lunes)
-  if (guardada) return diasDeLaSemana(guardada, lunes, workouts)
-  const s = armarSemana(plan?.respuestas, lunes)
-  return s ? diasDeLaSemana({ dias: s.dias, rutinas: {}, ediciones: {} }, lunes, workouts) : null
+  if (guardada) return diasDeLaSemana(guardada, lunes, workouts, { inicio })
+  const s = armarSemana(plan?.respuestas, lunes, { inicio })
+  return s ? diasDeLaSemana({ dias: s.dias, rutinas: {}, ediciones: {} }, lunes, workouts, { inicio }) : null
 }
 
 // Texto corto de un día: la rutina si es de gimnasio y la tiene; si no, el tipo ("Clase · Strong").
@@ -36,10 +37,10 @@ export const textoDia = (d) => (d.tipo === 'gimnasio' && d.rutina?.nombre ? d.ru
 // Próxima sesión planificada sin hacer después de hoy (esta semana; si no queda, la primera de la semana que viene
 // según las respuestas). null si no hay.
 function proxima(plan, lunes, hoy, dias, workouts) {
-  const resto = dias.find(d => d.fecha > hoy && !NO_PLANIFICADOS.includes(d.tipo) && !d.hecho)
+  const resto = dias.find(d => d.fecha > hoy && esPlanificado(d) && !d.hecho)
   if (resto) return { dia: resto.dia, diaNombre: diaNombre(resto.dia), texto: textoDia(resto) }
   const sig = diasPlan(plan, addDays(lunes, 7), workouts)
-  const d = sig?.find(x => !NO_PLANIFICADOS.includes(x.tipo))
+  const d = sig?.find(esPlanificado)
   return d ? { dia: d.dia, diaNombre: diaNombre(d.dia), texto: textoDia(d) } : null
 }
 
@@ -63,7 +64,8 @@ export function estadoHoy({ plan, lunes, hoy, workouts = [] }) {
 
   if (d.tipo === 'descanso' || d.tipo === 'extra') {
     // Un día de gimnasio anterior de esta semana sin hacer: se ofrece hoy (el más reciente).
-    const pend = dias.filter(x => x.fecha < hoy && x.tipo === 'gimnasio' && !x.hecho && x.rutina).pop()
+    // Nunca uno anterior al inicio del plan (esos días no son del plan).
+    const pend = dias.filter(x => x.fecha < hoy && !x.antesDelPlan && x.tipo === 'gimnasio' && !x.hecho && x.rutina).pop()
     if (pend) return { estado: 'pendiente', hoy: d.tipo, diaNombre: diaNombre(pend.dia), ...gimnasioDe(lunes, pend) }
   }
 
@@ -94,7 +96,8 @@ export function estadoHoy({ plan, lunes, hoy, workouts = [] }) {
 }
 
 // Tira de la semana: 7 días con letra, tipo planificado (null sin plan), hecho y si hubo entrenamientos (detalle).
-// pasado: anterior a hoy (se ve apagado). editable: ni pasado ni con entrenamientos ("Solo esta semana"). plan: el día
+// pasado: anterior a hoy (se ve apagado). editable: ni pasado ni con entrenamientos ("Solo esta semana"). antesDelPlan:
+// anterior al inicio del plan (sin ícono, sin apagado, ✓ si se entrenó; no es pasado ni editable). plan: el día
 // de la semana guardada (rutina, caminata, claseTipo, editado) para la tarjeta del día y la semana desplegada.
 export function tiraSemana({ plan, lunes, hoy, workouts = [] }) {
   const dias = hasSavedAnswers(plan) ? diasPlan(plan, lunes, workouts) : null
@@ -102,22 +105,24 @@ export function tiraSemana({ plan, lunes, hoy, workouts = [] }) {
     const fecha = addDays(lunes, i)
     const delDia = workouts.filter(w => w.date === fecha && esReal(w))
     const p = dias?.[i] ?? null
+    const antes = !!p?.antesDelPlan
     return {
-      dia, letra: LETRAS[i], fecha, esHoy: fecha === hoy, futuro: fecha > hoy, pasado: fecha < hoy,
-      editable: fecha >= hoy && delDia.length === 0, plan: p,
+      dia, letra: LETRAS[i], fecha, esHoy: fecha === hoy, futuro: fecha > hoy, pasado: fecha < hoy && !antes, antesDelPlan: antes,
+      editable: !antes && fecha >= hoy && delDia.length === 0, plan: p,
       tipo: p?.tipo ?? null,
-      hecho: p ? (p.hecho || (p.tipo === 'descanso' && delDia.length > 0)) : delDia.length > 0,
+      hecho: p && !antes ? (p.hecho || (p.tipo === 'descanso' && delDia.length > 0)) : delDia.length > 0,
       entrenamientos: delDia.length,
     }
   })
 }
 
 // Anillo "Esta semana". Con plan: sesiones planificadas hechas / planificadas (sin la extra); completo → dorado con 🏅;
-// con la extra hecha además, ⭐. Sin plan: días entrenados sobre el objetivo semanal (como antes).
+// con la extra hecha además, ⭐. Los días anteriores al inicio del plan no cuentan. Sin plan: días entrenados sobre el
+// objetivo semanal (como antes).
 export function anilloSemana({ plan, lunes, workouts = [], diasEntrenados = 0, objetivo = 3 }) {
   const dias = hasSavedAnswers(plan) ? diasPlan(plan, lunes, workouts) : null
   if (!dias) return { conPlan: false, valor: diasEntrenados, total: Math.max(1, objetivo), unidad: 'días' }
-  const planificados = dias.filter(d => !NO_PLANIFICADOS.includes(d.tipo))
+  const planificados = dias.filter(esPlanificado)
   const valor = planificados.filter(d => d.hecho).length
   const total = planificados.length
   const completo = total > 0 && valor >= total
@@ -125,4 +130,23 @@ export function anilloSemana({ plan, lunes, workouts = [], diasEntrenados = 0, o
     conPlan: true, valor, total, unidad: valor === 1 ? 'sesión' : 'sesiones', completo,
     extra: completo && dias.some(d => d.tipo === 'extra' && d.hecho),
   }
+}
+
+// Mínimo de la racha en la semana del inicio del plan (computeStreak, `minimos`): { [lunes]: planificadas desde el
+// inicio }. Vacío si no hay inicio o si el plan empezó un lunes (esa semana es completa y no cambia nada).
+export function minimosRacha(plan) {
+  if (!hasSavedAnswers(plan)) return {}
+  const inicio = inicioDelPlan(plan)
+  const lunes = lunesDelInicio(inicio)
+  if (!lunes || lunes === inicio) return {}
+  const dias = diasPlan(plan, lunes, [])
+  return dias ? { [lunes]: dias.filter(esPlanificado).length } : {}
+}
+
+// Sesiones planificadas de una semana (desde el inicio del plan en la primera): las del anillo, la racha y el resumen
+// semanal. null sin plan.
+export function planificadasSemana(plan, lunes) {
+  if (!hasSavedAnswers(plan)) return null
+  const dias = diasPlan(plan, lunes, [])
+  return dias ? dias.filter(esPlanificado).length : null
 }

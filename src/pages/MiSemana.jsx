@@ -8,13 +8,14 @@ import { hasSavedAnswers, diaNombre } from '../utils/planAnswers'
 import { todayStr } from '../utils/dates'
 import { exercises } from '../data/exercises'
 import {
-  semanaGuardada, diasDeLaSemana, TIPOS_DIA, tipoLabel, piernasDe, idsDeSesion, rangoSemana,
+  semanaGuardada, diasDeLaSemana, TIPOS_DIA, tipoLabel, piernasDe, idsDeSesion, rangoSemana, inicioDelPlan,
 } from '../utils/weekPlan/semanasPlan'
 
 const nombreEjercicio = (id) => exercises.find(e => e.id === id)?.name ?? id
 
 // Texto del tipo del día ("Clase · Strong").
-export const textoTipo = (d) => (d.tipo === 'clase' && d.claseTipo ? `Clase · ${d.claseTipo}` : tipoLabel(d.tipo))
+export const textoTipo = (d) => (d.antesDelPlan ? 'Antes de empezar tu plan'
+  : d.tipo === 'clase' && d.claseTipo ? `Clase · ${d.claseTipo}` : tipoLabel(d.tipo))
 
 // Lista de los 7 días (sin hooks: la renderizan los tests). onEmpezar(dia, corta), onCambiar(dia, tipo).
 export function SemanaLista({ dias, hoy, abierto, onAbrir, cambiando, onCambiando, onEmpezar, onCambiar, guardando }) {
@@ -27,7 +28,7 @@ export function SemanaLista({ dias, hoy, abierto, onAbrir, cambiando, onCambiand
         return (
           <li key={d.dia} data-dia={d.dia} data-hoy={esHoy ? 'si' : undefined}
             className={`rounded-xl border px-3 py-2.5 min-w-0 ${esHoy ? 'border-app-purple bg-app-purple/10' : 'border-white/10 bg-app-surface'}`}>
-            <button type="button" onClick={() => onAbrir(abiertoAca ? null : d.dia)} className="w-full text-left min-w-0">
+            <button type="button" disabled={d.antesDelPlan} onClick={() => onAbrir(abiertoAca ? null : d.dia)} className="w-full text-left min-w-0">
               <div className="flex items-start justify-between gap-2 min-w-0">
                 <div className="min-w-0">
                   <p className="text-app-text text-sm font-semibold leading-tight break-words">
@@ -50,7 +51,7 @@ export function SemanaLista({ dias, hoy, abierto, onAbrir, cambiando, onCambiand
               </div>
             </button>
 
-            {abiertoAca && (
+            {abiertoAca && !d.antesDelPlan && (
               <div className="mt-2 pt-2 border-t border-white/10 min-w-0">
                 {d.tipo === 'gimnasio' && r && (
                   <>
@@ -103,7 +104,7 @@ export default function MiSemana() {
   if (!hasSavedAnswers(plan)) return <Navigate to="/plan/cuestionario" replace state={{ from: '/' }} />
 
   const semana = semanaGuardada(plan, lunes)
-  const dias = semana ? diasDeLaSemana(semana, lunes, workouts) : []
+  const dias = semana ? diasDeLaSemana(semana, lunes, workouts, { inicio: inicioDelPlan(plan) }) : []
 
   const empezar = (dia, corta) => navigate('/registro', { state: { type: 'fuerza', plan: { lunes, dia, corta } } })
   const cambiar = async (dia, tipo) => {

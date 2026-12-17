@@ -1,10 +1,11 @@
-import { savePlanAnswers, savePlanSemanas } from './db'
+import { savePlanAnswers, savePlanSemanas, savePlanInicio } from './db'
 import { withTimeout } from '../utils/withTimeout'
 import { planDoc, hasSavedAnswers } from '../utils/planAnswers'
 import { publicarPlan } from '../hooks/usePlan'
 import { addDays } from '../utils/weeks'
+import { getTodayLocal } from '../utils/dates'
 import {
-  semanasValidas, semanaGuardada, podarSemanas, armarSemanaPlan, rehacerDesdeHoy, editarDia, actualizarReglas,
+  semanasValidas, semanaGuardada, podarSemanas, armarSemanaPlan, rehacerDesdeHoy, editarDia, actualizarReglas, inicioDelPlan,
 } from '../utils/weekPlan/semanasPlan'
 
 const SAVE_TIMEOUT_MS = 8000
@@ -15,9 +16,17 @@ export const escrituraTolerante = (p) => withTimeout(p, SAVE_TIMEOUT_MS).catch(e
 
 // Guarda las respuestas del cuestionario (merge, solo sus campos). Devuelve el documento combinado, que también
 // queda en el caché local y avisa a las pantallas abiertas (publicarPlan).
-export async function guardarRespuestas({ uid, respuestas, previo = null }) {
-  await escrituraTolerante(savePlanAnswers(uid, respuestas))
-  const plan = { ...(previo ?? {}), ...planDoc(respuestas) }
+// inicio (data/plan.inicio): la primera vez que se guarda, hoy; después no cambia (si un plan viejo no lo tenía, se
+// guarda el derivado con inicioDelPlan).
+export function inicioAlGuardar(previo, hoy) {
+  if (previo?.inicio) return null // ya está: no se toca
+  return (hasSavedAnswers(previo) ? inicioDelPlan(previo) : null) ?? hoy
+}
+
+export async function guardarRespuestas({ uid, respuestas, previo = null, hoy = getTodayLocal() }) {
+  const inicio = inicioAlGuardar(previo, hoy)
+  await escrituraTolerante(savePlanAnswers(uid, respuestas, { inicio }))
+  const plan = { ...(previo ?? {}), ...planDoc(respuestas), ...(inicio ? { inicio } : {}) }
   publicarPlan(uid, plan)
   return plan
 }
@@ -39,7 +48,7 @@ async function escribirSemanas(uid, plan) {
 export function semanaNueva({ plan, lunes, hoy = null, neverIds = [], workouts = [] }) {
   if (!hasSavedAnswers(plan) || semanaGuardada(plan, lunes)) return null
   const res = armarSemanaPlan({
-    respuestas: plan.respuestas, lunes, hoy, inicio: plan.inicio ?? null, neverIds, workouts, bloque: plan.bloque ?? null,
+    respuestas: plan.respuestas, lunes, hoy, inicio: inicioDelPlan(plan), neverIds, workouts, bloque: plan.bloque ?? null,
     semanaPrevia: semanaGuardada(plan, addDays(lunes, -7)),
   })
   return res ? conSemana(plan, lunes, res.semana, res.bloque) : null
@@ -54,7 +63,7 @@ export async function asegurarSemana({ uid, ...args }) {
 export function semanaConReglas({ plan, lunes, hoy, neverIds = [], workouts = [] }) {
   if (!hasSavedAnswers(plan)) return null
   const res = actualizarReglas({
-    guardada: semanaGuardada(plan, lunes), respuestas: plan.respuestas, lunes, hoy, inicio: plan.inicio ?? null,
+    guardada: semanaGuardada(plan, lunes), respuestas: plan.respuestas, lunes, hoy, inicio: inicioDelPlan(plan),
     neverIds, workouts, bloque: plan.bloque ?? null, semanaPrevia: semanaGuardada(plan, addDays(lunes, -7)),
   })
   return res ? conSemana(plan, lunes, res.semana, res.bloque) : null
@@ -70,7 +79,7 @@ export async function asegurarReglas({ uid, ...args }) {
 export function semanaRehecha({ plan, lunes, hoy, neverIds = [], workouts = [] }) {
   if (!hasSavedAnswers(plan)) return null
   const res = rehacerDesdeHoy({
-    guardada: semanaGuardada(plan, lunes), respuestas: plan.respuestas, lunes, hoy, inicio: plan.inicio ?? null,
+    guardada: semanaGuardada(plan, lunes), respuestas: plan.respuestas, lunes, hoy, inicio: inicioDelPlan(plan),
     neverIds, workouts, bloque: plan.bloque ?? null, semanaPrevia: semanaGuardada(plan, addDays(lunes, -7)),
   })
   return res ? conSemana(plan, lunes, res.semana, res.bloque) : null
@@ -86,7 +95,7 @@ export function semanaConEdicion({ plan, lunes, dia, tipo, hoy = null, neverIds 
   const semana = semanaGuardada(plan, lunes)
   if (!semana) return null
   const res = editarDia({
-    semana, dia, tipo, respuestas: plan.respuestas, lunes, hoy, inicio: plan.inicio ?? null, neverIds, workouts,
+    semana, dia, tipo, respuestas: plan.respuestas, lunes, hoy, inicio: inicioDelPlan(plan), neverIds, workouts,
     bloque: plan.bloque ?? null,
   })
   return conSemana(plan, lunes, res.semana, res.bloque)
@@ -95,4 +104,20 @@ export function semanaConEdicion({ plan, lunes, dia, tipo, hoy = null, neverIds 
 export async function guardarEdicionDia({ uid, ...args }) {
   const plan = semanaConEdicion(args)
   return plan ? escribirSemanas(uid, plan) : null
+}
+
+// Plan viejo sin data/plan.inicio: guarda el derivado (inicioDelPlan) una vez, para que no cambie con actualizadoEl.
+// Devuelve el plan con inicio, o null si no hacía falta.
+export function planConInicio(plan) {
+  if (!hasSavedAnswers(plan) || plan.inicio) return null
+  const inicio = inicioDelPlan(plan)
+  return inicio ? { ...plan, inicio } : null
+}
+
+export async function asegurarInicio({ uid, plan }) {
+  const nuevo = planConInicio(plan)
+  if (!nuevo) return null
+  publicarPlan(uid, nuevo)
+  await escrituraTolerante(savePlanInicio(uid, nuevo.inicio))
+  return nuevo
 }

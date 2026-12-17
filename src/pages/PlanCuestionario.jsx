@@ -51,7 +51,7 @@ export default function PlanCuestionario() {
 
   const save = async (respuestas) => {
     const uid = user.uid
-    const nuevo = await guardarRespuestas({ uid, respuestas, previo: plan })
+    const nuevo = await guardarRespuestas({ uid, respuestas, previo: plan, hoy: todayStr() })
     // La semana de este lunes se rehace desde hoy (los días pasados y los ya entrenados quedan como estaban).
     await rehacerSemana({ uid, plan: nuevo, lunes: getWeekStartLocal(), hoy: todayStr(), neverIds: nunca, workouts })
     await escrituraTolerante(updateProfile(profileSyncFor(normalizeRespuestas(respuestas))))

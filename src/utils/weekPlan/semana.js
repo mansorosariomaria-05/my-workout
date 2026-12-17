@@ -13,6 +13,8 @@ export const PLANTILLA_SUAVE_ESPALDA_HOMBROS = 'suave_espalda_hombros'
 export const PLANTILLA_SUAVE_PECHO_BRAZOS = 'suave_pecho_brazos'
 export const PLANTILLAS_FUERTES = [PLANTILLA_CADERA_TRACCION, PLANTILLA_RODILLA_EMPUJE]
 export const PLANTILLAS_SUAVES = [PLANTILLA_SUAVE_ESPALDA_HOMBROS, PLANTILLA_SUAVE_PECHO_BRAZOS]
+// Tipo interno (solo para repartir plantillas) de un día anterior al inicio del plan.
+const FUERA_DEL_PLAN = 'fuera_del_plan'
 
 // Separación entre dos días (índices 0..6), contando de domingo a lunes.
 const separacion = (a, b) => { const d = Math.abs(b - a); return Math.min(d, 7 - d) }
@@ -115,7 +117,9 @@ export function armarSemana(respuestas, lunes, { hoy = null, inicio = null, fijo
   if (!r.semana) return null
 
   const tipos = DIAS_SEMANA.map(d => r.semana[d])
-  const tiposEfectivos = tipos.map((t, i) => fijos[i]?.tipo ?? ediciones?.[DIAS_SEMANA[i]] ?? t)
+  // Días anteriores al inicio del plan (solo en su primera semana): fuera del plan, sin sesión.
+  const antes = DIAS_SEMANA.map((_, i) => !!inicio && addDays(lunes, i) < inicio)
+  const tiposEfectivos = tipos.map((t, i) => (antes[i] ? FUERA_DEL_PLAN : fijos[i]?.tipo ?? ediciones?.[DIAS_SEMANA[i]] ?? t))
   const hayRunning = tiposEfectivos.some(t => t === 'running' || t === 'running_largo')
   const desde = [hoy, inicio].filter(Boolean).sort().pop() ?? null
   const plantillas = asignarPlantillas({ tipos: tiposEfectivos, lunes, desde, fijos })
@@ -123,6 +127,7 @@ export function armarSemana(respuestas, lunes, { hoy = null, inicio = null, fijo
   const dias = DIAS_SEMANA.map((dia, i) => {
     const tipo = tipos[i]
     const d = { dia, fecha: addDays(lunes, i), tipo }
+    if (antes[i]) return { ...d, antesDelPlan: true }
     if (tipo === 'clase') d.claseTipo = r.clases[dia] ?? null
     if (tipo === 'gimnasio') {
       const plantilla = plantillas[i] ?? PLANTILLAS_SUAVES[0]
@@ -140,8 +145,8 @@ export function armarSemana(respuestas, lunes, { hoy = null, inicio = null, fijo
   return {
     lunes,
     dias,
-    planificadas: tipos.filter(t => t !== 'descanso' && t !== 'extra').length,
-    extra: DIAS_SEMANA.find(d => r.semana[d] === 'extra') ?? null,
+    planificadas: tipos.filter((t, i) => !antes[i] && t !== 'descanso' && t !== 'extra').length,
+    extra: DIAS_SEMANA.find((d, i) => !antes[i] && r.semana[d] === 'extra') ?? null,
     sesiones: Object.fromEntries(DIAS_SEMANA.map((dia, i) => [dia, i]).filter(([, i]) => tiposEfectivos[i] === 'gimnasio')
       .map(([dia, i]) => { const p = plantillas[i] ?? PLANTILLAS_SUAVES[0]; return [dia, { plantilla: p, saltos: p === PLANTILLA_RODILLA_EMPUJE && hayRunning }] })),
   }

@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import PlanSemanal, { EditarSemana, DiaTarjeta, alternar } from './PlanSemanal.jsx'
+import PlanSemanal, { EditarSemana, DiaTarjeta, SemanaDesplegada, alternar } from './PlanSemanal.jsx'
 import { tiraSemana } from '../../utils/weekPlan/inicioPlan.js'
 import { armarSemanaPlan, idsDeSesion } from '../../utils/weekPlan/semanasPlan.js'
 import { addDays } from '../../utils/weeks.js'
@@ -132,5 +132,41 @@ describe('tarjeta del día', () => {
     const t = texto(dia(0, 0, w))
     expect(t).toContain('Sentadilla')
     expect(t).toContain('Músculos: Cuádriceps')
+  })
+})
+
+describe('primera semana parcial (plan que empieza el jueves)', () => {
+  const INICIO = fecha(3)
+  const PARCIAL = { respuestas: RESPUESTAS, inicio: INICIO, semanas: { [LUNES]: armarSemanaPlan({ respuestas: RESPUESTAS, lunes: LUNES, hoy: INICIO, inicio: INICIO }).semana } }
+  const W = [running(fecha(1), { distancia: 5 })]
+  const dias = tira(4, W, PARCIAL)
+
+  it('tira: lun-mié solo con la letra (sin ícono ni apagado) y ✓ si se entrenó', () => {
+    const html = renderToStaticMarkup(h(PlanSemanal, { dias, workouts: W, conPlan: true }))
+    const botones = html.match(/<button[^>]*aria-label="[LMXJVSD][^"]*"[^>]*>.*?<\/button>/g)
+    for (const b of botones.slice(0, 3)) {
+      expect(b).not.toContain('grayscale')
+      expect(texto(b).replace('✓', '')).not.toMatch(/\p{Extended_Pictographic}/u)
+      expect(texto(b).replace(/[·✓]/g, '').trim()).toMatch(/^[LMX]$/)
+    }
+    expect(texto(botones[1])).toContain('✓')
+    expect(botones[3]).toContain('🧘')
+  })
+
+  it('tarjeta del día y semana desplegada: "Antes de empezar tu plan" y lo que se hizo', () => {
+    const lun = texto(renderToStaticMarkup(h(DiaTarjeta, { d: dias[0], workouts: W })))
+    expect(lun).toContain('Antes de empezar tu plan')
+    expect(lun).not.toContain('No registraste')
+    const mar = texto(renderToStaticMarkup(h(DiaTarjeta, { d: dias[1], workouts: W })))
+    expect(mar).toContain('Antes de empezar tu plan')
+    expect(mar).toContain('Running')
+    const sem = texto(renderToStaticMarkup(h(SemanaDesplegada, { dias })))
+    expect(sem.match(/Antes de empezar tu plan/g)).toHaveLength(3)
+  })
+
+  it('"Solo esta semana": los días antes del inicio no se pueden cambiar', () => {
+    const html = renderToStaticMarkup(h(EditarSemana, { dias, onCambiar: () => {} }))
+    expect(html.match(/data-editable="no"/g).length).toBeGreaterThanOrEqual(3)
+    expect(texto(html).match(/antes de empezar tu plan/g)).toHaveLength(3)
   })
 })

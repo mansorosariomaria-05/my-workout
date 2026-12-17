@@ -9,7 +9,10 @@ vi.mock('firebase/firestore', () => ({
   Timestamp: { fromDate: vi.fn() }, deleteField: () => 'BORRAR',
 }))
 
-import { semanaNueva, asegurarSemana, semanaRehecha, rehacerSemana, semanaConEdicion, guardarEdicionDia, semanaConReglas, asegurarReglas } from './planSync'
+import {
+  semanaNueva, asegurarSemana, semanaRehecha, rehacerSemana, semanaConEdicion, guardarEdicionDia, semanaConReglas, asegurarReglas,
+  guardarRespuestas, inicioAlGuardar, planConInicio, asegurarInicio,
+} from './planSync'
 import { addDays } from '../utils/weeks'
 
 const LUNES = '2026-12-14'
@@ -117,7 +120,7 @@ describe('semana guardada con reglas viejas', () => {
     const workouts = [{ type: 'fuerza', date: LUNES }]
     const hoy = addDays(LUNES, 1)
     const p2 = semanaConReglas({ plan: vieja, lunes: LUNES, hoy, workouts })
-    expect(p2.semanas[LUNES].reglas).toBe(2)
+    expect(p2.semanas[LUNES].reglas).toBe(3)
     expect(p2.semanas[LUNES].rutinas.lun).toEqual(p1.semanas[LUNES].rutinas.lun)
     expect(semanaConReglas({ plan: p2, lunes: LUNES, hoy, workouts })).toBeNull()
     await asegurarReglas({ uid: 'u1', plan: vieja, lunes: LUNES, hoy, workouts })
@@ -129,5 +132,42 @@ describe('semana guardada con reglas viejas', () => {
     const p = semanaNueva({ plan: PLAN, lunes: LUNES, hoy: addDays(LUNES, 2) }) // miércoles: el lunes ya pasó
     const r = p.semanas[LUNES].rutinas
     expect(['mie', 'vie'].map(d => r[d].plantilla)).toEqual(['cadera_traccion', 'rodilla_empuje'])
+  })
+})
+
+describe('inicio del plan (data/plan.inicio)', () => {
+  it('la primera vez que se guarda el cuestionario es hoy; editar el plan después no lo cambia', async () => {
+    const p1 = await guardarRespuestas({ uid: 'u1', respuestas: RESPUESTAS, previo: null, hoy: '2026-12-17' })
+    expect(p1.inicio).toBe('2026-12-17')
+    expect(setDoc.mock.calls.at(-1)[1].inicio).toBe('2026-12-17')
+    const p2 = await guardarRespuestas({ uid: 'u1', respuestas: { ...RESPUESTAS, minutos: 45 }, previo: p1, hoy: '2026-12-24' })
+    expect(p2.inicio).toBe('2026-12-17')
+    expect(setDoc.mock.calls.at(-1)[1]).not.toHaveProperty('inicio')
+    expect(inicioAlGuardar(p1, '2026-12-30')).toBeNull()
+  })
+
+  it('plan viejo sin inicio: se guarda el derivado una vez (y al editar, el derivado y no hoy)', async () => {
+    const viejo = { ...PLAN, actualizadoEl: { seconds: Date.UTC(2026, 11, 16, 15) / 1000 } }
+    expect(inicioAlGuardar(viejo, '2026-12-30')).toBe('2026-12-16')
+    expect(planConInicio(viejo).inicio).toBe('2026-12-16')
+    expect(planConInicio({ ...viejo, inicio: '2026-12-10' })).toBeNull()
+    setDoc.mockClear()
+    const p = await asegurarInicio({ uid: 'u1', plan: viejo })
+    expect(p.inicio).toBe('2026-12-16')
+    expect(setDoc.mock.calls[0][1]).toEqual({ inicio: '2026-12-16' })
+    expect(setDoc.mock.calls[0][2]).toEqual({ mergeFields: ['inicio'] })
+  })
+
+  it('la semana del inicio se arma sin los días anteriores (sin rutina ni sesión)', () => {
+    const p = semanaNueva({ plan: { ...PLAN, inicio: '2026-12-17' }, lunes: LUNES, hoy: '2026-12-17' })
+    const s = p.semanas[LUNES]
+    expect(s.dias.slice(0, 3).every(d => d.antesDelPlan && !d.sesion)).toBe(true)
+    expect(Object.keys(s.rutinas)).toEqual(['vie'])
+  })
+
+  it('"Solo esta semana" no cambia un día anterior al inicio', () => {
+    const p1 = semanaNueva({ plan: { ...PLAN, inicio: '2026-12-17' }, lunes: LUNES, hoy: '2026-12-17' })
+    const p2 = semanaConEdicion({ plan: p1, lunes: LUNES, dia: 'mar', tipo: 'gimnasio', hoy: '2026-12-17' })
+    expect(p2.semanas[LUNES]).toEqual(p1.semanas[LUNES])
   })
 })

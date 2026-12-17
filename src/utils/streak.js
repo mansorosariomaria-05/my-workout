@@ -22,6 +22,8 @@ const MAX_JUSTIFICADAS_POR_BLOQUE = 3
 //   · 0 días justificada: neutra, hasta 3 justificadas por bloque de semanas vacías seguidas.
 //   · 0 días sin justificar, o la 4ª justificada del bloque: corta la racha.
 //   · La semana en curso nunca cuenta como vacía. Las fechas posteriores a `today` se ignoran.
+//   · minimos: { 'YYYY-MM-DD' (lunes): planificadas } para la semana del inicio del plan: su mínimo es el menor entre 3
+//     y esas planificadas (los días entrenados antes del inicio cuentan igual); con 0 planificadas la semana es neutra.
 // semanasJustificadas: { 'YYYY-MM-DD' (lunes): 'viaje' | 'enfermedad' | 'lesion' | 'otro' } (profile.semanasJustificadas).
 // 'viaje', 'enfermedad' y 'lesion' justifican; 'otro' no.
 // Devuelve:
@@ -32,7 +34,7 @@ const MAX_JUSTIFICADAS_POR_BLOQUE = 3
 //                 corte = lunes de la semana vacía que la cortó, motivo = 'sin_responder' | 'otro' | 'cuarta_justificada')
 //   currentInicio lunes de la primera semana que sumó en la racha en curso, o null
 //   currentFin    domingo de la última semana que sumó en la racha en curso, o null
-export function computeStreak(workouts, semanasJustificadas = {}, today = getTodayLocal()) {
+export function computeStreak(workouts, semanasJustificadas = {}, today = getTodayLocal(), minimos = {}) {
   const justificadas = semanasJustificadas ?? {}
   const weekMap = new Map()
   ;(workouts ?? []).forEach(w => {
@@ -51,10 +53,16 @@ export function computeStreak(workouts, semanasJustificadas = {}, today = getTod
 
   for (let mon = firstMonday; mon && mon <= thisMonday; mon = addDays(mon, 7)) {
     const days = weekMap.get(mon)?.size ?? 0
+    const planificadas = minimos?.[mon]
+    const minimo = Number.isFinite(planificadas) ? Math.min(STREAK_MIN_DAYS, planificadas) : STREAK_MIN_DAYS
+    if (minimo <= 0) { // semana del inicio sin sesiones planificadas: neutra
+      if (days > 0) justificadasEnBloque = 0
+      continue
+    }
 
     if (days > 0) {
       justificadasEnBloque = 0
-      if (days >= STREAK_MIN_DAYS) {
+      if (days >= minimo) {
         if (current === 0) currentInicio = mon
         current += 1
         currentFin = sundayOf(mon)

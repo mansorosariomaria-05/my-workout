@@ -3,7 +3,7 @@ import { useAuthContext } from '../context/AuthContext'
 import { useWorkouts } from './useWorkouts'
 import { usePlan } from './usePlan'
 import { getNeverList } from '../services/db'
-import { asegurarSemana, asegurarReglas } from '../services/planSync'
+import { asegurarSemana, asegurarReglas, asegurarInicio } from '../services/planSync'
 import { getWeekStartLocal, getTodayLocal } from '../utils/dates'
 import { hasSavedAnswers } from '../utils/planAnswers'
 
@@ -40,8 +40,13 @@ export function useSemanaPlan() {
     intentadas.add(clave)
     const hoy = getTodayLocal()
     // Sin la semana: se arma. Con una semana armada con reglas viejas: se rearma desde hoy (una vez).
-    asegurarSemana({ uid, plan, lunes, hoy, neverIds, workouts })
-      .then(p => (p ? null : asegurarReglas({ uid, plan, lunes, hoy, neverIds, workouts })))
+    // Antes, un plan viejo sin inicio guarda el derivado (inicioDelPlan) para que no cambie.
+    asegurarInicio({ uid, plan })
+      .then(conInicio => {
+        const p0 = conInicio ?? plan
+        return asegurarSemana({ uid, plan: p0, lunes, hoy, neverIds, workouts })
+          .then(p => (p ? null : asegurarReglas({ uid, plan: p0, lunes, hoy, neverIds, workouts })))
+      })
       .catch(() => intentadas.delete(clave))
   }, [uid, loaded, loading, neverIds, lunes, plan, workouts])
 

@@ -63,15 +63,23 @@ export function Planificado({ p, apagado = false }) {
   )
 }
 
+export const ANTES_DEL_PLAN = 'Antes de empezar tu plan'
+
 // Tarjeta de un día de la tira (solo para ver). Día que pasó o con entrenamientos: lo que se hizo (o "No registraste
-// entrenamiento" y, apagado, lo planificado). Si no: lo planificado.
+// entrenamiento" y, apagado, lo planificado). Si no: lo planificado. Antes del inicio del plan: "Antes de empezar tu
+// plan" y lo que se hizo, si hubo.
 export function DiaTarjeta({ d, workouts }) {
   const hechos = entrenamientosDelDia(workouts, d.fecha)
   const mostrarHecho = d.pasado || hechos.length > 0
   return (
     <div className="mx-4 mt-2 rounded-2xl border border-white/[0.06] px-3 py-2.5 min-w-0" style={{ backgroundColor: '#1a1625' }} data-tarjeta-dia={d.dia}>
       <p className="text-[10px] font-semibold uppercase tracking-widest text-app-muted mb-1.5">{diaNombre(d.dia)}{d.esHoy ? ' · Hoy' : ''}</p>
-      {mostrarHecho ? (
+      {d.antesDelPlan ? (
+        <>
+          <p className="text-app-muted text-xs">{ANTES_DEL_PLAN}</p>
+          {hechos.length > 0 && <div className="space-y-2 mt-1.5">{hechos.map((w, i) => <WorkoutDetailBlock key={w.id ?? i} workout={w} />)}</div>}
+        </>
+      ) : mostrarHecho ? (
         hechos.length > 0 ? (
           <div className="space-y-2">{hechos.map((w, i) => <WorkoutDetailBlock key={w.id ?? i} workout={w} />)}</div>
         ) : (
@@ -94,13 +102,17 @@ export function SemanaDesplegada({ dias }) {
       {dias.map(d => (
         <li key={d.dia} className={`flex items-center gap-2 px-3 py-2 min-w-0 ${d.esHoy ? 'bg-app-purple/10' : ''} ${d.pasado ? 'opacity-45' : ''}`} data-pasado={d.pasado ? 'si' : undefined}>
           <span className={`w-8 shrink-0 text-xs font-semibold ${d.esHoy ? 'text-app-purple-light' : 'text-app-muted'}`}>{diaNombre(d.dia).slice(0, 3)}</span>
-          <span className={`shrink-0 text-sm leading-none ${d.pasado ? 'grayscale' : ''}`} aria-hidden="true">{ICONO_TIPO[d.tipo] ?? '·'}</span>
+          <span className={`shrink-0 text-sm leading-none ${d.pasado ? 'grayscale' : ''}`} aria-hidden="true">{d.antesDelPlan ? '' : ICONO_TIPO[d.tipo] ?? '·'}</span>
+          {d.antesDelPlan ? (
+            <span className="flex-1 min-w-0 text-app-muted text-xs truncate">{ANTES_DEL_PLAN}</span>
+          ) : (
           <span className="flex-1 min-w-0">
             <span className="block text-app-text text-xs min-w-0 truncate">
               {textoTipo(d.plan)}{d.tipo === 'gimnasio' && d.plan?.rutina ? ` · ${d.plan.rutina.nombre}` : ''}
             </span>
             {conCaminata(d.plan) && <span className="block text-app-muted text-[10px]">+ Caminata</span>}
           </span>
+          )}
           {d.hecho && <span className="shrink-0 text-app-green-light text-sm font-bold" aria-label="Hecho">✓</span>}
         </li>
       ))}
@@ -118,7 +130,7 @@ export function EditarSemana({ dias, onCambiar, guardando = false, error = null 
         <div key={d.dia} className={`min-w-0 ${d.editable ? '' : 'opacity-45'}`} data-editar-dia={d.dia} data-editable={d.editable ? 'si' : 'no'}>
           <p className="text-app-text text-sm font-semibold min-w-0 truncate">
             {diaNombre(d.dia)}
-            {!d.editable && <span className="text-app-muted text-xs font-normal"> · {d.pasado ? 'ya pasó' : 'ya entrenaste'}</span>}
+            {!d.editable && <span className="text-app-muted text-xs font-normal"> · {d.antesDelPlan ? 'antes de empezar tu plan' : d.pasado ? 'ya pasó' : 'ya entrenaste'}</span>}
           </p>
           <div className="flex flex-wrap gap-1.5 mt-1">
             {TIPOS_DIA.map(t => (
@@ -176,7 +188,7 @@ export default function PlanSemanal({ dias, workouts, conPlan, onSoloEstaSemana,
               >
                 <span className={`text-[10px] font-semibold ${d.esHoy ? 'text-app-purple-light' : d.pasado ? 'text-app-muted/60' : 'text-app-muted'}`}>{d.letra}</span>
                 <span className={`text-sm leading-none h-4 ${d.pasado ? 'grayscale opacity-40' : d.futuro && !d.hecho ? 'opacity-70' : ''}`} aria-hidden="true">
-                  {d.tipo ? ICONO_TIPO[d.tipo] ?? '·' : (d.hecho ? '' : '·')}
+                  {d.tipo ? ICONO_TIPO[d.tipo] ?? '·' : (d.hecho || d.antesDelPlan ? '' : '·')}
                 </span>
                 <span className={`text-[10px] leading-none h-3 font-bold ${d.hecho ? 'text-app-green-light' : 'text-transparent'}`}>
                   {d.hecho ? '✓' : '·'}

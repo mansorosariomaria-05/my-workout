@@ -6,13 +6,16 @@ import { normalizeRespuestas } from '../planAnswers.js'
 import { armarSemana, PLANTILLAS_FUERTES } from './semana.js'
 import { armarRutinaPlan, PLANTILLAS_PLAN } from './rutinas.js'
 import { DIAS_SEMANA } from './propuesta.js'
-import { addDays } from '../weeks.js'
+import { addDays, mondayOf } from '../weeks.js'
+import { dateToLocal } from '../dates.js'
+import { REAL_WORKOUT_TYPES } from '../streak.js'
 
 export const SEMANAS_GUARDADAS = 8
 export const ORIGEN_NUEVA = 'nueva'
 export const ORIGEN_EDITADA = 'editada'
-// Versión de las reglas de armado (2: fuertes desde hoy, suaves según el día de al lado, sin repetir ejercicios).
-export const REGLAS_SEMANA = 2
+// Versión de las reglas de armado (2: fuertes desde hoy, suaves según el día de al lado, sin repetir ejercicios;
+// 3: días anteriores al inicio del plan fuera del plan).
+export const REGLAS_SEMANA = 3
 
 export const TIPOS_DIA = [
   { key: 'gimnasio', label: 'Gimnasio' },
@@ -34,6 +37,30 @@ export function semanasValidas(plan) {
 }
 
 export const semanaGuardada = (plan, lunes) => semanasValidas(plan)[lunes] ?? null
+
+// ─── Inicio del plan ─────────────────────────────────────────────────────────────────────────────────────────────
+// Fecha local 'YYYY-MM-DD' de un valor guardado: Timestamp de Firestore (toDate), { seconds } (caché), Date o texto.
+export function fechaGuardada(v) {
+  if (!v) return null
+  if (typeof v === 'string') return /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null
+  const d = typeof v.toDate === 'function' ? v.toDate() : v instanceof Date ? v : Number.isFinite(v.seconds) ? new Date(v.seconds * 1000) : null
+  return d && !Number.isNaN(d.getTime()) ? dateToLocal(d) : null
+}
+
+// Inicio del plan (data/plan.inicio). Planes viejos sin inicio: la fecha guardada más vieja del documento (creadoEl,
+// actualizadoEl); si no hay, el lunes de la primera semana guardada. Nunca después del domingo de la primera semana
+// guardada (si el plan ya tenía esa semana, empezó antes). null sin fechas.
+export function inicioDelPlan(plan) {
+  if (!plan) return null
+  if (typeof plan.inicio === 'string' && plan.inicio) return plan.inicio
+  const fechas = [plan.creadoEl, plan.actualizadoEl].map(fechaGuardada).filter(Boolean).sort()
+  const primera = Object.keys(semanasValidas(plan)).sort()[0] ?? null
+  if (!fechas.length) return primera
+  return primera && fechas[0] > addDays(primera, 6) ? primera : fechas[0]
+}
+
+// ¿La fecha es anterior al inicio del plan?
+export const antesDelInicio = (fecha, inicio) => !!inicio && fecha < inicio
 
 // Las `max` semanas más recientes (por lunes).
 export function podarSemanas(semanas, max = SEMANAS_GUARDADAS) {
@@ -160,6 +187,14 @@ export function construirSemana({
     const e = queda[i] ? guardada.ediciones?.[dia] : edic[dia]
     if (e && e !== dias[i].tipo) edicionesFinales[dia] = e
   })
+  // Días anteriores al inicio del plan: fuera del plan, sin rutina ni edición.
+  dias.forEach((d, i) => {
+    if (!antesDelInicio(d.fecha, inicio)) return
+    const { sesion, caminata, claseTipo, ...resto } = d // eslint-disable-line no-unused-vars
+    dias[i] = { ...resto, antesDelPlan: true }
+    delete rutinas[d.dia]
+    delete edicionesFinales[d.dia]
+  })
   const ordenadas = Object.fromEntries(DIAS_SEMANA.filter(d => rutinas[d]).map(d => [d, rutinas[d]]))
   return { semana: { dias, rutinas: ordenadas, ediciones: edicionesFinales, origen, reglas: REGLAS_SEMANA }, bloque: b }
 }
@@ -180,6 +215,8 @@ export function rehacerDesdeHoy({ guardada, respuestas, lunes, hoy, inicio = nul
 // faltan se rearman con las reglas (fuertes, suaves, sin repetir); los anteriores y los entrenados no cambian. El plan
 // base (respuestas, tipos de `dias`) no cambia. Devuelve { semana, bloque }.
 export function editarDia({ semana, dia, tipo, respuestas, lunes, hoy = null, inicio = null, neverIds = [], workouts = [], bloque = null }) {
+  // Un día anterior al inicio del plan no se puede cambiar.
+  if (antesDelInicio(addDays(lunes, DIAS_SEMANA.indexOf(dia)), inicio)) return { semana, bloque }
   const ediciones = { ...(semana.ediciones ?? {}) }
   ediciones[dia] = tipo
   const res = construirSemana({
@@ -216,10 +253,17 @@ export function diaHecho(tipo, fecha, workouts, { lunes = null, dia = null } = {
   }
 }
 
-// Días de la semana con tipo efectivo y si están hechos.
-export function diasDeLaSemana(semana, lunes, workouts) {
+// Días de la semana con tipo efectivo y si están hechos. Un día anterior al inicio del plan (antesDelPlan en la semana
+// guardada, o fecha < inicio) queda fuera del plan: tipo null, sin rutina, y hecho = hubo algún entrenamiento real.
+export function diasDeLaSemana(semana, lunes, workouts, { inicio = null } = {}) {
   return DIAS_SEMANA.map((dia, i) => {
     const d = semana?.dias?.find(x => x.dia === dia) ?? { dia, fecha: addDays(lunes, i), tipo: 'descanso' }
+    if (d.antesDelPlan || antesDelInicio(d.fecha, inicio)) {
+      return {
+        dia, fecha: d.fecha, tipo: null, antesDelPlan: true, editado: false, rutina: null,
+        hecho: (workouts ?? []).some(w => w.date === d.fecha && REAL_WORKOUT_TYPES.includes(w.type)),
+      }
+    }
     const tipo = tipoDelDia(semana, dia)
     return {
       ...d, tipo, editado: !!semana?.ediciones?.[dia],
@@ -229,6 +273,11 @@ export function diasDeLaSemana(semana, lunes, workouts) {
   })
 }
 
+// Sesiones planificadas de una lista de días (sin Descanso, Extra ni días antes del inicio del plan).
+export const esPlanificado = (d) => !!d.tipo && !d.antesDelPlan && d.tipo !== 'descanso' && d.tipo !== 'extra'
+
+// Lunes de la semana del inicio (para la racha).
+export const lunesDelInicio = (inicio) => (inicio ? mondayOf(inicio) : null)
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 const diaYMes = (fecha) => { const [, m, d] = fecha.split('-').map(Number); return { d, m: MESES[m - 1] } }
 

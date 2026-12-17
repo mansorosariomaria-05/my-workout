@@ -46,12 +46,18 @@ export const getPlan = async (uid) => {
 // Guarda con merge (los campos viejos del documento y de las respuestas v1 quedan sin tocar). El merge de Firestore
 // también mezcla los mapas: en clases y caminata, los días que ya no van se borran con deleteField para que no
 // quede un valor viejo. Devuelve lo que escribió (sin actualizadoEl, que pone el servidor).
-export const savePlanAnswers = async (uid, respuestas) => {
+// inicio: data/plan.inicio ('YYYY-MM-DD'); se escribe solo si viene (la primera vez, o el derivado de un plan viejo).
+export const savePlanAnswers = async (uid, respuestas, { inicio = null } = {}) => {
   const data = planDoc(respuestas)
   const conBorrados = (mapa) => Object.fromEntries(DIAS_SEMANA.map(d => [d, mapa[d] ?? deleteField()]))
   const escrito = { ...data, respuestas: { ...data.respuestas, clases: conBorrados(data.respuestas.clases), caminata: conBorrados(data.respuestas.caminata) } }
-  await setDoc(doc(db, 'users', uid, 'data', 'plan'), { ...escrito, actualizadoEl: serverTimestamp() }, { merge: true })
+  await setDoc(doc(db, 'users', uid, 'data', 'plan'), { ...escrito, ...(inicio ? { inicio } : {}), actualizadoEl: serverTimestamp() }, { merge: true })
   return data
+}
+
+// Inicio del plan de un plan viejo que no lo tenía (lo deriva inicioDelPlan). mergeFields: solo ese campo.
+export const savePlanInicio = async (uid, inicio) => {
+  await setDoc(doc(db, 'users', uid, 'data', 'plan'), { inicio }, { mergeFields: ['inicio'] })
 }
 
 // Semanas del plan (Mi semana) y bloque de principales. mergeFields: reemplaza solo esos dos campos enteros (así se

@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit 28c8845
+Última actualización: 2026-12-17 · commit 4e39693
 
 # Contexto técnico — My Workout
 
@@ -53,8 +53,8 @@ src/
     inicio/
       HeroPortada.jsx          # Saludo con fondo degradado (120 px); ícono a Configuración
       HoyCard.jsx              # Tarjeta "Hoy" (estado de estadoHoy)
-      SemanaTira.jsx           # Tira de 7 días del plan (ícono del tipo, ✓); tocar un día abre su detalle
-      DiaDetalle.jsx           # Detalle de los entrenamientos de un día (modal) y WorkoutDetailBlock
+      PlanSemanal.jsx          # "Plan semanal": tira, ✏️ (Solo esta semana / Todas las semanas), semana desplegada y tarjeta del día
+      DiaDetalle.jsx           # WorkoutDetailBlock (detalle de un entrenamiento) y entrenamientosDelDia
       AnilloSemana.jsx         # Anillo "Esta semana" + tarjeta de racha
     progreso/                  # Ver "Pantalla Progreso"
       ProgresoPage, ProgressUI, NumbersGrid, ConstanciaSection, ConstanciaChart, EvolutionCards,
@@ -286,7 +286,7 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
 - **Datos**: `semanas` = `{ [lunes]: { dias (armarSemana), rutinas: { [dia]: { ids, principales, plantilla, nombre, huecos, maquinas } }, ediciones: { [dia]: tipo }, origen } }`, solo las últimas 8; `bloque` = principales por plantilla (armarRutinaPlan). Se escriben con `savePlanSemanas` (`mergeFields`: nunca tocan las respuestas).
 - **Armado automático**: al abrir la app (`useSemanaPlan` en `Layout`), con respuestas y sin la semana de este lunes, se arma (armarSemana + armarRutinaPlan por día de gimnasio, con evitar espalda, never, minutos, workouts reales y la semana anterior) y se guarda. Si existe, no se rehace. Al guardar el cuestionario se rehace desde hoy: los días pasados y los días con entrenamientos quedan como estaban.
 - **Pantalla**: "Mi semana" y fechas ("lun 14 – dom 20 dic"); los 7 días con tipo, ✓ si está hecho (fuerza → Gimnasio, cardio Running → Running/Running largo, clase → Clase) y hoy resaltado. Gimnasio: nombre de la rutina, "Piernas fuertes/suaves", "+ Caminata"; al tocar, ejercicios y "Empezar" / "Versión corta". "Cambiar este día" (solo esta semana, en `ediciones`; si pasa a Gimnasio se arma su rutina). "Editar mi plan" → `/plan/cuestionario`. Sin respuestas, `/plan` lleva al cuestionario.
-- **Sesión del plan**: `/registro` con `state: { type: 'fuerza', plan: { lunes, dia, corta } }`. FuerzaFlow carga la rutina con la precarga de siempre y en pares. Interruptor "Con máquinas" (solo sesiones del plan, apagado): cambia solo los accesorios, ida y vuelta, sin tocar principales, saltos ni ejercicios con series cargadas. "Versión corta": los dos primeros pares. El entrenamiento guardado lleva `planDia: { lunes, dia }`.
+- **Sesión del plan**: `/registro` con `state: { type: 'fuerza', plan: { lunes, dia, corta } }`. FuerzaFlow carga la rutina con la precarga de siempre y en pares. Interruptor "Con máquinas" (solo sesiones del plan, apagado): cambia solo los accesorios, ida y vuelta, sin tocar principales, saltos ni ejercicios con series cargadas. Interruptor "Versión corta" (debajo, mismo estilo; apagado salvo que la sesión se abra corta): los dos primeros pares o la rutina completa, sin quitar ejercicios con series cargadas y combinable con "Con máquinas". El entrenamiento guardado lleva `planDia: { lunes, dia }`.
 - **Respuestas v1** (cuestionario viejo de 10 preguntas): se convierten al leer, sin migrar Firestore (objetivo, días disponibles → semana sugerida con esos días, día de la larga, clases fijas, minutos, lesión de espalda → `evitar.espalda`). Los campos viejos (equipamiento, nivel, plazo, lesiones, etc.) quedan en Firestore sin leerse.
 - Al guardar escribe `data/plan` y el perfil: `diasSemana` (días que no son Descanso ni Extra) y `objetivo` (fuerza → 'Ganar fuerza', musculo → 'Ganar masa muscular', grasa → 'Tonificar', resistencia → 'Mejorar resistencia', salud → 'Bienestar general'; hoy no lo lee ningún cálculo). Ya no escribe `nivel`, `lesiones` ni `lesionesYes`.
 - Preguntas eliminadas el 17/12: objetivos secundarios, plazo, días disponibles, tipo de rutina, nivel, equipamiento, lesiones, actividades fijas y cardio preferido (y antes, la rama de carrera). `utils/lesiones.js` se eliminó.
@@ -417,10 +417,20 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 
 ## Inicio (`pages/Inicio.jsx`)
 
-Rediseñado el 17/12 alrededor del plan. La lógica es pura en `utils/weekPlan/inicioPlan.js` (`estadoHoy`, `tiraSemana`, `anilloSemana`), sobre la semana guardada del plan (sección "Mi semana") y el historial. Orden de arriba hacia abajo:
-1. **HeroPortada** (saludo). Debajo, el banner "Semana de descarga activa" si `settings.deloadActive`.
-2. **Tarjeta "Hoy"** (`HoyCard`), siempre con el link chico "Ver mi semana" → `/plan`:
-   - **Gimnasio**: "[nombre de la rutina] · N ejercicios", botón "Empezar" (abre la sesión del plan como Mi semana) y link "Versión corta". Con caminata, "+ Caminata al final".
+Alrededor del plan (17/12). La lógica es pura en `utils/weekPlan/inicioPlan.js` (`estadoHoy`, `tiraSemana`, `anilloSemana`), sobre la semana guardada del plan (sección "Mi semana") y el historial. Orden de arriba hacia abajo (`InicioBloques`):
+1. **Saludo y fecha** (HeroPortada). Justo debajo, si hay un borrador con contenido, el aviso **"¿Continuás donde lo dejaste?"** (Continuar / Descartar; ya no es un modal). Después, el banner "Semana de descarga activa" si `settings.deloadActive`.
+2. **Anillo "Esta semana" + "Racha semanal"** (`AnilloSemana`, 2 tarjetas de 140 px lado a lado):
+   - Con plan: sesiones planificadas hechas / planificadas (sin contar la extra). Completo → número dorado con 🏅; si además hizo la extra, ⭐.
+   - Sin plan: días entrenados sobre `diasSemana`, como antes. La racha sigue igual (FlipCard; dorso "Tus mejores rachas").
+3. **FraseDiariaCard**: frase pre o post entrenamiento del día.
+4. **Plan semanal** (`PlanSemanal`):
+   - Arriba a la izquierda, gris y chico, "Plan semanal" y un ✏️ que abre un menú: **"Solo esta semana"** (hoja con los 7 días y el selector de tipo; la lógica de "Cambiar este día": se guarda en las ediciones de la semana, un día que pasa a Gimnasio arma su rutina y el plan base no cambia; los días que ya pasaron o con entrenamiento registrado no se pueden cambiar) y **"Todas las semanas"** (`/plan/cuestionario` directo en "¿Qué querés hacer cada día?"; al guardar vuelve al Inicio).
+   - Tira L M X J V S D con el ícono del tipo y ✓ si está hecho; hoy resaltado; los días que ya pasaron, con el ícono apagado (gris y poca opacidad) y el ✓ visible si se entrenó.
+   - Flecha ⌄ gris dentro de la tira, debajo de la D: despliega debajo la semana completa (una fila por día: día, tipo, rutina, "+ Caminata", ✓; pasados apagados). Abierta, la flecha gira (⌃). Solo para ver.
+   - Tocar un día abre debajo su **tarjeta** (solo para ver): si no pasó (u hoy sin entrenamiento), lo planificado (gimnasio: rutina, piernas fuertes/suaves, "+ Caminata" y los ejercicios en pares con 3 series; los demás tipos con una línea corta); si pasó o tiene entrenamiento, lo que se hizo (el detalle del día) o "No registraste entrenamiento" y lo planificado apagado. Entre la tarjeta y la semana desplegada hay una sola abierta; tocar el mismo día la cierra.
+   - Sin plan: sin título, ✏️ ni flecha; solo la tira con los días entrenados.
+5. **Tarjeta "Hoy"** (`HoyCard`):
+   - **Gimnasio**: "HOY", "[nombre de la rutina] · N ejercicios", "+ Caminata al final" si corresponde y "Empezar" (la versión corta se elige en el registro).
    - **Running / Running largo**: "Running" o "Running largo" (lugar reservado para una línea de objetivo) y "Registrar" (cardio con Running precargado; el largo con "Salida larga").
    - **Clase**: "Clase · Strong" y "Registrar" (clase precargada).
    - **Extra**: "Día extra (opcional)" con "Gimnasio corto" (versión corta de la próxima sesión de gimnasio pendiente o, si no hay, de la última de la semana; no marca hecho ese día) y "Running suave".
@@ -428,21 +438,14 @@ Rediseñado el 17/12 alrededor del plan. La lógica es pura en `utils/weekPlan/i
    - **Ya hecho hoy**: "¡Listo por hoy! ✓" y "Próxima: [día] · [tipo o rutina]".
    - **Pendiente**: si hoy es Descanso o Extra y quedó un gimnasio anterior de la semana sin hacer, "Te quedó pendiente [rutina] del [día]" · "Hacerla hoy".
    - **Sin plan**: "Iniciar plan" · "Contanos tu objetivo y armamos tu semana" · "Empezar" → `/plan/cuestionario`.
-3. **Tira de la semana** (`SemanaTira`): L M X J V S D, ícono chico del tipo planificado y ✓ si está hecho; hoy resaltado. Tocar un día con entrenamientos abre su detalle (`DiaDetalle`). Sin plan, solo marca los días entrenados.
-4. **Anillo "Esta semana" + racha** (`AnilloSemana`, 2 tarjetas de 140 px):
-   - Con plan: sesiones planificadas hechas / planificadas (sin contar la extra). Completo → número dorado con 🏅; si además hizo la extra, ⭐.
-   - Sin plan: días entrenados sobre `diasSemana`, como antes.
-   - La tarjeta "Racha semanal" sigue igual (FlipCard; dorso "Tus mejores rachas").
-5. **FraseDiariaCard**: frase pre o post entrenamiento del día.
-6. **Último entrenamiento** (`UltimoEntrenamiento`, fuerza con `nombreSesion`).
+6. **Último entrenamiento** (`UltimoEntrenamiento`): lo de siempre y, al tocarlo, se despliega el detalle de cada entrenamiento de esa fecha (fuerza: ejercicios con series y músculos; cardio: km, tiempo, ritmo y esfuerzo; clase: tipo, duración y esfuerzo); se cierra al volver a tocarlo.
 
-Se sacaron el 17/12: la sugerencia diaria, la tarjeta "Rutina de regreso", PlanCard, WeekCalendar y el banner de los lunes "Entrenaste el sábado…".
+Se sacaron el 17/12: la sugerencia diaria, la tarjeta "Rutina de regreso", PlanCard, WeekCalendar y el banner de los lunes "Entrenaste el sábado…". La tarjeta Hoy ya no tiene "Versión corta" ni "Ver mi semana".
 
-Avisos/modales (`homeNotices.js`, uno por vez, cada uno una vez por carga de la app), en este orden de prioridad:
-1. Borrador en curso ("¿Continuás donde lo dejaste?").
-2. Racha cortada.
-3. Inactividad: 14+ días sin entrenamiento real; pregunta el motivo y lo guarda en `profile.inactividad`.
-4. Resumen semanal: los lunes, sobre la semana pasada.
+Modales (`homeNotices.js`, uno por vez, cada uno una vez por carga de la app), en este orden de prioridad:
+1. Racha cortada.
+2. Inactividad: 14+ días sin entrenamiento real; pregunta el motivo y lo guarda en `profile.inactividad`.
+3. Resumen semanal: los lunes, sobre la semana pasada.
 
 El historial se recarga al volver la app a primer plano y al cambiar el día (chequeo cada 60 s).
 

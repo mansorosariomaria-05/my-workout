@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit 28c8845
+Última actualización: 2026-12-17 · commit 4e39693
 
 # Lógica Técnica — My Workout
 
@@ -19,7 +19,7 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
 12. Duración de la sesión de fuerza
 13. Cardio y clase
 14. Generador de rutinas
-15. Inicio: tarjeta Hoy, tira de la semana y anillo
+15. Inicio: orden, Plan semanal, tarjeta Hoy y anillo
 16. Racha y avisos de Inicio
 17. PRs y mejoras
 18. Pantalla Progreso
@@ -172,7 +172,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 - **Al abrir Inicio** (`resolveDraft`):
   - `pickNewerDraft(local, cloud)` elige por `updatedAt`.
   - `isDraftExpired`: borra sin preguntar si `updatedAt` tiene 7 días o más (`MAX_DRAFT_AGE_MS`).
-  - `draftHasRealContent`: fuerza con al menos 1 ejercicio, o cardio/clase con algún dato. Si lo tiene, muestra el modal "¿Continuás donde lo dejaste?" con Continuar y Descartar. Cerrarlo no descarta.
+  - `draftHasRealContent`: fuerza con al menos 1 ejercicio, o cardio/clase con algún dato. Si lo tiene, muestra el aviso "¿Continuás donde lo dejaste?" debajo del saludo del Inicio (ya no es un modal ni pasa por la cola de avisos), con Continuar y Descartar.
 - **`clearDraft()`** (borra local y nube) se llama:
   - al guardar;
   - al cancelar;
@@ -452,10 +452,12 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 
 ---
 
-## 15. Inicio: tarjeta Hoy, tira de la semana y anillo
+## 15. Inicio: orden, Plan semanal, tarjeta Hoy y anillo
 
-`utils/weekPlan/inicioPlan.js` (puro), `components/inicio/HoyCard.jsx`, `SemanaTira.jsx`, `DiaDetalle.jsx`, `AnilloSemana.jsx`; `pages/Inicio.jsx` los arma con `usePlan`, `getWeekStartLocal()` y `getTodayLocal()`. Reemplaza a la sugerencia diaria (`dailySuggestion.js`), PlanCard y WeekCalendar, eliminados el 17/12.
+`utils/weekPlan/inicioPlan.js` (puro), `components/inicio/HoyCard.jsx`, `PlanSemanal.jsx`, `DiaDetalle.jsx`, `AnilloSemana.jsx`; `pages/Inicio.jsx` los arma con `usePlan`, `getWeekStartLocal()` y `getTodayLocal()`. Reemplaza a la sugerencia diaria (`dailySuggestion.js`), PlanCard y WeekCalendar, eliminados el 17/12.
 
+- **Orden** (`InicioBloques`, cada bloque con `data-bloque`): saludo (+ aviso del borrador justo debajo, + banner de descarga) → anillo y racha → frase del día → plan semanal → Hoy → último entrenamiento. El resumen de los lunes sigue siendo un modal.
+- **Aviso del borrador**: `resolveDraft()` al montar; si hay borrador con contenido, `AvisoBorrador` debajo del saludo (Continuar → `/registro`; Descartar → `clearDraft()`). En la cola de `homeNotices` el candidato `draft` queda siempre en `false`.
 - **Días del plan** (`diasPlan`): `diasDeLaSemana` de la semana guardada; si todavía no se armó, la de `armarSemana(respuestas)` sin rutinas. "Hecho" es `diaHecho` (sección 30).
 - **`estadoHoy({ plan, lunes, hoy, workouts })`**, en este orden:
   1. Sin respuestas (`hasSavedAnswers`) → `sin_plan`.
@@ -463,16 +465,23 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   3. Día hecho (o Descanso con algún entrenamiento real) → `listo` con `proxima = { dia, diaNombre, texto }`: el próximo día planificado (sin Descanso ni Extra) sin hacer de esta semana; si no queda, el primero de la semana siguiente. `texto` es la rutina (gimnasio) o el tipo ("Clase · Strong").
   4. Descanso o Extra con un gimnasio ANTERIOR de la semana sin hacer → `pendiente` (el más reciente): rutina, día y acciones de ese día (`hoy` dice si es descanso o extra).
   5. Por tipo:
-     - `gimnasio`: `{ nombre, ejercicios: idsDeSesion(rutina).length, caminata, empezar, corta }` (`armando` si la rutina no está).
+     - `gimnasio`: `{ nombre, ejercicios: idsDeSesion(rutina).length, caminata, empezar, corta }` (`armando` si la rutina no está). La tarjeta muestra solo "Empezar" (`corta` ya no se usa en el Inicio).
      - `running` / `running_largo`: `{ titulo, meta: null, registrar }` → `/registro` con `{ type: 'cardio', detail: { activity: 'Running' } }` (largo: `runType: 'larga'`). `meta` queda para la futura línea de objetivo.
      - `clase`: `{ titulo: 'Clase · X', registrar }` → `{ type: 'clase', detail: { clase } }` (si no es de la lista, `clase: 'otra'` con el texto).
      - `extra`: `gimnasioCorto` = versión corta del próximo gimnasio sin hacer o, si no hay, del último de la semana, con `plan.extra: true`; `runningSuave` = cardio Running con `runType: 'suave'`.
      - `descanso`.
 - **Acciones**: `{ path, state }`; `onIr` hace `navigate(path, { state })`. La sesión del plan es `{ type: 'fuerza', plan: { lunes, dia, corta } }` (sección 30). `WorkoutWizard` toma `location.state.detail` como datos iniciales del registro (sin borrador).
-- **Gimnasio corto de un Extra**: `planSesion.extra = true` → `planDiaDe` no guarda `planDia`, así que no marca hecho el día de la rutina usada (sí el Extra, que cuenta cualquier entrenamiento).
-- **`tiraSemana`**: 7 días `{ dia, letra, fecha, esHoy, futuro, tipo, hecho, entrenamientos }`. Sin plan, `tipo` es `null` y `hecho` = hubo algún entrenamiento real. Íconos: gimnasio 🏋️, running 🏃, running largo 🛣️, clase 🧘, extra ➕, descanso 💤.
+- **Gimnasio corto de un Extra**: `planSesion.extra = true` → `planDiaDe` no guarda `planDia`, así que no marca hecho el día de la rutina usada (sí el Extra, que cuenta cualquier entrenamiento). Se abre con el interruptor "Versión corta" prendido.
+- **`tiraSemana`**: 7 días `{ dia, letra, fecha, esHoy, futuro, pasado, editable, tipo, hecho, entrenamientos, plan }`. `pasado` = anterior a hoy; `editable` = no pasado y sin entrenamientos; `plan` = el día de `diasDeLaSemana` (rutina, caminata, claseTipo, editado). Sin plan, `tipo` y `plan` son `null` y `hecho` = hubo algún entrenamiento real. Íconos: gimnasio 🏋️, running 🏃, running largo 🛣️, clase 🧘, extra ➕, descanso 💤.
+- **Plan semanal** (`PlanSemanal`; estado `abierto` = `null` | `'semana'` | fecha, con `alternar(abierto, clave)`: una sola cosa abierta y tocar lo mismo cierra):
+  - Título "Plan semanal" + ✏️ (solo con plan) → menú (`role="menu"`): "Solo esta semana" abre un `Modal` con `EditarSemana` (los 7 días con `TIPOS_DIA`; el de clase muestra su tipo si el día lo tiene; días no `editable` deshabilitados con "ya pasó" / "ya entrenaste"); cada toque llama a `guardarEdicionDia` (misma lógica que "Cambiar este día" de Mi semana: `editarDia`, ediciones de la semana, rutina nueva si pasa a Gimnasio, plan base intacto). "Todas las semanas" → `/plan/cuestionario` con `state: { from: '/', step: 'semana' }` (`PlanCuestionario` pasa `step` como `startStep` si no se continúa un borrador).
+  - Días pasados: ícono con `grayscale opacity-40`; el ✓ no se apaga.
+  - Flecha ⌄ en la 7.ª columna, debajo de la D (`col-start-7`), gira 180° abierta. `SemanaDesplegada`: una fila por día con día, ícono, `textoTipo` + rutina, "+ Caminata" (`caminata` y no editado), ✓; filas pasadas con `opacity-45`.
+  - `DiaTarjeta`: `pasado` o con entrenamientos → `WorkoutDetailBlock` de cada uno (`entrenamientosDelDia`, orden cronológico) o "No registraste entrenamiento" + `Planificado` apagado; si no, `Planificado`: gimnasio con rutina, piernas (`piernasDe`), "+ Caminata" y `idsDeSesion(rutina)` agrupados con `armarGrupos` (pares como en el registro) y "· 3 series"; los demás tipos con una línea corta. Sin plan solo se tocan los días entrenados.
+- **`WorkoutDetailBlock`** (`DiaDetalle.jsx`): en fuerza suma "Músculos: …" (`musculosDe`: `muscleGroups` o `workoutMuscleGroups`, sin Movilidad).
+- **Último entrenamiento** (`UltimoEntrenamiento`): la tarjeta es un botón (`aria-expanded`); abierta muestra `WorkoutDetailBlock` de cada entrenamiento de la fecha más reciente (los dos si hubo dos). El link "ver nota" se quitó: la nota aparece en el detalle.
 - **`anilloSemana`**: con plan, `{ conPlan, valor, total, completo, extra }` = sesiones planificadas (sin Descanso ni Extra) hechas / planificadas; completo → dorado `#F5C842` con 🏅 y "¡Semana completa!"; `extra` (⭐) solo si está completo y el Extra está hecho. Sin plan, `{ valor: días entrenados, total: diasSemana }` con los colores y mensajes de antes.
-- **Tests**: `utils/weekPlan/inicioPlan.test.js` (cada estado de Hoy, listo y próxima, pendiente, `planDia`, tira y anillo) y `components/inicio/InicioPlan.test.js` (render de Hoy, tira y anillo dorado / ⭐ / sin plan).
+- **Tests**: `utils/weekPlan/inicioPlan.test.js` (cada estado de Hoy, listo y próxima, pendiente, `planDia`, tira y anillo), `components/inicio/InicioPlan.test.js` (Hoy sin "Versión corta" ni "Ver mi semana", anillo dorado / ⭐ / sin plan), `components/inicio/PlanSemanal.test.js` (✏️ y menú, "Solo esta semana" sin días pasados ni con entrenamiento, pasados apagados con ✓, semana desplegada, tarjeta del día futuro / hoy / pasado con y sin entrenamiento, una sola abierta, sin plan) y `pages/Inicio.test.js` (orden de los bloques, aviso del borrador, último entrenamiento desplegable con fuerza, running, clase y dos el mismo día).
 
 ---
 
@@ -503,7 +512,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   - Mes vacío → `empty`.
 - **Aviso de racha cortada** (`getCutNotice`): sobre la racha cortada más reciente, si su `corte` cae dentro de las últimas 4 semanas completas (`CUT_NOTICE_LOOKBACK`) y `fin !== profile.ultimoCorteVisto`. Al cerrarlo se guarda `ultimoCorteVisto = fin`.
 - **Cola de avisos** (`utils/homeNotices.js`):
-  - Prioridad: borrador en curso > racha cortada > inactividad > resumen semanal (lunes, `weekly_summary_{lunes}` al mostrarse).
+  - Prioridad: racha cortada > inactividad > resumen semanal (el borrador en curso ya no es modal: va como aviso debajo del saludo; `draft` queda en el orden de `NOTICE_ORDER` pero el Inicio lo pasa siempre en `false`) (lunes, `weekly_summary_{lunes}` al mostrarse).
   - Uno por vez; cada uno como máximo una vez por carga de la app.
   - Pausa de 350 ms entre avisos (`NOTICE_GAP_MS`).
 - **Resumen semanal** (`computeWeeklyStats`, semana pasada): días, cantidad por tipo, músculos (5), PRs contra el máximo anterior a la semana y fatiga promedio.
@@ -643,7 +652,7 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
   - Abajo = Glúteos, Isquios, Cuádriceps, Abductores, Aductores, Gemelos · Arriba = Espalda, Pecho, Hombros, Tríceps, Bíceps · Core = Abdominales, Core & Estabilidad.
   - Con abajo y arriba: "[abajo top] y [arriba top]". Solo abajo o solo arriba: los dos primeros de ese grupo (o uno). Core solo si no hay ningún otro músculo (hasta dos).
   - Orden: más series; en empate, el primero en `MUSCLE_GROUPS`. Sin ejercicios válidos: "Fuerza".
-  - Se usa en `SessionCard` (historial y "Últimas sesiones" de Progreso), "Último entrenamiento" y detalle del día (`DiaDetalle`, tira de la semana) de Inicio, el aviso de entrenamiento en curso, `WorkoutSummary` y el nombre de la rutina del generador (GeneradorTab y FuerzaFlow). No se usa donde "Fuerza" es una categoría (gráficos, porcentajes, colores, filtros, `PeriodResume`, `StrengthCard`).
+  - Se usa en `SessionCard` (historial y "Últimas sesiones" de Progreso), "Último entrenamiento" y detalle del día (`DiaDetalle`: tarjeta del día del Plan semanal y último entrenamiento desplegado) de Inicio, el aviso de entrenamiento en curso, `WorkoutSummary` y el nombre de la rutina del generador (GeneradorTab y FuerzaFlow). No se usa donde "Fuerza" es una categoría (gráficos, porcentajes, colores, filtros, `PeriodResume`, `StrengthCard`).
   - Tests: `utils/sessionName.test.js`.
 - **`MonthCalendar`**: color por tipo; el detalle del día se abre en un modal.
 
@@ -1035,6 +1044,9 @@ Archivos:
   - Cambia cada accesorio de la lista por el del mismo hueco de la otra versión (básica ↔ con máquinas), con `buildEntry`. Ida y vuelta.
   - No toca principales, saltos, ejercicios agregados a mano ni los que ya tienen series cargadas en esta sesión.
   - **Series cargadas** (`tocado`): `FuerzaFlow` marca la entrada cuando la tarjeta cambia sus series. Se borra al guardar.
+- **Interruptor "Versión corta"** (debajo de "Con máquinas", mismo estilo; solo con `planSesion` y su rutina). Arranca con `planSesion.corta` (apagado, salvo que la sesión se abrió corta, por ejemplo "Gimnasio corto" de un Extra). `aplicarCorta(entries, rutina, { corta, conMaquinas }, crear)`:
+  - Rearma la lista en el orden de `rutina.ids`; cada posición usa la entrada que ya está (el ejercicio, su par del otro equipo por hueco, o el que lo reemplazó con "Cambiar", `originalExerciseId`) y crea con `buildEntry` las que faltan (en su versión con máquinas si ese interruptor está prendido; nunca para principales ni saltos).
+  - Prendido: quedan las posiciones de `idsCortos` (los dos primeros pares, sin contar los saltos); las demás se quitan salvo `tocado`. Apagado: vuelve la rutina completa. Los ejercicios agregados que no son de la rutina quedan al final.
 - **`planDia`**: el entrenamiento guardado lleva `planDia: { lunes, dia }` si vino del plan (`planDiaDe(detail)` en `WorkoutWizard`). Con eso Mi semana lo marca hecho en su día aunque se entrene otro día.
 
 ### Tarjeta del Inicio
@@ -1052,6 +1064,7 @@ Desde el 17/12 es la tarjeta "Hoy" (sección 15); PlanCard y `progresoSemana` se
   - versión corta, `planDia` e interruptor (solo accesorios, ida y vuelta, no toca series cargadas ni agregados);
   - textos.
 - `services/planSemanas.test.js`: no rehace si existe, semana anterior y bloque, 8 semanas, escritura con `mergeFields`, rehacer al editar respuestas y edición de un día.
-- `components/registro/FuerzaFlowPlan.test.js`: carga completa y corta con la precarga, no pisa un borrador, el interruptor solo en sesiones del plan.
+- `components/registro/FuerzaFlowPlan.test.js`: carga completa y corta con la precarga, no pisa un borrador, los interruptores solo en sesiones del plan ("Versión corta" debajo de "Con máquinas", prendido si se abrió corta).
+- `utils/weekPlan/versionCorta.test.js`: `aplicarCorta` ida y vuelta, no quita ejercicios con series, respeta "Cambiar" y agregados, combinado con "Con máquinas".
 - `pages/MiSemana.test.js`: días, hechos, hoy, rutina, piernas, caminata, ejercicios y botones, "Cambiar este día", "solo esta semana" y sin términos técnicos.
 - `components/registro/FuerzaFlowBaja.test.js` y `utils/returnRoutine.test.js`: baja automática (14 días no; 15, 30 y 60 sí; la segunda sesión no; un ejercicio sin hacer hace un mes no baja si hubo otra fuerza en 14 días; también lo agregado por el generador).

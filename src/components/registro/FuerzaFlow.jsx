@@ -6,7 +6,7 @@ import { getProgressionAdvice } from '../../utils/progression'
 import { armarGrupos, descansoPorDefecto, TEXTO_PAR } from '../../utils/superseries'
 import { normalizeRespuestas } from '../../utils/planAnswers'
 import { usePlan } from '../../hooks/usePlan'
-import { semanaGuardada, idsDeSesion, aplicarMaquinas } from '../../utils/weekPlan/semanasPlan'
+import { semanaGuardada, idsDeSesion, aplicarMaquinas, aplicarCorta } from '../../utils/weekPlan/semanasPlan'
 import { progressOptionsForSet, selectPreloadSets, addCommonSet } from '../../utils/progressSet'
 import {
   generateRoutineDetailed, routineNotices, suggestNextExercise, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock,
@@ -676,6 +676,15 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     onChange({ ...data, exercises: aplicarMaquinas(exerciseList, rutinaPlan, next, crear), planSesion: { ...planSesion, conMaquinas: next } })
   }
 
+  // Interruptor "Versión corta": los dos primeros pares o la rutina completa (aplicarCorta); nunca quita ejercicios con
+  // series cargadas y respeta "Con máquinas".
+  const toggleCorta = () => {
+    if (!planSesion || !rutinaPlan) return
+    const next = !planSesion.corta
+    const crear = (id) => { const ex = exercises.find(e => e.id === id); return ex ? buildEntry(ex) : null }
+    onChange({ ...data, exercises: aplicarCorta(exerciseList, rutinaPlan, { corta: next, conMaquinas: !!planSesion.conMaquinas }, crear), planSesion: { ...planSesion, corta: next } })
+  }
+
   // Rutina generada en el tab de Rutinas (GeneradorTab.jsx) sin guardar: llega como una lista de ids
   // pendientes en vez de sets ya armados, para que acá se construya cada entrada con buildEntry
   // (precarga = última sesión real) igual que el generador inline y las prearmadas.
@@ -1154,8 +1163,19 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
               </span>
             </button>
           )}
-          <p className="text-app-muted text-xs mb-3">Ejercicios de la sesión</p>
-          {grupos.map(g => {
+          {planSesion && rutinaPlan && (
+            <button type="button" role="switch" aria-checked={!!planSesion.corta} onClick={toggleCorta}
+              className="w-full flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-app-surface px-3 py-2 mb-3 min-w-0">
+              <span className="min-w-0 text-left">
+                <span className="block text-app-text text-sm font-medium">Versión corta</span>
+                <span className="block text-app-muted text-[11px] break-words">Solo los dos primeros pares de ejercicios</span>
+              </span>
+              <span className={`shrink-0 w-10 h-6 rounded-full p-0.5 transition-colors ${planSesion.corta ? 'bg-app-purple' : 'bg-white/15'}`}>
+                <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${planSesion.corta ? 'translate-x-4' : ''}`} />
+              </span>
+            </button>
+          )}
+          <p className="text-app-muted text-xs mb-3">Ejercicios de la sesión</p>          {grupos.map(g => {
             const cards = g.indices.map(i => renderExerciseCard(i))
             if (g.tipo !== 'par') return cards[0]
             return (

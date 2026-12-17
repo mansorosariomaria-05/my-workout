@@ -94,6 +94,8 @@ export function estadoHoy({ plan, lunes, hoy, workouts = [] }) {
 }
 
 // Tira de la semana: 7 días con letra, tipo planificado (null sin plan), hecho y si hubo entrenamientos (detalle).
+// pasado: anterior a hoy (se ve apagado). editable: ni pasado ni con entrenamientos ("Solo esta semana"). plan: el día
+// de la semana guardada (rutina, caminata, claseTipo, editado) para la tarjeta del día y la semana desplegada.
 export function tiraSemana({ plan, lunes, hoy, workouts = [] }) {
   const dias = hasSavedAnswers(plan) ? diasPlan(plan, lunes, workouts) : null
   return DIAS_SEMANA.map((dia, i) => {
@@ -101,7 +103,8 @@ export function tiraSemana({ plan, lunes, hoy, workouts = [] }) {
     const delDia = workouts.filter(w => w.date === fecha && esReal(w))
     const p = dias?.[i] ?? null
     return {
-      dia, letra: LETRAS[i], fecha, esHoy: fecha === hoy, futuro: fecha > hoy,
+      dia, letra: LETRAS[i], fecha, esHoy: fecha === hoy, futuro: fecha > hoy, pasado: fecha < hoy,
+      editable: fecha >= hoy && delDia.length === 0, plan: p,
       tipo: p?.tipo ?? null,
       hecho: p ? (p.hecho || (p.tipo === 'descanso' && delDia.length > 0)) : delDia.length > 0,
       entrenamientos: delDia.length,

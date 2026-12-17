@@ -1,4 +1,5 @@
 // Tarjeta "Hoy" del Inicio. El estado sale de estadoHoy() (utils/weekPlan/inicioPlan.js); onIr({ path, state }) navega.
+// La versión corta se elige en el registro (interruptor "Versión corta"); "Mi semana" se ve en el Plan semanal.
 const tarjeta = 'mx-4 rounded-2xl border border-app-purple/25 px-3.5 py-3 min-w-0'
 const fondo = { backgroundColor: '#1a1625' }
 const btn = 'px-4 py-2 rounded-xl bg-app-purple text-white text-sm font-semibold active:opacity-70 transition-opacity shrink-0'
@@ -20,20 +21,12 @@ function Gimnasio({ e, onIr, boton = 'Empezar', titulo = null }) {
         </div>
         <button type="button" onClick={() => onIr(e.empezar)} className={btn}>{boton}</button>
       </div>
-      <button type="button" onClick={() => onIr(e.corta)} className="mt-1.5 text-xs text-app-purple-light underline underline-offset-2">
-        Versión corta
-      </button>
     </>
   )
 }
 
 export default function HoyCard({ estado: e, onIr }) {
   if (!e) return null
-  const verSemana = (
-    <button type="button" onClick={() => onIr({ path: '/plan' })} className="mt-2 block text-[11px] text-app-muted underline underline-offset-2">
-      Ver mi semana
-    </button>
-  )
 
   if (e.estado === 'sin_plan') {
     return (
@@ -104,7 +97,6 @@ export default function HoyCard({ estado: e, onIr }) {
     <div className={tarjeta} style={fondo}>
       <Etiqueta />
       {cuerpo}
-      {verSemana}
     </div>
   )
 }

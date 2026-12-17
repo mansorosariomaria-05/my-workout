@@ -25,6 +25,7 @@ export default function PlanCuestionario() {
   const navigate = useNavigate()
   const location = useLocation()
   const returnTo = location.state?.from ?? '/'
+  // Desde el ✏️ del Inicio ("Todas las semanas"): arranca en la pregunta de los días (step: 'semana').
 
   const [draft] = useState(() => (user?.uid ? readPlanDraft(user.uid) : null))
   const [mode, setMode] = useState(draft ? 'ask' : 'wizard') // 'ask' = ofrecer continuar el borrador
@@ -85,7 +86,7 @@ export default function PlanCuestionario() {
     <PlanWizard
       key={useDraft ? 'draft' : 'saved'}
       initial={initial}
-      startStep={useDraft ? draft.step : null}
+      startStep={useDraft ? draft.step : (location.state?.step ?? null)}
       onChange={(d) => writePlanDraft(user.uid, d)}
       onSave={save}
       onExit={exit}

@@ -6,7 +6,11 @@ import { CloudUpload } from 'lucide-react'
 import { useAuthContext } from '../context/AuthContext'
 import { usePlan } from '../hooks/usePlan'
 import HoyCard from '../components/inicio/HoyCard'
-import SemanaTira from '../components/inicio/SemanaTira'
+import PlanSemanal, { EditarSemana } from '../components/inicio/PlanSemanal'
+import { WorkoutDetailBlock } from '../components/inicio/DiaDetalle'
+import { useNeverIds } from '../hooks/useSemanaPlan'
+import { guardarEdicionDia } from '../services/planSync'
+import { hasSavedAnswers } from '../utils/planAnswers'
 import { estadoHoy, tiraSemana, anilloSemana } from '../utils/weekPlan/inicioPlan'
 import { useWorkouts } from '../hooks/useWorkouts'
 import { useWorkoutDraft } from '../context/WorkoutDraftContext'
@@ -54,19 +58,6 @@ function formatResumeSummary(draft) {
   }
   const when = formatStartedWhen(draft.startedAt)
   return [tipo, detail, when].filter(Boolean).join(' · ')
-}
-
-function ResumeDraftModal({ draft, onContinue, onDiscard }) {
-  if (!draft) return null
-  return (
-    <div className="space-y-4">
-      <p className="text-app-text text-sm leading-relaxed">{formatResumeSummary(draft)}</p>
-      <div className="flex gap-2 pt-1">
-        <button onClick={onContinue} className="flex-1 py-2.5 rounded-xl bg-app-purple text-white text-sm font-medium">Continuar</button>
-        <button onClick={onDiscard} className="flex-1 py-2.5 rounded-xl bg-app-elevated text-app-muted text-sm border border-white/8">Descartar</button>
-      </div>
-    </div>
-  )
 }
 
 // ─── Date helpers ─────────────────────────────────────────────────────────────
@@ -325,9 +316,11 @@ function formatLastWorkout(w) {
   return null
 }
 
-function UltimoEntrenamiento({ workouts }) {
+// Tarjeta con lo de siempre; al tocarla se despliega el detalle (WorkoutDetailBlock, el mismo de la tarjeta del día) de
+// cada entrenamiento de esa fecha, y al tocarla otra vez se cierra. abiertoInicial: para los tests.
+export function UltimoEntrenamiento({ workouts, abiertoInicial = false }) {
   const today = getTodayLocal()
-  const [showNote, setShowNote] = useState(false)
+  const [abierto, setAbierto] = useState(abiertoInicial)
 
   const real = workouts.filter(w => REAL_WORKOUT_TYPES.includes(w.type) && w.date)
   if (!real.length) return null
@@ -346,20 +339,21 @@ function UltimoEntrenamiento({ workouts }) {
   const otherW   = recentWorkouts.find(w => w.type === 'cardio' || w.type === 'clase')
 
   return (
-    <div className="mx-4 rounded-xl border border-white/[0.06] overflow-hidden" style={{ backgroundColor: '#1a1625' }}>
-      <div className="px-3 py-2.5">
-        <div className="flex items-baseline gap-1.5 mb-1.5">
-          <p className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: '#94A3B8' }}>
+    <div className="mx-4 rounded-xl border border-white/[0.06] overflow-hidden min-w-0" style={{ backgroundColor: '#1a1625' }} data-ultimo={abierto ? 'abierto' : 'cerrado'}>
+      <button type="button" onClick={() => setAbierto(o => !o)} aria-expanded={abierto} className="w-full text-left px-3 py-2.5 min-w-0">
+        <div className="flex items-baseline gap-1.5 mb-1.5 min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-widest shrink-0" style={{ color: '#94A3B8' }}>
             {title}
           </p>
           {!isTodayDate && (
             <>
               <span className="text-[9px]" style={{ color: '#4B5563' }}>—</span>
-              <span className="text-[9px] font-normal normal-case tracking-normal" style={{ color: '#6B7280' }}>
+              <span className="text-[9px] font-normal normal-case tracking-normal min-w-0 truncate" style={{ color: '#6B7280' }}>
                 {fechaRelativa(mostRecentDate)}
               </span>
             </>
           )}
+          <span className={`ml-auto shrink-0 text-app-muted text-xs leading-none inline-block transition-transform ${abierto ? 'rotate-180' : ''}`} aria-hidden="true">⌄</span>
         </div>
 
         {multi && fuerzaW && otherW ? (
@@ -368,7 +362,7 @@ function UltimoEntrenamiento({ workouts }) {
               const str = formatLastWorkout(w)
               return (
                 <div key={i} className="min-w-0 bg-black/20 rounded-lg px-2.5 py-2">
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 min-w-0">
                     {str && <p className="text-app-text text-xs font-medium leading-snug flex-1 min-w-0 truncate">{str}</p>}
                     {w._pendingSync && <CloudUpload size={12} color="#94A3B8" title="Pendiente de sincronizar" />}
                   </div>
@@ -381,7 +375,7 @@ function UltimoEntrenamiento({ workouts }) {
             const str = formatLastWorkout(w)
             return (
               <div key={i} className={i > 0 ? 'mt-1.5 pt-1.5 border-t border-white/5' : ''}>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 min-w-0">
                   {str && <p className="text-app-text text-xs font-medium flex-1 min-w-0 truncate">{str}</p>}
                   {w._pendingSync && <CloudUpload size={12} color="#94A3B8" title="Pendiente de sincronizar" />}
                 </div>
@@ -389,26 +383,48 @@ function UltimoEntrenamiento({ workouts }) {
             )
           })
         )}
-
-        <div className="flex items-center justify-end mt-1">
-          {!multi && recentWorkouts[0]?.notes && (
-            <button
-              onClick={() => setShowNote(n => !n)}
-              className="flex items-center gap-0.5"
-              style={{ color: '#6B7280', fontSize: '10px', fontStyle: 'italic' }}
-            >
-              {showNote ? 'ocultar ↑' : 'ver nota ↓'}
-            </button>
-          )}
+      </button>
+      {abierto && (
+        <div className="px-3 pb-3 space-y-2 min-w-0" data-ultimo-detalle>
+          {recentWorkouts.map((w, i) => <WorkoutDetailBlock key={w.id ?? i} workout={w} />)}
         </div>
-        {showNote && !multi && recentWorkouts[0]?.notes && (
-          <p className="text-[10px] mt-1 leading-snug" style={{ color: '#94A3B8' }}>{recentWorkouts[0].notes}</p>
-        )}
-      </div>
+      )}
     </div>
   )
 }
 
+// Bloques del Inicio en orden: saludo (+ aviso del borrador y descarga), anillo y racha, frase del día, plan semanal,
+// tarjeta Hoy y último entrenamiento.
+export function InicioBloques({ saludo, aviso, descarga, anillo, frase, plan, hoy, ultimo }) {
+  return (
+    <>
+      <div data-bloque="saludo">{saludo}</div>
+      {aviso && <div className="mt-2" data-bloque="aviso">{aviso}</div>}
+      {descarga && <div data-bloque="descarga">{descarga}</div>}
+      <div className="flex-1 flex flex-col mt-2 pb-2 overflow-x-hidden min-w-0">
+        <div className="mb-2" data-bloque="anillo">{anillo}</div>
+        <div className="mb-2" data-bloque="frase">{frase}</div>
+        <div className="mb-2" data-bloque="plan">{plan}</div>
+        <div className="mb-2" data-bloque="hoy">{hoy}</div>
+        <div className="mb-2" data-bloque="ultimo">{ultimo}</div>
+      </div>
+    </>
+  )
+}
+
+// "¿Continuás donde lo dejaste?": debajo del saludo, mientras haya un borrador con contenido.
+function AvisoBorrador({ draft, onContinue, onDiscard }) {
+  return (
+    <div className="mx-4 rounded-xl border border-app-purple/30 px-3 py-2.5 min-w-0" style={{ backgroundColor: '#1a1625' }}>
+      <p className="text-app-text text-sm font-semibold">¿Continuás donde lo dejaste?</p>
+      <p className="text-app-muted text-xs mt-0.5 min-w-0 break-words">{formatResumeSummary(draft)}</p>
+      <div className="flex gap-2 mt-2">
+        <button onClick={onContinue} className="flex-1 py-2 rounded-lg bg-app-purple text-white text-xs font-semibold">Continuar</button>
+        <button onClick={onDiscard} className="flex-1 py-2 rounded-lg bg-app-elevated text-app-muted text-xs border border-white/8">Descartar</button>
+      </div>
+    </div>
+  )
+}
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export default function Inicio() {
   const { user, settings, profile, updateProfile } = useAuthContext()
@@ -419,6 +435,11 @@ export default function Inicio() {
   const { resolveDraft, clearDraft: clearWorkoutInProgress } = useWorkoutDraft()
   const [resumeDraft, setResumeDraft] = useState(null)
   const [resumeChecked, setResumeChecked] = useState(false)
+  // "Solo esta semana" (✏️ del Plan semanal).
+  const neverIds = useNeverIds(user?.uid)
+  const [editando, setEditando] = useState(false)
+  const [guardandoEdicion, setGuardandoEdicion] = useState(false)
+  const [errorEdicion, setErrorEdicion] = useState(null)
 
   const diasSemana = getThisWeekCount(workouts)
   const hoy = getTodayLocal()
@@ -476,7 +497,7 @@ export default function Inicio() {
   const notice = currentNotice({
     ready: noticeReady,
     candidates: {
-      draft: !!resumeDraft,
+      draft: false, // el borrador va como aviso debajo del saludo (AvisoBorrador), no en la cola de modales
       cut: !!cutNotice,
       inactivity: !!inactivityInfo,
       summary: !!weeklySummaryStats,
@@ -516,7 +537,17 @@ export default function Inicio() {
 
   // Continuar no cierra a mano: al salir de Inicio se da por visto, sin mostrar el siguiente en el medio.
   const continueDraft = () => navigate('/registro')
-  const discardDraft = () => { clearWorkoutInProgress(); dismissNotice() }
+  const discardDraft = () => { clearWorkoutInProgress(); setResumeDraft(null) }
+
+  const tira = tiraSemana({ plan, lunes, hoy, workouts })
+  const cambiarDia = async (dia, tipo) => {
+    setGuardandoEdicion(true); setErrorEdicion(null)
+    try {
+      await guardarEdicionDia({ uid: user.uid, plan, lunes, dia, tipo, neverIds: neverIds ?? [], workouts })
+    } catch {
+      setErrorEdicion('No pudimos guardar el cambio. Revisá tu conexión e intentá de nuevo.')
+    } finally { setGuardandoEdicion(false) }
+  }
 
   useEffect(() => {
     let lastDate = getTodayLocal()
@@ -537,26 +568,32 @@ export default function Inicio() {
 
   return (
     <div className="min-h-screen bg-app-bg animate-fadeIn flex flex-col">
-      <HeroPortada />
-
-      {settings?.deloadActive && (
-        <div className="mx-4 mt-2 bg-app-gold/10 border border-app-gold/30 rounded-xl px-3 py-1.5 flex items-center gap-2">
-          <span className="text-app-gold text-xs font-medium">🔄 Semana de descarga activa</span>
-        </div>
-      )}
-
-      <div className="flex-1 flex flex-col mt-2 pb-2 overflow-x-hidden">
-        <div className="mb-2"><HoyCard estado={estadoHoy({ plan, lunes, hoy, workouts })} onIr={irA} /></div>
-        <div className="mb-2"><SemanaTira dias={tiraSemana({ plan, lunes, hoy, workouts })} workouts={workouts} /></div>
-        <div className="mb-2">
-          <AnilloSemana
-            anillo={anilloSemana({ plan, lunes, workouts, diasEntrenados: diasSemana, objetivo: weeklyGoal })}
-            streakCard={streakCard}
+      <InicioBloques
+        saludo={<HeroPortada />}
+        aviso={resumeDraft && <AvisoBorrador draft={resumeDraft} onContinue={continueDraft} onDiscard={discardDraft} />}
+        descarga={settings?.deloadActive && (
+          <div className="mx-4 mt-2 bg-app-gold/10 border border-app-gold/30 rounded-xl px-3 py-1.5 flex items-center gap-2">
+            <span className="text-app-gold text-xs font-medium">🔄 Semana de descarga activa</span>
+          </div>
+        )}
+        anillo={<AnilloSemana anillo={anilloSemana({ plan, lunes, workouts, diasEntrenados: diasSemana, objetivo: weeklyGoal })} streakCard={streakCard} />}
+        frase={<FraseDiariaCard workouts={workouts} />}
+        plan={(
+          <PlanSemanal
+            dias={tira}
+            workouts={workouts}
+            conPlan={hasSavedAnswers(plan)}
+            onSoloEstaSemana={() => { setErrorEdicion(null); setEditando(true) }}
+            onTodasLasSemanas={() => navigate('/plan/cuestionario', { state: { from: '/', step: 'semana' } })}
           />
-        </div>
-        <div className="mb-2"><FraseDiariaCard workouts={workouts} /></div>
-        <div className="mb-2"><UltimoEntrenamiento workouts={workouts} /></div>      </div>
+        )}
+        hoy={<HoyCard estado={estadoHoy({ plan, lunes, hoy, workouts })} onIr={irA} />}
+        ultimo={<UltimoEntrenamiento workouts={workouts} />}
+      />
 
+      <Modal isOpen={editando} onClose={() => setEditando(false)} title="Solo esta semana">
+        <EditarSemana dias={tira} onCambiar={cambiarDia} guardando={guardandoEdicion} error={errorEdicion} />
+      </Modal>
       <Modal isOpen={notice === 'summary'} onClose={dismissNotice} title="Resumen de la semana 📊">
         {weeklySummaryStats && (
           <WeeklySummaryModal
@@ -573,10 +610,6 @@ export default function Inicio() {
 
       <Modal isOpen={notice === 'inactivity'} onClose={() => saveInactividad('sin_respuesta')} title="¡Qué bueno verte de vuelta! 💜">
         {inactivityInfo && <InactivityModal daysSince={inactivityInfo.daysSince} onSave={saveInactividad} />}
-      </Modal>
-
-      <Modal isOpen={notice === 'draft'} onClose={dismissNotice} title="¿Continuás donde lo dejaste?">
-        <ResumeDraftModal draft={resumeDraft} onContinue={continueDraft} onDiscard={discardDraft} />
       </Modal>
 
       {/* Pausa entre dos avisos: un segundo toque no cae en lo que hay detrás. */}

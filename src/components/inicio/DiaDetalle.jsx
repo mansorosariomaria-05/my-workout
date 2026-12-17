@@ -1,13 +1,11 @@
 import { REAL_WORKOUT_TYPES } from '../../utils/streak'
 import { compareWorkoutsAsc } from '../../utils/workoutOrder'
-import { format, parseISO } from 'date-fns'
-import { es } from 'date-fns/locale'
 import { formatDuration, formatPace, computeSpeedKmh, getEffectiveDurationSeconds, getEffectivePaceSecondsPerKm } from '../../utils/cardio'
-import Modal from '../ui/Modal'
 import { readRunType, readRpe, runTypeLabel } from '../../utils/optionalFields'
 import { formatNumber, formatPercent, formatKm } from '../../utils/format'
 import { getExerciseUnit, formatSetText } from '../../utils/exerciseUnit'
 import { nombreSesion } from '../../utils/sessionName'
+import { isTrainedMuscle, workoutMuscleGroups } from '../../utils/exerciseTipo'
 
 
 const TYPE_META = {
@@ -17,7 +15,8 @@ const TYPE_META = {
   tabata: { label: 'Tabata', emoji: '⏱️', dot: 'bg-app-amber',       text: 'text-app-amber' },
 }
 
-const capitalize = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s
+// Músculos trabajados de una sesión de fuerza (sin Movilidad).
+export const musculosDe = (w) => [...new Set((w.muscleGroups?.length ? w.muscleGroups : workoutMuscleGroups(w.exercises ?? [])).filter(isTrainedMuscle))]
 
 
 // Detalle de un entrenamiento (solo lectura) — mismo estilo compacto para los 4 tipos.
@@ -43,6 +42,9 @@ export function WorkoutDetailBlock({ workout }) {
               )}
             </p>
           ))}
+          {musculosDe(workout).length > 0 && (
+            <p className="text-app-muted text-[11px] min-w-0 break-words">Músculos: {musculosDe(workout).join(' · ')}</p>
+          )}
           {workout.cinta && (
             <p className="text-app-muted text-xs">
               Cinta{workout.cinta.tipo ? ` · ${workout.cinta.tipo}` : ''}
@@ -105,16 +107,6 @@ export function WorkoutDetailBlock({ workout }) {
   )
 }
 
-// Detalle de un día (tira de la semana del Inicio): todos los entrenamientos reales de la fecha, en orden
-// cronológico (compareWorkoutsAsc), en un modal. fecha null = cerrado.
-export default function DiaDetalleModal({ fecha, workouts, onClose }) {
-  const lista = fecha ? workouts.filter(w => w.date === fecha && REAL_WORKOUT_TYPES.includes(w.type)).sort(compareWorkoutsAsc) : []
-  const titulo = fecha ? capitalize(format(parseISO(fecha + 'T12:00:00'), "EEEE d 'de' MMMM", { locale: es })) : ''
-  return (
-    <Modal isOpen={!!fecha} onClose={onClose} title={titulo}>
-      <div className="space-y-3">
-        {lista.map((w, i) => <WorkoutDetailBlock key={w.id ?? i} workout={w} />)}
-      </div>
-    </Modal>
-  )
-}
+// Entrenamientos reales de una fecha, en orden cronológico (compareWorkoutsAsc).
+export const entrenamientosDelDia = (workouts, fecha) =>
+  (workouts ?? []).filter(w => w.date === fecha && REAL_WORKOUT_TYPES.includes(w.type)).sort(compareWorkoutsAsc)

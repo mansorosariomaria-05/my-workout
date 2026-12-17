@@ -1,11 +1,10 @@
-// Render del Inicio alrededor del plan: tarjeta Hoy, tira de la semana y anillo "Esta semana".
+// Render del Inicio alrededor del plan: tarjeta Hoy y anillo "Esta semana". El Plan semanal está en PlanSemanal.test.js.
 import { describe, it, expect, vi } from 'vitest'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import HoyCard from './HoyCard.jsx'
-import SemanaTira from './SemanaTira.jsx'
 import AnilloSemana from './AnilloSemana.jsx'
-import { estadoHoy, tiraSemana, anilloSemana } from '../../utils/weekPlan/inicioPlan.js'
+import { estadoHoy, anilloSemana } from '../../utils/weekPlan/inicioPlan.js'
 import { armarSemanaPlan, idsDeSesion } from '../../utils/weekPlan/semanasPlan.js'
 import { addDays } from '../../utils/weeks.js'
 
@@ -35,10 +34,16 @@ describe('tarjeta Hoy (render)', () => {
     expect(t).toContain('Empezar')
     expect(t).not.toContain('Ver mi semana')
   })
-  it('gimnasio: "[rutina] · N ejercicios", Empezar, Versión corta y Ver mi semana', () => {
+  it('gimnasio: "HOY", "[rutina] · N ejercicios" y Empezar, sin "Versión corta" ni "Ver mi semana"', () => {
     const t = texto(hoy(0))
     expect(t).toContain(`${semana.rutinas.lun.nombre} · ${idsDeSesion(semana.rutinas.lun).length} ejercicios`)
-    for (const s of ['Empezar', 'Versión corta', 'Ver mi semana']) expect(t).toContain(s)
+    expect(t).toContain('Empezar')
+    for (let i = 0; i < 7; i++) {
+      for (const html of [hoy(i), hoy(i, [fuerza(fecha(0))]), hoy(3, [], PLAN_DESC)]) {
+        expect(texto(html)).not.toContain('Versión corta')
+        expect(texto(html)).not.toContain('Ver mi semana')
+      }
+    }
     expect(t).not.toContain('Caminata')
     expect(texto(hoy(2, [fuerza(fecha(0))]))).toContain('+ Caminata al final')
   })
@@ -61,26 +66,6 @@ describe('tarjeta Hoy (render)', () => {
     const pend = texto(hoy(3, [fuerza(fecha(0))], PLAN_DESC))
     expect(pend).toContain(`Te quedó pendiente ${semana.rutinas.mie.nombre} del miércoles`)
     expect(pend).toContain('Hacerla hoy')
-  })
-})
-
-describe('tira de la semana (render)', () => {
-  it('7 letras, ícono del tipo, ✓ de lo hecho y hoy resaltado', () => {
-    const html = renderToStaticMarkup(h(SemanaTira, {
-      dias: tiraSemana({ plan: PLAN, lunes: LUNES, hoy: fecha(1), workouts: [fuerza(fecha(0))] }), workouts: [fuerza(fecha(0))],
-    }))
-    expect(texto(html).match(/[LMXJVSD]/g).slice(0, 7).join('')).toBe('LMXJVSD')
-    expect(html).toContain('🏋️')
-    expect(html).toContain('🛣️')
-    expect(html.match(/✓/g)).toHaveLength(1)
-    expect(html.match(/ring-app-purple/g)).toHaveLength(1)
-  })
-  it('sin plan: sin íconos de tipo, solo los días entrenados', () => {
-    const html = renderToStaticMarkup(h(SemanaTira, {
-      dias: tiraSemana({ plan: null, lunes: LUNES, hoy: fecha(3), workouts: [running(fecha(1)), clase(fecha(2))] }), workouts: [],
-    }))
-    expect(html).not.toContain('🏋️')
-    expect(html.match(/✓/g)).toHaveLength(2)
   })
 })
 

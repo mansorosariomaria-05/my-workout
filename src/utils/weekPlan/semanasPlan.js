@@ -219,6 +219,43 @@ export function aplicarMaquinas(entries, rutina, conMaquinas, crear) {
   })
 }
 
+// Interruptor "Versión corta": rearma la lista en el orden de la rutina con los dos primeros pares (corta) o completa.
+// Cada posición de la rutina usa la entrada que ya está (el ejercicio, su par con máquinas o el que lo reemplazó con
+// "Cambiar"); las que faltan se crean (con la versión con máquinas si el interruptor está prendido). Al acortar, las
+// posiciones que sobran se quitan salvo que tengan series cargadas en esta sesión (tocado). Los ejercicios agregados
+// que no son de la rutina quedan al final.
+export function aplicarCorta(entries, rutina, { corta, conMaquinas = false }, crear) {
+  const ids = rutina?.ids ?? []
+  if (!ids.length) return entries
+  const otra = new Map()
+  if (rutina.maquinas) {
+    Object.entries(rutina.huecos ?? {}).forEach(([n, id]) => {
+      const m = rutina.maquinas.huecos?.[n]
+      if (m && m !== id) { otra.set(id, m); otra.set(m, id) }
+    })
+  }
+  const fijos = new Set(rutina.principales ?? [])
+  const corte = corta ? idsCortos(ids).length : ids.length
+  const usadas = new Set()
+  const salida = []
+  ids.forEach((id, p) => {
+    const alt = otra.get(id)
+    const e = entries.find(x => !usadas.has(x) &&
+      [x.exerciseId, x.originalExerciseId].some(v => v && (v === id || v === alt)))
+    if (e) usadas.add(e)
+    if (p < corte) {
+      if (e) { salida.push(e); return }
+      const usarMaq = conMaquinas && alt && !fijos.has(id) && !esSalto(id)
+      const nueva = (usarMaq ? crear(alt) : null) ?? crear(id)
+      if (nueva) salida.push(nueva)
+    } else if (e?.tocado) {
+      salida.push(e)
+    }
+  })
+  entries.forEach(x => { if (!usadas.has(x)) salida.push(x) })
+  return salida
+}
+
 // Campo planDia del entrenamiento guardado (solo sesiones del plan): { planDia: { lunes, dia } } o {}. El "Gimnasio corto"
 // de un día Extra (planSesion.extra) usa la rutina de otro día pero no lo marca hecho.
 export const planDiaDe = (detail) => (detail?.planSesion?.lunes && detail?.planSesion?.dia && !detail.planSesion.extra

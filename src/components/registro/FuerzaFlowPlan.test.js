@@ -83,4 +83,21 @@ describe('sesión del plan en el registro', () => {
     expect(conPlan).toContain(semana.rutinas.lun.nombre)
     expect(montar({ exercises, mode: 'prearmada' }).html).not.toContain('Con máquinas')
   })
+
+  it('"Versión corta": debajo de "Con máquinas", apagado por defecto y prendido si la sesión se abrió corta', () => {
+    const exercises = semana.rutinas.lun.ids.map(id => ({ exerciseId: id, sets: [{ reps: 8, weight: 20 }] }))
+    const planSesion = { lunes: LUNES, dia: 'lun', corta: false, conMaquinas: false, nombre: semana.rutinas.lun.nombre }
+    const html = montar({ exercises, planSesion, mode: 'prearmada' }).html
+    expect(html).toContain('Versión corta')
+    expect(html.indexOf('Con máquinas')).toBeLessThan(html.indexOf('Versión corta'))
+    expect(html.match(/role="switch" aria-checked="false"/g)).toHaveLength(2)
+    const corta = montar({ exercises: exercises.slice(0, 4), planSesion: { ...planSesion, corta: true }, mode: 'prearmada' }).html
+    expect(corta.slice(corta.indexOf('Con máquinas'))).toMatch(/aria-checked="true"[^]*Versión corta/)
+    expect(montar({ exercises, mode: 'prearmada' }).html).not.toContain('Versión corta')
+  })
+
+  it('"Gimnasio corto" de un Extra abre la sesión con la versión corta prendida', () => {
+    const { onChange } = montar({}, { lunes: LUNES, dia: 'lun', corta: true, extra: true })
+    expect(onChange.mock.calls.at(-1)[0].planSesion).toMatchObject({ corta: true, extra: true })
+  })
 })

@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit ab21c87
+Última actualización: 2026-12-17 · commit bcf7e72
 
 # Contexto técnico — My Workout
 
@@ -135,6 +135,7 @@ src/
     profileLoad.js             # Estados de carga del perfil + screenFor
     basicProfile.js            # Datos básicos: calcAge, validaciones por campo, missingBasicFields
     lesiones.js                # lesionesYesFor (lo usa el cuestionario del plan)
+    sessionName.js             # nombreSesion: nombre de un entrenamiento de fuerza por sus músculos
     workoutTypes.js            # TYPE_COLORS y etiquetas por tipo
     dates.js · weeks.js · format.js · genero.js
 ```
@@ -354,8 +355,20 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 - Equipamiento: "Máquinas" o "Solo básico". "Máquinas" es solo la etiqueta: el valor interno sigue siendo `'Gym completo'` (`EQUIP_OPTIONS` en `routineGenerator.js`, todo el catálogo). **Se elige en cada pantalla; no usa `profile.equipamiento`.**
   - "Solo básico" (`isBasicEquip`): palabras básicas (por palabra, singular y plural, sin acentos) sin (cualquier "Sin ..."), mancuerna, banda, tobillera, banco, step, escalón, cajón, kettlebell, fitball y pared; "Banco romano" no es básico. Con opciones separadas por "/" o "," alcanza con una básica; dentro de una opción, las partes unidas con "+" tienen que ser todas básicas ("Banco + Mancuernas" sí, "Banco + Barra" no). Pasan 70 de los 92 de fuerza.
 - Aviso de rutina incompleta con `generateRoutineDetailed` + `routineNotices`.
+- Nombre de la rutina generada: `nombreSesion` de los ejercicios generados (ver "Nombre de los entrenamientos de fuerza"). Reemplaza al viejo "Generada: …" (`generatorRoutineName`, borrado). Las pre-armadas y las rutinas que la persona ya guardó con nombre no cambian.
 - Punto ámbar "entrenado recientemente": 72 h en GeneradorTab, 48 h en FuerzaFlow.
 - **✨ Sugerencia** (modo libre de FuerzaFlow, `suggestNextExercise`): recomienda un ejercicio a agregar con la misma lógica de patrón/historial.
+
+---
+
+## Nombre de los entrenamientos de fuerza (`utils/sessionName.js`)
+
+`nombreSesion(exercises)` titula un entrenamiento de fuerza (o una rutina generada) por sus músculos, por ejemplo "Glúteos y Espalda". Se calcula al mostrar: no se guarda ni se migra nada en Firestore.
+- Series por músculo: músculo = `originalMuscle ?? muscle`; cada ejercicio suma sus series (sin series cargadas, como una rutina recién generada, suma 1). Movilidad no cuenta.
+- Abajo = Glúteos, Isquios, Cuádriceps, Abductores, Aductores, Gemelos · Arriba = Espalda, Pecho, Hombros, Tríceps, Bíceps · Core = Abdominales, Core & Estabilidad.
+- Nombre: "[abajo con más series] y [arriba con más series]". Sin arriba, los dos de abajo; sin abajo, los dos de arriba; un solo músculo, ese solo. Core solo aparece si no hay ningún otro músculo.
+- Empates: el que va primero en `MUSCLE_GROUPS`. Sin ejercicios válidos: "Fuerza".
+- Dónde se usa: título de la tarjeta del historial y de "Últimas sesiones" de Progreso (`SessionCard`; el subtítulo con la lista de músculos no cambia), "Último entrenamiento" y detalle del día (`WeekCalendar`) en Inicio, el aviso "¿Continuás donde lo dejaste?", el resumen post-guardado (`WorkoutSummary`) y el nombre de la rutina del generador. "Fuerza" como categoría (gráficos, porcentajes por tipo, colores, filtros, `PeriodResume`, `StrengthCard`) no cambia.
 
 ---
 
@@ -365,7 +378,7 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 2. **Detalle**: FuerzaFlow / CardioFlow / ClaseFlow.
 3. **Sensación**: cansancio general 1-10 opcional, nota y (solo fuerza) "Duración (min)" precargada del cronómetro (si marcó 5 min–4 h y la fecha es hoy).
 
-- **Al guardar**: `saveWorkout` con ID fijo (tope 8 s; si no confirma, queda en la cola offline con el mismo ID). Después muestra `WorkoutSummary`.
+- **Al guardar**: `saveWorkout` con ID fijo (tope 8 s; si no confirma, queda en la cola offline con el mismo ID). Después muestra `WorkoutSummary` (en fuerza, con el nombre de `nombreSesion` arriba de ejercicios y series).
 - **Entrenamiento en curso**: `workout_in_progress_{uid}` + `data/workoutInProgress` (debounce 5 s). Al reabrir, Inicio ofrece continuar si tiene contenido real y menos de 7 días.
 - **Header fijo** durante la sesión con fecha, cronómetro y Cancelar.
 - **Navegación con estado**: `/registro` con `location.state = { type, routineId }` precarga tipo y rutina.
@@ -395,7 +408,7 @@ Orden de arriba hacia abajo:
    - Plazo insuficiente: "Revisá el plazo de tu plan" → `/plan/plazo`. Carrera aún sin generar: "Tu plan está en preparación". Carrera pasada: "Tu plan terminó".
 6. **FraseDiariaCard**: frase pre o post entrenamiento del día.
 7. **WeekCalendar**: tira lunes–domingo.
-8. **LastAndSuggestion**: último entrenamiento + **DailySuggestionCard**.
+8. **LastAndSuggestion**: último entrenamiento (fuerza con `nombreSesion`, una línea con truncate) + **DailySuggestionCard**.
 
 Avisos/modales (`homeNotices.js`, uno por vez, cada uno una vez por carga de la app), en este orden de prioridad:
 1. Borrador en curso.

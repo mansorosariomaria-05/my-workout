@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit ab21c87
+Última actualización: 2026-12-17 · commit bcf7e72
 
 # Lógica Técnica — My Workout
 
@@ -453,7 +453,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   - Valores por defecto: cantidad 4 y "Máquinas" (`'Gym completo'`).
   - Grupos multi-selección; un grupo deshabilita los chips de sus músculos.
   - Cantidad 3–6 sin grupos (`GENERATOR_MAX_COUNT`) y 3–8 con grupos; al quitar el último grupo, 7 u 8 pasa a 6.
-  - Nombre: "Generada: " + los 2 primeros bloques.
+  - Nombre: `nombreSesion(ejercicios generados)` (sección 20). Reemplaza a "Generada: " + los 2 primeros bloques (`generatorRoutineName`, borrado). Pre-armadas y rutinas guardadas con nombre no cambian.
   - **Avisos**: "Con Solo básico no hay ejercicios para X.", "Con N ejercicios no entra X…" o "Se generaron N de M…".
   - Punto ámbar de músculo reciente: 72 h en GeneradorTab y 48 h en FuerzaFlow.
 - **Pool**: solo el catálogo base. Los ejercicios propios no entran porque no tienen `pattern`.
@@ -665,7 +665,14 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 - **`computeSessionList(workouts)`**: workouts reales con fecha, del más reciente al más viejo → `[{ workout, hasPR }]`. No filtra fechas futuras.
 - **`groupSessionsByMonth`**: grupos por `YYYY-MM` desc, con `{ key, label: 'Noviembre 2026', count, sessions }`.
 - **`findPRWorkouts`**: la regla de `detectPRs` contra sesiones de fecha estrictamente anterior, en una pasada cronológica.
-- **`SessionList`**: notas en 2 líneas y nivel de esfuerzo por sesión (`getFatigueLevel`: < 5, 5 a < 7, ≥ 7).
+- **`SessionList`**: notas en 2 líneas y nivel de esfuerzo por sesión (`getFatigueLevel`: < 5, 5 a < 7, ≥ 7). Título de fuerza = `nombreSesion(w.exercises)`; el subtítulo sigue siendo `muscleGroups`.
+- **`nombreSesion(exercises)`** (`utils/sessionName.js`): nombre de un entrenamiento de fuerza por sus músculos. Se calcula al mostrar; no se guarda.
+  - Series por músculo (`originalMuscle ?? muscle`): `sets.length`, o 1 si no hay series cargadas (rutina generada, donde `sets` es un número). Movilidad no cuenta.
+  - Abajo = Glúteos, Isquios, Cuádriceps, Abductores, Aductores, Gemelos · Arriba = Espalda, Pecho, Hombros, Tríceps, Bíceps · Core = Abdominales, Core & Estabilidad.
+  - Con abajo y arriba: "[abajo top] y [arriba top]". Solo abajo o solo arriba: los dos primeros de ese grupo (o uno). Core solo si no hay ningún otro músculo (hasta dos).
+  - Orden: más series; en empate, el primero en `MUSCLE_GROUPS`. Sin ejercicios válidos: "Fuerza".
+  - Se usa en `SessionCard` (historial y "Últimas sesiones" de Progreso), "Último entrenamiento" y detalle del día (`WeekCalendar`) de Inicio, el aviso de entrenamiento en curso, `WorkoutSummary` y el nombre de la rutina del generador (GeneradorTab y FuerzaFlow). No se usa donde "Fuerza" es una categoría (gráficos, porcentajes, colores, filtros, `PeriodResume`, `StrengthCard`).
+  - Tests: `utils/sessionName.test.js`.
 - **`MonthCalendar`**: color por tipo; el detalle del día se abre en un modal.
 
 ---

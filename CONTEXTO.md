@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit a5dbd60
+Última actualización: 2026-12-17 · commit ab808b2
 
 # Contexto técnico — My Workout
 
@@ -150,7 +150,7 @@ src/
 users/{uid}/
   data/profile           → perfil (ver tabla de campos)
   data/settings          → { deloadActive, deloadsCompleted, restTimerSeconds, coverUrl }
-  data/plan              → { version: 2, respuestas, actualizadoEl }                        (cuestionario)
+  data/plan              → { version: 2, respuestas, actualizadoEl, inicio, bloque, semanas } (cuestionario y Mi semana)
                            (documentos v1: respuestas viejas que se convierten al leer; + estado, motorVersion,
                            generadoEl, factibilidad, semanas del plan de carrera: sin uso)
   data/achievements      → SIN USO desde 2026-12-14 (logros eliminados). Los datos quedan; nadie los lee ni escribe
@@ -296,7 +296,15 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
   - Con 1 solo gimnasio, la plantilla fuerte alterna por semana. Detalle: `LOGICA_TECNICA.md` secciones 27, 29 y 30.
 - **Plantillas suaves**: `suave_espalda_hombros` = tracción (P) · abducción · press de hombros (P) · gemelos · deltoides posterior o bíceps · core · elevación lateral · bíceps (sin pecho). `suave_pecho_brazos` = empuje horizontal (P) · aducción (si no hay, abducción) · aperturas o tríceps (P) · curl femoral · bíceps · core · tríceps · elevación lateral (sin espalda).
 - **Sin ejercicios repetidos en la semana**: un ejercicio no aparece en dos sesiones del plan de la misma semana (si un hueco no tiene otro candidato se permite, pero nunca en días seguidos). Los principales de cada plantilla ganan sobre los accesorios de las otras sesiones y no se repiten entre plantillas.
-- **Semanas armadas con las reglas viejas** (sin `reglas: 2`): al abrir la app se rearman una vez desde hoy (sin tocar días pasados ni entrenados, conservando las ediciones de "solo esta semana").
+- **Inicio del plan** (`data/plan.inicio`, 'YYYY-MM-DD'): se guarda la primera vez que se guarda el cuestionario (hoy). Editar el plan después ("Editar mi plan" o ✏️ "Todas las semanas") no lo cambia. Planes viejos sin inicio: la fecha guardada más vieja del documento (`creadoEl` o `actualizadoEl`; nunca después de la primera semana guardada) o, si no hay, el lunes de la primera semana guardada; se guarda una vez al abrir la app (`asegurarInicio`) para que no cambie con las ediciones.
+- **Primera semana parcial**: en la semana del inicio, los días anteriores al inicio quedan fuera del plan (`antesDelPlan: true`, sin rutina ni sesión):
+  - no cuentan en las planificadas ni en la extra, y no son "incumplidos";
+  - en la tira se ven solo con la letra (sin ícono ni apagado de día pasado) y ✓ si se entrenó; en la semana desplegada y en la tarjeta del día dicen "Antes de empezar tu plan" y lo que se hizo, si hubo;
+  - la tarjeta Hoy nunca ofrece como pendiente una sesión de esos días;
+  - el anillo cuenta hechas / planificadas solo desde el inicio;
+  - racha: el mínimo de esa semana es el menor entre 3 y las planificadas desde el inicio (con 0, la semana es neutra); los días entrenados antes del inicio cuentan igual para llegar al mínimo;
+  - "Solo esta semana" no deja cambiarlos. Si el plan empezó un lunes, nada cambia.
+- **Semanas armadas con las reglas viejas** (sin `reglas: 3`): al abrir la app se rearman una vez desde hoy (sin tocar días pasados ni entrenados, conservando las ediciones de "solo esta semana").
 
 ## Plan de carrera (eliminado)
 
@@ -468,7 +476,7 @@ El historial se recarga al volver la app a primer plano y al cambiar el día (ch
 
 ## Racha
 
-- **Racha semanal** (`computeStreak` en `utils/streak.js`, vía `useStreak`): cuenta semanas lunes–domingo con 3+ días distintos de entrenamiento real (`REAL_WORKOUT_TYPES`: fuerza, cardio, clase, tabata).
+- **Racha semanal** (`computeStreak` en `utils/streak.js`, vía `useStreak`): cuenta semanas lunes–domingo con 3+ días distintos de entrenamiento real (`REAL_WORKOUT_TYPES`: fuerza, cardio, clase, tabata). En la semana del inicio del plan (si no empezó un lunes) el mínimo es el menor entre 3 y las sesiones planificadas desde el inicio; con 0 planificadas, esa semana es neutra.
   - Las semanas de 1-2 días son neutras.
   - La primera semana vacía sin justificar la corta. `semanasJustificadas` (legacy) puede volver neutras hasta 3 semanas vacías por bloque.
   - Devuelve `{ current, record, history, currentInicio, currentFin }`. La usan Inicio, Progreso y el aviso de racha cortada.

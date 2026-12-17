@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit a5dbd60
+Última actualización: 2026-12-17 · commit ab808b2
 
 # Lógica Técnica — My Workout
 
@@ -91,7 +91,7 @@ Rutas en `users/{uid}/…` (ver `CONTEXTO.md`). Todo pasa por `services/db.js`.
 - **`customExercises/{id}`**: `{ id: 'custom_' + Date.now(), name, muscle, group = muscle, level: 'C', equip: '', alt: '', custom: true }`. No tiene `pattern`, `unilateral` ni `unit`.
 - **`customRoutines/{id}`**: ordenadas por `createdAt` desc. Al leerlas se normalizan los alias (sección 21).
 - **`data/achievements`**: sin uso desde el 2026-12-14 (se eliminó el sistema de logros). Los documentos quedan en Firestore; la app no los lee ni los escribe.
-- **`data/plan`**: `{ version: 2, respuestas, actualizadoEl }` (cuestionario, sección 25, `savePlanAnswers` con setDoc y merge); `getPlan` lee el documento. Las respuestas v1 se convierten al leer, sin migrar. Además `bloque` y `semanas` de "Mi semana" (sección 30, `savePlanSemanas` con `mergeFields`). Los campos del plan de carrera eliminado el 17/12 (`estado`, `motorVersion`, `generadoEl`, `factibilidad`) pueden seguir en documentos viejos: no se leen ni se borran; un `semanas` viejo (lista) se ignora al leer y se reemplaza al escribir.
+- **`data/plan`**: `{ version: 2, respuestas, actualizadoEl }` (cuestionario, sección 25, `savePlanAnswers` con setDoc y merge); `getPlan` lee el documento. Las respuestas v1 se convierten al leer, sin migrar. Además `bloque` y `semanas` de "Mi semana" (sección 30, `savePlanSemanas` con `mergeFields`) e `inicio` (fecha de inicio del plan, sección 30; `savePlanAnswers` la escribe solo la primera vez y `savePlanInicio` la de un plan viejo, con `mergeFields: ['inicio']`). Los campos del plan de carrera eliminado el 17/12 (`estado`, `motorVersion`, `generadoEl`, `factibilidad`) pueden seguir en documentos viejos: no se leen ni se borran; un `semanas` viejo (lista) se ignora al leer y se reemplaza al escribir.
 - **`data/settings`**: `{ deloadActive, restTimerSeconds, coverUrl }` (+ `deloadsCompleted` legacy, que ya no se escribe ni se lee). Si no existe se usa `DEFAULT_SETTINGS` (`utils/profileLoad.js`): `{ deloadActive: false, restTimerSeconds: 90, coverUrl: '' }`.
 - **`data/profile`**: lo escriben `updateProfile` (solo los campos recibidos, `setDoc` merge) y `completeOnboarding`. Campos y lectores en `CONTEXTO.md`.
   - `inactividad = { motivo: 'enfermedad'|'lesion'|'estres'|'descanso'|'sin_respuesta', lastWorkoutDate, days, answeredAt }`.
@@ -472,7 +472,8 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
      - `descanso`.
 - **Acciones**: `{ path, state }`; `onIr` hace `navigate(path, { state })`. La sesión del plan es `{ type: 'fuerza', plan: { lunes, dia, corta } }` (sección 30). `WorkoutWizard` toma `location.state.detail` como datos iniciales del registro (sin borrador).
 - **Gimnasio corto de un Extra**: `planSesion.extra = true` → `planDiaDe` no guarda `planDia`, así que no marca hecho el día de la rutina usada (sí el Extra, que cuenta cualquier entrenamiento). Se abre con el interruptor "Versión corta" prendido.
-- **`tiraSemana`**: 7 días `{ dia, letra, fecha, esHoy, futuro, pasado, editable, tipo, hecho, entrenamientos, plan }`. `pasado` = anterior a hoy; `editable` = no pasado y sin entrenamientos; `plan` = el día de `diasDeLaSemana` (rutina, caminata, claseTipo, editado). Sin plan, `tipo` y `plan` son `null` y `hecho` = hubo algún entrenamiento real. Íconos: gimnasio 🏋️, running 🏃, running largo 🛣️, clase 🧘, extra ➕, descanso 💤.
+- **Días antes del inicio del plan** (`diasPlan` pasa `inicio = inicioDelPlan(plan)` a `armarSemana` y `diasDeLaSemana`): `antesDelPlan: true`, `tipo: null`, sin rutina, `hecho` = algún entrenamiento real ese día. `esPlanificado(d)` los deja afuera (y a Descanso y Extra): `proxima`, el pendiente de Hoy (nunca uno de esos días) y el anillo (hechas / planificadas desde el inicio). `planificadasSemana(plan, lunes)` da las planificadas de una semana (las mismas del anillo y la racha; queda para el resumen del lunes cuando use el plan: hoy `computeWeeklyStats` no usa planificadas).
+- **`tiraSemana`**: 7 días `{ dia, letra, fecha, esHoy, futuro, pasado, antesDelPlan, editable, tipo, hecho, entrenamientos, plan }`. `pasado` = anterior a hoy y no antes del inicio del plan; un día `antesDelPlan` no es pasado (sin apagado) ni editable, va sin ícono (solo la letra) y con ✓ si se entrenó; en `DiaTarjeta` y `SemanaDesplegada` dice "Antes de empezar tu plan" (`ANTES_DEL_PLAN`) y, en la tarjeta, el detalle de lo que se hizo; en `EditarSemana`, deshabilitado con "antes de empezar tu plan". `editable` = no pasado y sin entrenamientos; `plan` = el día de `diasDeLaSemana` (rutina, caminata, claseTipo, editado). Sin plan, `tipo` y `plan` son `null` y `hecho` = hubo algún entrenamiento real. Íconos: gimnasio 🏋️, running 🏃, running largo 🛣️, clase 🧘, extra ➕, descanso 💤.
 - **Plan semanal** (`PlanSemanal`; estado `abierto` = `null` | `'semana'` | fecha, con `alternar(abierto, clave)`: una sola cosa abierta y tocar lo mismo cierra):
   - Título "Plan semanal" + ✏️ (solo con plan) → menú (`role="menu"`): "Solo esta semana" abre un `Modal` con `EditarSemana` (los 7 días con `TIPOS_DIA`; el de clase muestra su tipo si el día lo tiene; días no `editable` deshabilitados con "ya pasó" / "ya entrenaste"); cada toque llama a `guardarEdicionDia` (misma lógica que "Cambiar este día" de Mi semana: `editarDia`, ediciones de la semana, rutina nueva si pasa a Gimnasio, plan base intacto). "Todas las semanas" → `/plan/cuestionario` con `state: { from: '/', step: 'semana' }` (`PlanCuestionario` pasa `step` como `startStep` si no se continúa un borrador).
   - Días pasados: ícono con `grayscale opacity-40`; el ✓ no se apaga.
@@ -487,8 +488,9 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 
 ## 16. Racha y avisos de Inicio
 
-- **`computeStreak(workouts, semanasJustificadas = {}, today)`** (`utils/streak.js`, vía `hooks/useStreak.js`). Recorre las semanas desde el primer workout real:
-  - **3+ días distintos**: +1 (`STREAK_MIN_DAYS = 3`, fijo, independiente de `diasSemana`).
+- **`computeStreak(workouts, semanasJustificadas = {}, today, minimos = {})`** (`utils/streak.js`, vía `hooks/useStreak.js`). Recorre las semanas desde el primer workout real:
+  - **3+ días distintos**: +1 (`STREAK_MIN_DAYS = 3`, independiente de `diasSemana`).
+  - **Semana del inicio del plan** (`minimos = { [lunes]: planificadas }`, de `minimosRacha(plan)` en `inicioPlan.js`; `useStreak` lo arma con `usePlan`): el mínimo de esa semana es `min(3, planificadas desde el inicio)`; los días entrenados antes del inicio cuentan igual. Con 0 planificadas la semana es neutra (no suma ni corta). Si el plan empezó un lunes, `minimos` queda vacío y nada cambia.
   - **1–2 días**: neutra; cierra el bloque de semanas vacías.
   - **0 días, justificada** (`viaje`, `enfermedad` o `lesion` en `semanasJustificadas`): neutra, hasta 3 por bloque de vacías consecutivas.
   - **0 días sin justificar, `otro` o la 4.ª justificada**: corta (`current = 0`; la racha pasa a `history` si era ≥ 1).
@@ -989,7 +991,8 @@ Archivos:
     rutinas: { [dia]: { ids, principales, plantilla, nombre, huecos, maquinas: { ids, huecos } } },
     ediciones: { [dia]: tipo },                   // "Cambiar este día" (solo esa semana)
     origen: 'nueva' | 'editada',
-    reglas: 2 } } }                               // REGLAS_SEMANA: versión de las reglas de armado
+    reglas: 3 } },                                // REGLAS_SEMANA
+  inicio: 'YYYY-MM-DD' }                          // inicio del plan (ver abajo)                               // REGLAS_SEMANA: versión de las reglas de armado
 ```
 
 - **Escritura**: `savePlanSemanas(uid, { semanas, bloque })` hace `setDoc` con `mergeFields: ['semanas', 'bloque']`.
@@ -1003,6 +1006,12 @@ Archivos:
   - `origen: 'editada'` marca una semana rehecha al editar el cuestionario.
 - **Aviso entre pantallas**: `publicarPlan(uid, plan)` (`usePlan.js`) actualiza el caché `plan_cache_{uid}` y todas las instancias de `usePlan`. Por eso el Inicio, Mi semana y el registro se enteran sin volver a leer Firestore.
 
+### Inicio del plan (`data/plan.inicio`)
+
+- **Al guardar el cuestionario** (`guardarRespuestas`, `inicioAlGuardar(previo, hoy)`): sin plan previo, `inicio` = hoy; con `previo.inicio`, no se escribe (editar el plan después, por "Editar mi plan" o ✏️ "Todas las semanas", no lo cambia); un plan viejo con respuestas y sin inicio guarda el derivado.
+- **Planes viejos** (`inicioDelPlan(plan)`, `semanasPlan.js`): `plan.inicio` si existe; si no, la fecha más vieja entre `creadoEl` y `actualizadoEl` (`fechaGuardada`: Timestamp con `toDate`, `{ seconds }` del caché, Date o texto), salvo que sea posterior al domingo de la primera semana guardada (entonces, el lunes de esa semana); sin fechas, el lunes de la primera semana guardada; sin nada, `null` (sin primera semana parcial). `useSemanaPlan` lo guarda una vez (`asegurarInicio` → `savePlanInicio`) antes de armar la semana, para que no cambie cuando `actualizadoEl` se actualice.
+- **Uso**: `construirSemana` (y `armarSemana`) con `inicio`; `diasDeLaSemana(semana, lunes, workouts, { inicio })` marca los días anteriores aunque la semana se haya guardado antes de este cambio; `editarDia` no cambia un día anterior al inicio. El Inicio (sección 15) y la racha (sección 16) usan lo mismo.
+
 ### Armado automático
 
 - **`construirSemana({ respuestas, lunes, hoy, inicio, guardada, ediciones, neverIds, workouts, bloque, semanaPrevia, origen })`** arma o rearma una semana (todas las vías pasan por acá):
@@ -1010,7 +1019,8 @@ Archivos:
   - **Plantillas**: `armarSemana(respuestas, lunes, { hoy, inicio, fijos, ediciones })` (sección 27: fuertes desde hoy, suaves según el día de al lado).
   - **Principales** primero, por plantilla en orden de prioridad (`cadera_traccion`, `rodilla_empuje`, `suave_espalda_hombros`, `suave_pecho_brazos`), cada una con `evitarPrincipales` = los ya tomados en la semana (sección 29). Así actualizan el bloque.
   - **Rutinas** en orden de día (`rutinaDelDia`, básica y con máquinas): `evitarIds` = principales de la semana + ejercicios de las otras rutinas ya armadas o que quedan; `prohibidosIds` = los del día anterior y el siguiente (rutina armada o que queda, o los principales de su plantilla). Su `semanaAnterior` es la rutina más reciente con esa plantilla (de esta semana o de la anterior).
-  - Guarda `reglas: REGLAS_SEMANA` (2).
+  - **Días anteriores a `inicio`** (solo en la semana del inicio): `antesDelPlan: true`, sin `sesion`, rutina ni edición (al final, también en los que quedaban de la guardada). `armarSemana` con `inicio` los trata como fuera del plan: no reciben plantilla y no cuentan en `planificadas` ni en `extra`.
+  - Guarda `reglas: REGLAS_SEMANA` (3: la 2 son las reglas de fuertes y suaves; la 3 agrega los días antes del inicio).
 - **Al abrir la app**: `useSemanaPlan()` está montado en `Layout`.
   - Cuando ya cargaron el plan (`usePlan` → `loaded`), los entrenamientos (`useWorkouts`) y la lista `never` (`useNeverIds`), si hay respuestas y no existe la semana del lunes actual (`getWeekStartLocal`), llama a `asegurarSemana` → `semanaNueva` → `armarSemanaPlan` (`construirSemana` sin guardada, con `hoy`: los gimnasios anteriores sin entrenar no cuentan para las fuertes).
     - Cada rutina es `armarRutinaPlan` básica y con máquinas, con evitarEspalda y minutos de las respuestas, la lista `never`, los workouts reales y el bloque guardado. Recibe `semanaConRunning` si la semana tiene running.
@@ -1077,7 +1087,8 @@ Desde el 17/12 es la tarjeta "Hoy" (sección 15); PlanCard y `progresoSemana` se
   - hechos;
   - versión corta, `planDia` e interruptor (solo accesorios, ida y vuelta, no toca series cargadas ni agregados);
   - textos.
-- `services/planSemanas.test.js`: no rehace si existe, semana anterior y bloque, 8 semanas, escritura con `mergeFields`, rehacer al editar respuestas, edición de un día, semana con reglas viejas (se rearma una vez y se guarda) y armado automático con las fuertes desde hoy.
+- `utils/weekPlan/semanaParcial.test.js`: plan que empieza un jueves (lun-mié fuera del plan, planificadas y extra, tira, anillo, sin pendientes de esos días, racha con el mínimo parcial contando lo entrenado lun-mié), un lunes (nada cambia), un domingo con 0 planificadas (semana neutra) y planes viejos sin inicio. `components/inicio/PlanSemanal.test.js` suma la tira, la tarjeta, la semana desplegada y "Solo esta semana" de esa semana.
+- `services/planSemanas.test.js`: inicio al guardar el cuestionario (editar después no lo cambia), inicio derivado de un plan viejo, semana del inicio y "Solo esta semana" antes del inicio; no rehace si existe, semana anterior y bloque, 8 semanas, escritura con `mergeFields`, rehacer al editar respuestas, edición de un día, semana con reglas viejas (se rearma una vez y se guarda) y armado automático con las fuertes desde hoy.
 - `components/registro/FuerzaFlowPlan.test.js`: carga completa y corta con la precarga, no pisa un borrador, los interruptores solo en sesiones del plan ("Versión corta" debajo de "Con máquinas", prendido si se abrió corta).
 - `utils/weekPlan/versionCorta.test.js`: `aplicarCorta` ida y vuelta, no quita ejercicios con series, respeta "Cambiar" y agregados, combinado con "Con máquinas".
 - `pages/MiSemana.test.js`: días, hechos, hoy, rutina, piernas, caminata, ejercicios y botones, "Cambiar este día", "solo esta semana" y sin términos técnicos.

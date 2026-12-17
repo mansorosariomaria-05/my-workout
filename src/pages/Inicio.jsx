@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { isToday, isYesterday, differenceInDays, format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
@@ -6,8 +6,6 @@ import { Lightbulb, CloudUpload } from 'lucide-react'
 import { useAuthContext } from '../context/AuthContext'
 import { usePlan } from '../hooks/usePlan'
 import PlanCard from '../components/inicio/PlanCard'
-import { generarYGuardar } from '../services/planSync'
-import { necesitaRegenerar } from '../utils/planEngine'
 import { useWorkouts } from '../hooks/useWorkouts'
 import { useWorkoutDraft } from '../context/WorkoutDraftContext'
 import { dateToLocal, getTodayLocal, getWeekStartLocal } from '../utils/dates'
@@ -744,24 +742,11 @@ function StatsCards({ diasSemana, goal, streakCard }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export default function Inicio() {
   const { user, settings, profile, updateProfile } = useAuthContext()
-  const { plan, loaded: planLoaded, setPlan } = usePlan(user?.uid)
+  const { plan } = usePlan(user?.uid)
   const navigate = useNavigate()
   const { workouts, loading, reload, getWeeklyStreak3Plus } = useWorkouts()
 
-  // Carrera sin plan generado o generado con otra versión del motor: se (re)genera una vez (las semanas pasadas se
-  // conservan como están).
-  const planGenerado = useRef(false)
-  useEffect(() => {
-    if (planGenerado.current || !planLoaded || loading || !user?.uid || !necesitaRegenerar(plan)) return
-    planGenerado.current = true
-    generarYGuardar({ uid: user.uid, plan, workouts, today: getTodayLocal() }).then(setPlan).catch(() => {})
-  }, [planLoaded, loading, plan, workouts, user?.uid, setPlan])
-
-  const openPlan = (kind) => {
-    if (kind === 'semana') navigate('/plan')
-    else if (kind === 'plazo') navigate('/plan/plazo')
-    else navigate('/plan/cuestionario', { state: { from: '/' } })
-  }
+  const openPlan = () => navigate('/plan/cuestionario', { state: { from: '/' } })
   const { resolveDraft, clearDraft: clearWorkoutInProgress } = useWorkoutDraft()
   const [suggestion, setSuggestion] = useState(null)
   const [neverIds, setNeverIds] = useState(null)
@@ -968,7 +953,7 @@ export default function Inicio() {
             </div>
           </div>
         )}
-        <div className="mb-2"><PlanCard plan={plan} today={getTodayLocal()} workouts={workouts} onOpen={openPlan} /></div>
+        <div className="mb-2"><PlanCard plan={plan} onOpen={openPlan} /></div>
         <div className="mb-2"><FraseDiariaCard workouts={workouts} /></div>
         <div className="mb-3"><WeekCalendar workouts={workouts} /></div>
         <div className="mb-2"><LastAndSuggestion workouts={workouts} /></div>

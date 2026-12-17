@@ -9,7 +9,6 @@ import { parseLocalDate, getTodayLocal } from '../utils/dates'
 import { canonicalExerciseId } from '../data/exercises'
 import { normalizeIdList, normalizeInProgress, normalizeRoutines } from '../utils/exerciseAliases'
 import { planDoc } from '../utils/planAnswers'
-import { planGeneradoDoc } from '../utils/planEngine'
 
 // ─── Profile ──────────────────────────────────────────────────────────────────
 // profile: los datos, o null si el documento no existe. fromCache: true si NO viene confirmado por el
@@ -35,29 +34,20 @@ export const saveSettings = async (uid, settings) => {
 }
 
 // ─── Plan ─────────────────────────────────────────────────────────────────────
-// users/{uid}/data/plan = { version: 1, respuestas, actualizadoEl } (cuestionario, utils/planAnswers.js)
-//   + { estado: 'respuestas' | 'generado' | 'plazo_insuficiente', generadoEl, factibilidad, semanas } (motor,
-//   utils/planEngine). Cada guardado escribe solo sus campos con merge: uno nunca borra los del otro.
+// users/{uid}/data/plan = { version: 1, respuestas, actualizadoEl } (cuestionario, utils/planAnswers.js).
+// Los campos del plan de carrera eliminado (estado, generadoEl, factibilidad, semanas, motorVersion) pueden seguir en
+// documentos viejos: no se leen ni se borran.
 export const getPlan = async (uid) => {
   const snap = await getDoc(doc(db, 'users', uid, 'data', 'plan'))
   return snap.exists() ? snap.data() : null
 }
 
 // Guarda con merge. planDoc normaliza las respuestas y deja en null las que ya no corresponden, así el merge no
-// conserva datos viejos (por ejemplo, los de carrera si el objetivo dejó de incluirla). Devuelve lo que escribió
-// (sin actualizadoEl, que pone el servidor).
+// conserva datos viejos (por ejemplo, el cardio preferido si el objetivo dejó de incluir reducir grasa). Devuelve lo
+// que escribió (sin actualizadoEl, que pone el servidor).
 export const savePlanAnswers = async (uid, respuestas) => {
   const data = planDoc(respuestas)
   await setDoc(doc(db, 'users', uid, 'data', 'plan'), { ...data, actualizadoEl: serverTimestamp() }, { merge: true })
-  return data
-}
-
-// Guarda el resultado del motor (estado, factibilidad y semanas) con merge, sin tocar las respuestas. Sin motor para
-// el objetivo solo escribe estado: 'respuestas'. Devuelve lo que escribió (sin generadoEl).
-export const savePlanGenerado = async (uid, resultado) => {
-  const data = planGeneradoDoc(resultado)
-  const extra = data.estado === 'respuestas' ? {} : { generadoEl: serverTimestamp() }
-  await setDoc(doc(db, 'users', uid, 'data', 'plan'), { ...data, ...extra }, { merge: true })
   return data
 }
 

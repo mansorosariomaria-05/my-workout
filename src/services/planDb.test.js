@@ -1,5 +1,5 @@
-// savePlanAnswers y savePlanGenerado escriben con merge solo sus campos: guardar respuestas no borra el plan
-// generado, y generar no borra las respuestas.
+// savePlanAnswers escribe con merge solo sus campos: los campos viejos del plan de carrera (semanas, factibilidad,
+// estado, motorVersion) quedan en Firestore sin tocar.
 import { describe, it, expect, vi } from 'vitest'
 
 const { setDoc } = vi.hoisted(() => ({ setDoc: vi.fn(async () => {}) }))
@@ -10,25 +10,15 @@ vi.mock('firebase/firestore', () => ({
   Timestamp: { fromDate: vi.fn() },
 }))
 
-import { savePlanAnswers, savePlanGenerado } from './db'
+import { savePlanAnswers } from './db'
 import { emptyRespuestas } from '../utils/planAnswers'
 
 describe('guardado del plan en Firestore', () => {
-  it('respuestas: version, respuestas y actualizadoEl, con merge', async () => {
+  it('respuestas: version, respuestas y actualizadoEl, con merge (no toca los campos viejos)', async () => {
     await savePlanAnswers('u1', { ...emptyRespuestas(), objetivoPrincipal: 'masa' })
     const [ref, data, opts] = setDoc.mock.calls.at(-1)
     expect(ref).toBe('users/u1/data/plan')
     expect(Object.keys(data).sort()).toEqual(['actualizadoEl', 'respuestas', 'version'])
     expect(opts).toEqual({ merge: true })
-  })
-  it('plan generado: estado, factibilidad, semanas y generadoEl, con merge y sin respuestas', async () => {
-    await savePlanGenerado('u1', { estado: 'generado', factibilidad: { riesgo: false }, semanas: [] })
-    const [, data, opts] = setDoc.mock.calls.at(-1)
-    expect(Object.keys(data).sort()).toEqual(['estado', 'factibilidad', 'generadoEl', 'motorVersion', 'semanas'])
-    expect(opts).toEqual({ merge: true })
-  })
-  it('sin motor para el objetivo: solo el estado', async () => {
-    await savePlanGenerado('u1', { estado: 'respuestas' })
-    expect(setDoc.mock.calls.at(-1)[1]).toEqual({ estado: 'respuestas' })
   })
 })

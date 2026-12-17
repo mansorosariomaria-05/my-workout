@@ -2,25 +2,22 @@ import { useState, useEffect } from 'react'
 import Button from '../ui/Button'
 import DateInput from '../ui/DateInput'
 import { addDays } from '../../utils/weeks'
-import OtraCarreraForm from './OtraCarreraForm'
 import {
-  OBJETIVOS, HORIZONTES, DIAS, MINUTOS, TIPOS_RUTINA, NIVELES, EQUIPAMIENTO, ACTIVIDAD_TIPOS, CLASES, DISTANCIAS_CARRERA,
-  DISTANCIAS_RECIENTE, CARDIO_PREFERIDO, MAX_SECUNDARIOS, STEP_TEXT, COMBINACION_NOTA, REVIEW_LABEL,
-  planSteps, validateStep, validateRespuestas, mostrarNotaCombinacion, emptyCarrera, sortDias, partsToHms,
-  hmsToParts, stepSummary, otraCarreraTexto,
+  OBJETIVOS, HORIZONTES, DIAS, MINUTOS, TIPOS_RUTINA, NIVELES, EQUIPAMIENTO, ACTIVIDAD_TIPOS, CLASES,
+  CARDIO_PREFERIDO, MAX_SECUNDARIOS, STEP_TEXT, REVIEW_LABEL,
+  planSteps, validateStep, validateRespuestas, sortDias, stepSummary,
 } from '../../utils/planAnswers'
 
 // Cuestionario "Generar plan": una pregunta por pantalla (mismo diseño, barra de progreso y botón volver que
-// BasicDataWizard) y al final "Revisá tus respuestas", donde recién se guarda. Las preguntas de carrera y de
-// cardio preferido aparecen solo si corresponden (planSteps). Lógica y validaciones: utils/planAnswers.js.
+// BasicDataWizard) y al final "Revisá tus respuestas", donde recién se guarda. La pregunta de cardio preferido
+// aparece solo si corresponde (planSteps). Lógica y validaciones: utils/planAnswers.js.
 //
-// Props: initial (respuestas con las que arranca), baseline (km de Running del último mes o null), today,
-// startStep (paso del borrador, o null), onChange({ step, respuestas }) en cada cambio (borrador local),
-// onSave(respuestas) al confirmar, onExit() para salir sin guardar.
+// Props: initial (respuestas con las que arranca), today, startStep (paso del borrador, o null),
+// onChange({ step, respuestas }) en cada cambio (borrador local), onSave(respuestas) al confirmar, onExit() para
+// salir sin guardar.
 
 const REVIEW = 'revision'
 const INPUT_CLASS = 'w-full bg-app-bg border border-white/10 rounded-xl px-4 py-3.5 text-app-text text-base placeholder-app-muted/40 focus:outline-none focus:border-app-purple/60'
-const SMALL_INPUT = 'w-full min-w-0 bg-app-bg border border-white/10 rounded-xl px-2 py-3 text-app-text text-base text-center placeholder-app-muted/40 focus:outline-none focus:border-app-purple/60'
 
 function Option({ selected, onClick, children, sub }) {
   return (
@@ -45,51 +42,32 @@ function Chip({ selected, onClick, children, disabled }) {
   )
 }
 
-function HmsInput({ value, onChange, label }) {
-  const p = hmsToParts(value)
-  const set = (k, v) => onChange(partsToHms(k === 'h' ? v : p.h, k === 'm' ? v : p.m, k === 's' ? v : p.s))
-  return (
-    <div role="group" aria-label={label} className="flex items-center gap-1">
-      <input type="number" inputMode="numeric" min="0" max="9" value={p.h} onChange={e => set('h', e.target.value)} placeholder="h" aria-label="Horas" className={SMALL_INPUT} />
-      <span className="text-app-muted">:</span>
-      <input type="number" inputMode="numeric" min="0" max="59" value={p.m} onChange={e => set('m', e.target.value)} placeholder="min" aria-label="Minutos" className={SMALL_INPUT} />
-      <span className="text-app-muted">:</span>
-      <input type="number" inputMode="numeric" min="0" max="59" value={p.s} onChange={e => set('s', e.target.value)} placeholder="s" aria-label="Segundos" className={SMALL_INPUT} />
-    </div>
-  )
-}
-
 const toggle = (list, key) => (list.includes(key) ? list.filter(k => k !== key) : [...list, key])
 
-export default function PlanWizard({ initial, baseline = null, today, startStep = null, onChange, onSave, onExit }) {
+export default function PlanWizard({ initial, today, startStep = null, onChange, onSave, onExit }) {
   const [r, setR] = useState(initial)
   const [step, setStep] = useState(startStep ?? 'objetivoPrincipal')
   const [fromReview, setFromReview] = useState(startStep === REVIEW)
   const [touched, setTouched] = useState({})
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [agregandoCarrera, setAgregandoCarrera] = useState(false)
 
   const steps = planSteps(r)
   const isReview = step === REVIEW
   const index = isReview ? steps.length : Math.max(0, steps.indexOf(step))
   const error = isReview ? null : validateStep(step, r, today)
   const errors = isReview ? validateRespuestas(r, today) : {}
-  const c = r.carrera ?? emptyCarrera(baseline)
 
   // Borrador local: recién después del primer cambio (abrir y salir sin tocar nada no deja borrador).
   const [dirty, setDirty] = useState(false)
   useEffect(() => { if (dirty) onChange?.({ step, respuestas: r }) }, [dirty, step, r]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Si un paso deja de corresponder (por ejemplo, se quitó carrera), se vuelve al primero que sí.
+  // Si un paso deja de corresponder (por ejemplo, se quitó reducir grasa), se vuelve al primero que sí.
   useEffect(() => { if (!isReview && !steps.includes(step)) setStep(steps[0]) }, [isReview, step, steps])
 
   const update = (patch) => { setR(prev => ({ ...prev, ...patch })); setTouched(t => ({ ...t, [step]: true })); setDirty(true) }
-  const updateCarrera = (patch) => update({ carrera: { ...c, ...patch } })
 
   const goTo = (s) => {
-    // La carrera se arma recién cuando hace falta, con los km del historial precargados.
-    if ((s.startsWith('carrera') || s === 'diaLarga') && !r.carrera) setR(prev => ({ ...prev, carrera: emptyCarrera(baseline) }))
     setStep(s)
     setDirty(true)
   }
@@ -130,7 +108,6 @@ export default function PlanWizard({ initial, baseline = null, today, startStep 
             <Option key={o.key} selected={r.objetivoPrincipal === o.key} onClick={() => update({
               objetivoPrincipal: o.key,
               objetivosSecundarios: (r.objetivosSecundarios ?? []).filter(k => k !== o.key),
-              ...(o.key === 'carrera' ? { horizonteSemanas: null } : {}),
             })}>{o.label}</Option>
           ))}
         </div>
@@ -145,36 +122,28 @@ export default function PlanWizard({ initial, baseline = null, today, startStep 
                 {o.label}
               </Option>
             ))}
-            {mostrarNotaCombinacion(r) && (
-              <p className="text-app-purple-light text-xs bg-app-purple/10 border border-app-purple/20 rounded-xl px-3 py-2">{COMBINACION_NOTA}</p>
-            )}
           </div>
         )
       }
-      case 'plazo': {
-        const carrera = r.objetivoPrincipal === 'carrera'
-        return (
-          <div className="space-y-4">
-            <div>
-              <p className="text-app-muted text-xs mb-2">{carrera ? 'Fecha de la carrera' : 'Fecha objetivo (opcional)'}</p>
-              <DateInput value={r.fechaObjetivo ?? ''} ariaLabel={carrera ? 'Fecha de la carrera' : 'Fecha objetivo'}
-                onChange={(v, { prefill }) => { if (!prefill) update({ fechaObjetivo: v || null, ...(v ? { horizonteSemanas: null } : {}) }) }}
-                min={addDays(today, 1)} placeholder="Elegí la fecha" className={`${INPUT_CLASS} h-[3.25rem]`} />
+      case 'plazo': return (
+        <div className="space-y-4">
+          <div>
+            <p className="text-app-muted text-xs mb-2">Fecha objetivo (opcional)</p>
+            <DateInput value={r.fechaObjetivo ?? ''} ariaLabel="Fecha objetivo"
+              onChange={(v, { prefill }) => { if (!prefill) update({ fechaObjetivo: v || null, ...(v ? { horizonteSemanas: null } : {}) }) }}
+              min={addDays(today, 1)} placeholder="Elegí la fecha" className={`${INPUT_CLASS} h-[3.25rem]`} />
+          </div>
+          <div>
+            <p className="text-app-muted text-xs mb-2">O sin fecha, a cuántas semanas</p>
+            <div className="grid grid-cols-3 gap-2">
+              {HORIZONTES.map(h => (
+                <Chip key={h} selected={!r.fechaObjetivo && r.horizonteSemanas === h}
+                  onClick={() => update({ horizonteSemanas: h, fechaObjetivo: null })}>{h} semanas</Chip>
+              ))}
             </div>
-            {!carrera && (
-              <div>
-                <p className="text-app-muted text-xs mb-2">O sin fecha, a cuántas semanas</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {HORIZONTES.map(h => (
-                    <Chip key={h} selected={!r.fechaObjetivo && r.horizonteSemanas === h}
-                      onClick={() => update({ horizonteSemanas: h, fechaObjetivo: null })}>{h} semanas</Chip>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
-        )
-      }
+        </div>
+      )
       case 'diasDisponibles': return (
         <div className="grid grid-cols-4 gap-2">
           {DIAS.map(d => (
@@ -254,89 +223,6 @@ export default function PlanWizard({ initial, baseline = null, today, startStep 
           </div>
         )
       }
-      case 'carreraObjetivo': return (
-        <div className="space-y-4">
-          <div>
-            <p className="text-app-muted text-xs mb-2">Distancia</p>
-            <div className="grid grid-cols-4 gap-2">
-              {DISTANCIAS_CARRERA.map(d => <Chip key={d} selected={c.distancia === d} onClick={() => updateCarrera({ distancia: d })}>{d}</Chip>)}
-            </div>
-          </div>
-          <div>
-            <p className="text-app-muted text-xs mb-2">Meta</p>
-            <div className="grid grid-cols-2 gap-2">
-              <Chip selected={c.meta === 'terminar'} onClick={() => updateCarrera({ meta: 'terminar' })}>Terminarla</Chip>
-              <Chip selected={c.meta === 'tiempo'} onClick={() => updateCarrera({ meta: 'tiempo' })}>Tiempo objetivo</Chip>
-            </div>
-            {c.meta === 'tiempo' && <div className="mt-2"><HmsInput label="Tiempo objetivo" value={c.tiempoObjetivo} onChange={v => updateCarrera({ tiempoObjetivo: v })} /></div>}
-          </div>
-        </div>
-      )
-      case 'carreraVolumen': return (
-        <div className="space-y-4">
-          <label className="block">
-            <span className="text-app-muted text-xs mb-2 block">Km por semana (promedio actual)</span>
-            <input inputMode="decimal" value={c.kmSemanaActual ?? ''} onChange={e => updateCarrera({ kmSemanaActual: e.target.value })} placeholder="0" className={INPUT_CLASS} />
-          </label>
-          <label className="block">
-            <span className="text-app-muted text-xs mb-2 block">Salida más larga del último mes (km)</span>
-            <input inputMode="decimal" value={c.largaActualKm ?? ''} onChange={e => updateCarrera({ largaActualKm: e.target.value })} placeholder="0" className={INPUT_CLASS} />
-          </label>
-          {baseline && <p className="text-app-purple-light text-xs">Calculado con tus carreras de los últimos 30 días.</p>}
-        </div>
-      )
-      case 'carreraExperiencia': return (
-        <div className="space-y-4">
-          <div>
-            <p className="text-app-muted text-xs mb-2">¿Ya corriste 21K alguna vez?</p>
-            <div className="grid grid-cols-2 gap-2">
-              <Chip selected={c.yaCorrio21k === true} onClick={() => updateCarrera({ yaCorrio21k: true })}>Sí</Chip>
-              <Chip selected={c.yaCorrio21k === false} onClick={() => updateCarrera({ yaCorrio21k: false })}>No</Chip>
-            </div>
-          </div>
-          <div>
-            <p className="text-app-muted text-xs mb-2">Un tiempo reciente (opcional)</p>
-            {c.tiempoReciente ? (
-              <div className="space-y-2">
-                <div className="grid grid-cols-3 gap-2">
-                  {DISTANCIAS_RECIENTE.map(d => <Chip key={d} selected={c.tiempoReciente.distancia === d} onClick={() => updateCarrera({ tiempoReciente: { ...c.tiempoReciente, distancia: d } })}>{d}</Chip>)}
-                </div>
-                <HmsInput label="Tiempo reciente" value={c.tiempoReciente.tiempo} onChange={v => updateCarrera({ tiempoReciente: { ...c.tiempoReciente, tiempo: v } })} />
-                <button type="button" onClick={() => updateCarrera({ tiempoReciente: null })} className="text-app-muted text-xs underline">Quitar tiempo reciente</button>
-              </div>
-            ) : (
-              <Button variant="secondary" size="md" className="w-full" onClick={() => updateCarrera({ tiempoReciente: { distancia: null, tiempo: null } })}>+ Agregar un tiempo</Button>
-            )}
-          </div>
-        </div>
-      )
-      case 'diaLarga': return (
-        <div className="grid grid-cols-4 gap-2">
-          {sortDias(r.diasDisponibles).map(d => (
-            <Chip key={d} selected={c.diaLarga === d} onClick={() => updateCarrera({ diaLarga: d })}>{DIAS.find(x => x.key === d).label}</Chip>
-          ))}
-        </div>
-      )
-      case 'otrasCarreras': {
-        const lista = r.otrasCarreras ?? []
-        return (
-          <div className="space-y-3">
-            {lista.map(oc => (
-              <div key={oc.id} className="bg-app-surface rounded-xl px-3 py-2.5 flex items-center justify-between gap-3 border border-white/5 min-w-0">
-                <p className="text-app-text text-sm min-w-0 break-words">{otraCarreraTexto(oc)}</p>
-                <button type="button" onClick={() => update({ otrasCarreras: lista.filter(x => x.id !== oc.id) })} className="text-app-muted text-xs underline shrink-0">Quitar</button>
-              </div>
-            ))}
-            {agregandoCarrera ? (
-              <OtraCarreraForm respuestas={r} today={today} otras={lista} onCancelar={() => setAgregandoCarrera(false)}
-                onGuardar={(oc) => { update({ otrasCarreras: [...lista, oc].sort((a, b) => (a.fecha < b.fecha ? -1 : 1)) }); setAgregandoCarrera(false) }} />
-            ) : (
-              <Button variant="secondary" size="md" className="w-full" onClick={() => setAgregandoCarrera(true)}>+ Agregar carrera</Button>
-            )}
-            {!lista.length && !agregandoCarrera && <p className="text-app-muted/70 text-xs text-center">Si no tenés ninguna, seguí.</p>}
-          </div>
-        )
-      }
       case 'cardioPreferido': return (
         <div className="grid grid-cols-2 gap-2">
           {CARDIO_PREFERIDO.map(o => (
@@ -349,7 +235,7 @@ export default function PlanWizard({ initial, baseline = null, today, startStep 
   }
 
   const text = isReview ? { title: 'Revisá tus respuestas', subtitle: 'Tocá "Editar" para cambiar cualquiera' } : STEP_TEXT[step]
-  const plazoSubtitle = step === 'plazo' ? (r.objetivoPrincipal === 'carrera' ? 'La fecha de tu carrera' : 'Una fecha objetivo o un horizonte sin fecha') : text.subtitle
+  const plazoSubtitle = step === 'plazo' ? 'Una fecha objetivo o un horizonte sin fecha' : text.subtitle
 
   return (
     <div className="min-h-screen bg-app-bg flex justify-center">

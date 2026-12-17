@@ -136,13 +136,27 @@ export function generatedRoutineMuscles(muscles, ordered) {
   return out
 }
 
-// Equipamiento "básico" (filtro "Solo básico"): sin equipamiento, mancuerna(s), banda(s) y tobillera(s).
-// Compara el texto de `equip` normalizado (minúsculas, sin acentos) por PALABRA, aceptando singular y plural
-// ("Mancuerna" y "Mancuernas", "Banda elástica", "Tobillera"; "Sin equipamiento" y cualquier "Sin ..."). Un
-// `equip` con varias opciones ("Barra/Mancuerna", "Polea/Banda") pasa si alguna de ellas es básica.
-const BASIC_EQUIP_WORDS = /\b(sin|mancuernas?|bandas?|tobilleras?)\b/
+// Equipamiento "básico" (filtro "Solo básico"). Compara el texto de `equip` normalizado (minúsculas, sin acentos)
+// por PALABRA, en singular y plural. Palabras básicas: sin (cualquier "Sin ..."), mancuerna, banda, tobillera,
+// banco, step, escalón, cajón, kettlebell, fitball y pared. "Banco romano" NO es básico.
+// - Opciones separadas por "/" o ",": el equipo pasa si AL MENOS UNA opción es básica ("Barra/Mancuerna" sí).
+// - Partes unidas con "+" dentro de una opción: la opción es básica solo si TODAS sus partes lo son
+//   ("Banco + Mancuernas" sí; "Banco + Barra" y "Barra + soporte landmine" no; "Cajón / Cajón + Mancuernas" sí).
+const BASIC_EQUIP_WORDS = /\b(sin|mancuernas?|bandas?|tobilleras?|bancos?|steps?|escalon(es)?|cajon(es)?|kettlebells?|fitballs?|pared(es)?)\b/
+const NOT_BASIC_EQUIP = /\bbancos? romanos?\b/
 const normalizeEquip = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-export const isBasicEquip = (equip) => BASIC_EQUIP_WORDS.test(normalizeEquip(equip))
+const isBasicPart = (part) => BASIC_EQUIP_WORDS.test(part) && !NOT_BASIC_EQUIP.test(part)
+export const isBasicEquip = (equip) => normalizeEquip(equip).split(/[/,]/).some(option => {
+  const parts = option.split('+').map(p => p.trim()).filter(Boolean)
+  return parts.length > 0 && parts.every(isBasicPart)
+})
+
+// Opciones del selector de equipamiento del generador (GeneradorTab y FuerzaFlow). `value` es lo que reciben
+// generateRoutine / equipFilter; `label` es lo que se ve ('Gym completo' se muestra como "Máquinas").
+export const EQUIP_OPTIONS = [
+  { value: 'Gym completo', label: 'Máquinas' },
+  { value: 'Solo básico', label: 'Solo básico' },
+]
 
 export function equipFilter(e, equip) {
   if (equip !== 'Solo básico') return true

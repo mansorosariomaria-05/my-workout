@@ -6,7 +6,7 @@ import { getRestTimer, getProgressionAdvice } from '../../utils/progression'
 import { buildProgressOptions, resolveProgressValues, selectPreloadSets } from '../../utils/progressSet'
 import {
   generateRoutineDetailed, routineNotices, suggestNextExercise, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock,
-  generatorCountOptions, generatorRoutineName, generatedRoutineMuscles,
+  generatorCountOptions, generatorRoutineName, generatedRoutineMuscles, EQUIP_OPTIONS,
 } from '../../utils/routineGenerator'
 import { normalizeIdList } from '../../utils/exerciseAliases'
 import { applyDeloadMultiplier } from '../../utils/weights'
@@ -1018,15 +1018,15 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
           <div>
             <p className="text-app-muted text-xs mb-2">Equipamiento</p>
             <div className="flex gap-2">
-              {['Gym completo', 'Solo básico'].map(e => (
+              {EQUIP_OPTIONS.map(({ value, label }) => (
                 <button
-                  key={e}
-                  onClick={() => setGenEquip(e)}
+                  key={value}
+                  onClick={() => setGenEquip(value)}
                   className={`flex-1 py-2.5 rounded-xl text-xs border transition-all ${
-                    genEquip === e ? 'border-app-purple bg-app-purple/20 text-app-purple-light' : 'border-white/10 text-app-muted'
+                    genEquip === value ? 'border-app-purple bg-app-purple/20 text-app-purple-light' : 'border-white/10 text-app-muted'
                   }`}
                 >
-                  {e}
+                  {label}
                 </button>
               ))}
             </div>

@@ -388,13 +388,48 @@ describe('isBasicEquip / equipFilter — "Solo básico"', () => {
     basic.forEach(eq => expect(isBasicEquip(eq), eq).toBe(true))
   })
 
-  it('no acepta equipamiento que no es básico (no se agregan categorías nuevas)', () => {
+  it('banco, step, escalón, cajón, kettlebell, fitball y pared son básicos (singular, plural, con o sin acento)', () => {
+    const basic = [
+      'Banco', 'Bancos', 'banco plano', 'Step', 'Steps', 'Escalón', 'Escalon', 'Escalones', 'Cajón', 'cajon', 'Cajones',
+      'Kettlebell', 'Kettlebells', 'Fitball', 'fitballs', 'Pared', 'Paredes', 'Sin equipamiento / Banco',
+    ]
+    basic.forEach(eq => expect(isBasicEquip(eq), eq).toBe(true))
+  })
+
+  it('"+": la opción es básica solo si todas sus partes lo son; "/" o ",": alcanza con una opción', () => {
+    expect(isBasicEquip('Banco + Mancuernas')).toBe(true)
+    expect(isBasicEquip('Cajón / Cajón + Mancuernas')).toBe(true)
+    expect(isBasicEquip('Banco + Barra')).toBe(false)
+    expect(isBasicEquip('Barra + soporte landmine')).toBe(false)
+    expect(isBasicEquip('Banco + Barra / Mancuernas')).toBe(true)
+    expect(isBasicEquip('Barra, Banda')).toBe(true)
+  })
+
+  it('no acepta equipamiento que no es básico ("Banco romano" tampoco)', () => {
     const notBasic = [
-      'Máquina', 'Maquina', 'Barra', 'Barra Z', 'Polea', 'Banco', 'Banco + Barra', 'Barra dominadas', 'Kettlebell', 'Cajón',
-      'Fitball', 'Banco Romano', 'Barra + soporte landmine', 'Disco', 'Pared', 'Soga para saltar', 'Máquina de prensa',
-      'Rueda abdominal', '', null, undefined,
+      'Máquina', 'Maquina', 'Barra', 'Barra Z', 'Polea', 'Banco + Barra', 'Barra dominadas', 'Banco Romano', 'banco romano',
+      'Barra + soporte landmine', 'Disco', 'Soga para saltar', 'Máquina de prensa', 'Rueda abdominal', '', null, undefined,
     ]
     notBasic.forEach(eq => expect(isBasicEquip(eq), String(eq)).toBe(false))
+  })
+
+  it('biblioteca: pasan glut_03, isq_04, isq_05, tri_01 y cua_07; siguen fuera pec_01, hiperextensiones y landmine-rdl', () => {
+    const byId = Object.fromEntries(exercises.map(e => [e.id, e]))
+    ;['glut_03', 'isq_04', 'isq_05', 'tri_01', 'cua_07'].forEach(id => expect(isBasicEquip(byId[id].equip), id).toBe(true))
+    ;['pec_01', 'hiperextensiones', 'landmine-rdl'].forEach(id => expect(isBasicEquip(byId[id].equip), id).toBe(false))
+    const fuerza = exercises.filter(e => (e.tipo ?? 'fuerza') === 'fuerza')
+    // Equipo de una sola opción con barra, polea o máquina: nunca básico.
+    const singleOption = fuerza.filter(e => !/[/,]/.test(e.equip))
+    const heavy = singleOption.filter(e => /barra|polea|m[aá]quina/i.test(e.equip))
+    expect(heavy.length).toBeGreaterThan(0)
+    expect(heavy.filter(e => isBasicEquip(e.equip)).map(e => e.id)).toEqual([])
+    expect(fuerza).toHaveLength(92)
+    expect(fuerza.filter(e => isBasicEquip(e.equip))).toHaveLength(70)
+  })
+
+  it('cargaLumbar: solo cua_01 (Sentadilla Libre) e isq_01 (Peso Muerto)', () => {
+    expect(exercises.filter(e => e.cargaLumbar).map(e => e.id).sort()).toEqual(['cua_01', 'isq_01'])
+    expect(exercises.filter(e => 'cargaLumbar' in e).every(e => e.cargaLumbar === true)).toBe(true)
   })
 
   it('compara por palabra: no confunde textos que solo contienen las letras', () => {

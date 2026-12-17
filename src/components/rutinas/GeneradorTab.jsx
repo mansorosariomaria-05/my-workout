@@ -5,15 +5,13 @@ import { isTrainedMuscle } from '../../utils/exerciseTipo'
 import { getExerciseUnit } from '../../utils/exerciseUnit'
 import {
   generateRoutineDetailed, routineNotices, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock, generatorCountOptions,
-  generatorRoutineName, generatedRoutineMuscles,
+  generatorRoutineName, generatedRoutineMuscles, EQUIP_OPTIONS,
 } from '../../utils/routineGenerator'
 import { useAuthContext } from '../../context/AuthContext'
 import { useWorkoutDraft } from '../../context/WorkoutDraftContext'
 import { saveCustomRoutine } from '../../services/db'
 import Button from '../ui/Button'
 import Card from '../ui/Card'
-
-const EQUIP_OPTIONS = ['Gym completo', 'Solo básico']
 
 export default function GeneradorTab({ workouts }) {
   const { user } = useAuthContext()
@@ -176,15 +174,15 @@ export default function GeneradorTab({ workouts }) {
       <div>
         <p className="text-app-muted text-xs mb-2">Equipamiento</p>
         <div className="flex gap-2">
-          {EQUIP_OPTIONS.map(e => (
+          {EQUIP_OPTIONS.map(({ value, label }) => (
             <button
-              key={e}
-              onClick={() => setEquip(e)}
+              key={value}
+              onClick={() => setEquip(value)}
               className={`flex-1 py-2.5 rounded-xl text-xs border transition-all ${
-                equip === e ? 'border-app-purple bg-app-purple/20 text-app-purple-light' : 'border-white/10 text-app-muted'
+                equip === value ? 'border-app-purple bg-app-purple/20 text-app-purple-light' : 'border-white/10 text-app-muted'
               }`}
             >
-              {e}
+              {label}
             </button>
           ))}
         </div>

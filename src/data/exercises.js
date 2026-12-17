@@ -9,6 +9,8 @@ export const MUSCLE_GROUPS = [
 export const STRENGTH_MUSCLE_GROUPS = MUSCLE_GROUPS.filter(m => m !== 'Movilidad')
 
 // tipo: 'fuerza' | 'pliometria' | 'movilidad' (por defecto 'fuerza'); runner: útil para corredores (por defecto false).
+// cargaLumbar (opcional, por defecto false): ejercicio con carga axial alta sobre la zona lumbar. Hoy solo lo tienen
+// cua_01 (Sentadilla Libre) e isq_01 (Peso Muerto); ningún cálculo lo usa todavía (lo va a usar el plan semanal).
 // Solo los de tipo 'fuerza' entran en las rutinas automáticas (ver utils/exerciseTipo.js).
 const CATALOG = [
   // GLÚTEOS
@@ -24,7 +26,7 @@ const CATALOG = [
   { id: 'isq_03', name: 'Sentadilla punta pies elevados', muscle: 'Glúteos', group: 'Glúteo mayor', level: 'B', equip: 'Sin equipamiento', alt: 'Sentadilla goblet', secondary: 'Cuádriceps', pattern: 'sentadilla', unilateral: false, unit: 'reps' },
 
   // ISQUIOS
-  { id: 'isq_01', name: 'Peso Muerto', muscle: 'Isquios', group: 'Isquios / Glúteo', level: 'A', equip: 'Barra', alt: 'Peso muerto B-stance', secondary: 'Espalda baja', pattern: 'bisagra', unilateral: false, unit: 'reps' },
+  { id: 'isq_01', name: 'Peso Muerto', muscle: 'Isquios', group: 'Isquios / Glúteo', level: 'A', equip: 'Barra', alt: 'Peso muerto B-stance', secondary: 'Espalda baja', pattern: 'bisagra', unilateral: false, unit: 'reps', cargaLumbar: true },
   { id: 'isq_02', name: 'Peso muerto B-stance', muscle: 'Isquios', group: 'Isquios', level: 'A', equip: 'Mancuernas', alt: 'Landmine RDL', secondary: 'Glúteo mayor', pattern: 'bisagra', unilateral: true, unit: 'reps', runner: true },
   { id: 'isq_04', name: 'Curl femoral fitball', muscle: 'Isquios', group: 'Isquios', level: 'C', equip: 'Fitball', alt: 'Puente pies elevados', secondary: 'Core', pattern: 'curl_femoral', unilateral: false, unit: 'reps' },
   { id: 'isq_05', name: 'Puente pies elevados', muscle: 'Isquios', group: 'Isquios', level: 'C', equip: 'Banco', alt: 'Puente de Glúteo', secondary: 'Glúteos', pattern: 'empuje_cadera', unilateral: false, unit: 'reps' },
@@ -34,7 +36,7 @@ const CATALOG = [
   { id: 'landmine-rdl', name: 'Landmine RDL', muscle: 'Isquios', group: 'Isquios', level: 'B', equip: 'Barra + soporte landmine', alt: 'Peso muerto B-stance', secondary: 'Glúteos', pattern: 'bisagra', unilateral: false, unit: 'reps' },
 
   // CUÁDRICEPS
-  { id: 'cua_01', name: 'Sentadilla Libre', muscle: 'Cuádriceps', group: 'Cuádriceps', level: 'A', equip: 'Barra', alt: 'Sentadilla goblet', secondary: 'Glúteos / Core', pattern: 'sentadilla', unilateral: false, unit: 'reps' },
+  { id: 'cua_01', name: 'Sentadilla Libre', muscle: 'Cuádriceps', group: 'Cuádriceps', level: 'A', equip: 'Barra', alt: 'Sentadilla goblet', secondary: 'Glúteos / Core', pattern: 'sentadilla', unilateral: false, unit: 'reps', cargaLumbar: true },
   { id: 'cua_02', name: 'Prensa', muscle: 'Cuádriceps', group: 'Cuádriceps', level: 'A', equip: 'Máquina', alt: 'Sentadilla goblet', secondary: 'Glúteos', pattern: 'sentadilla', unilateral: false, unit: 'reps' },
   { id: 'cua_03', name: 'Sentadilla goblet', muscle: 'Cuádriceps', group: 'Cuádriceps', level: 'B', equip: 'Mancuerna', alt: 'Sentadilla sin peso', secondary: 'Glúteos', pattern: 'sentadilla', unilateral: false, unit: 'reps' },
   { id: 'cua_04', name: 'Estocada en el lugar', muscle: 'Cuádriceps', group: 'Cuádriceps', level: 'B', equip: 'Mancuernas', alt: 'Estocada sin peso', secondary: 'Glúteo mayor', pattern: 'zancada', unilateral: true, unit: 'reps' },

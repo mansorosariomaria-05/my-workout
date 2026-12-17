@@ -6,6 +6,8 @@ import { Lightbulb, CloudUpload } from 'lucide-react'
 import { useAuthContext } from '../context/AuthContext'
 import { usePlan } from '../hooks/usePlan'
 import PlanCard from '../components/inicio/PlanCard'
+import { hasSavedAnswers } from '../utils/planAnswers'
+import { progresoSemana } from '../utils/weekPlan/semanasPlan'
 import { useWorkouts } from '../hooks/useWorkouts'
 import { useWorkoutDraft } from '../context/WorkoutDraftContext'
 import { dateToLocal, getTodayLocal, getWeekStartLocal } from '../utils/dates'
@@ -746,7 +748,7 @@ export default function Inicio() {
   const navigate = useNavigate()
   const { workouts, loading, reload, getWeeklyStreak3Plus } = useWorkouts()
 
-  const openPlan = () => navigate('/plan/cuestionario', { state: { from: '/' } })
+  const openPlan = () => (hasSavedAnswers(plan) ? navigate('/plan') : navigate('/plan/cuestionario', { state: { from: '/' } }))
   const { resolveDraft, clearDraft: clearWorkoutInProgress } = useWorkoutDraft()
   const [suggestion, setSuggestion] = useState(null)
   const [neverIds, setNeverIds] = useState(null)
@@ -953,7 +955,7 @@ export default function Inicio() {
             </div>
           </div>
         )}
-        <div className="mb-2"><PlanCard plan={plan} onOpen={openPlan} /></div>
+        <div className="mb-2"><PlanCard plan={plan} onOpen={openPlan} progreso={progresoSemana(plan, getWeekStartLocal(), workouts)} /></div>
         <div className="mb-2"><FraseDiariaCard workouts={workouts} /></div>
         <div className="mb-3"><WeekCalendar workouts={workouts} /></div>
         <div className="mb-2"><LastAndSuggestion workouts={workouts} /></div>

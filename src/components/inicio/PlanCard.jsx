@@ -1,12 +1,13 @@
 import { hasSavedAnswers } from '../../utils/planAnswers'
 
 // Tarjeta del plan en el Inicio (entre StatsCards y la frase del día). Compacta: una fila con el texto a la
-// izquierda y el botón a la derecha. Dos estados, sin términos técnicos; los dos llevan a /plan/cuestionario (onOpen).
-//   Sin respuestas: "Iniciar plan" · "Contanos tu objetivo y armamos tu semana" · "Empezar".
-//   Con respuestas: "Tu plan" · "Tu semana nueva llega pronto" · "Editar respuestas".
-export default function PlanCard({ plan, onOpen }) {
+// izquierda y el botón a la derecha. Dos estados, sin términos técnicos (onOpen: el Inicio decide adónde va).
+//   Sin respuestas: "Iniciar plan" · "Contanos tu objetivo y armamos tu semana" · "Empezar" → /plan/cuestionario.
+//   Con respuestas: "Tu plan" · "Esta semana: N de M" (sesiones planificadas hechas, progresoSemana) · "Ver mi semana" → /plan.
+// Queda así mientras no exista la tarjeta "Hoy".
+export default function PlanCard({ plan, onOpen, progreso = null }) {
   const t = hasSavedAnswers(plan)
-    ? ['Tu plan', 'Tu semana nueva llega pronto', 'Editar respuestas']
+    ? ['Tu plan', `Esta semana: ${progreso?.hechas ?? 0} de ${progreso?.total ?? 0}`, 'Ver mi semana']
     : ['Iniciar plan', 'Contanos tu objetivo y armamos tu semana', 'Empezar']
   return (
     <div className="mx-4">

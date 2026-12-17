@@ -54,6 +54,12 @@ export const savePlanAnswers = async (uid, respuestas) => {
   return data
 }
 
+// Semanas del plan (Mi semana) y bloque de principales. mergeFields: reemplaza solo esos dos campos enteros (así se
+// borran las semanas podadas y un `semanas` viejo del plan de carrera); respuestas y el resto quedan sin tocar.
+export const savePlanSemanas = async (uid, { semanas, bloque }) => {
+  await setDoc(doc(db, 'users', uid, 'data', 'plan'), { semanas, bloque: bloque ?? null }, { mergeFields: ['semanas', 'bloque'] })
+}
+
 // ─── Workouts ─────────────────────────────────────────────────────────────────
 // ID definitivo de un workout nuevo: se genera en el cliente (no necesita red), así el workout lo tiene
 // desde que se crea y todo reintento de subida sobrescribe el mismo documento en vez de duplicarlo.

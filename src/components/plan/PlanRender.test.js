@@ -8,7 +8,7 @@ import { TERMINOS_PROHIBIDOS } from '../../utils/correr/textos.js'
 import { emptyRespuestas, planDoc, initialRespuestas, usarSemanaSugerida } from '../../utils/planAnswers.js'
 
 const wizard = (props) => renderToStaticMarkup(h(PlanWizard, { initial: emptyRespuestas(), onSave: () => {}, onExit: () => {}, ...props }))
-const card = (plan) => renderToStaticMarkup(h(PlanCard, { plan, onOpen: () => {} }))
+const card = (plan, progreso) => renderToStaticMarkup(h(PlanCard, { plan, onOpen: () => {}, progreso }))
 const full = { ...emptyRespuestas(), objetivo: 'fuerza', ...usarSemanaSugerida({ objetivo: 'fuerza' }), minutos: 60 }
 // Respuestas v1 guardadas (con la rama de carrera eliminada y los campos del motor viejo).
 const v1 = {
@@ -25,17 +25,19 @@ describe('PlanCard (Inicio)', () => {
       expect(html).toContain('Iniciar plan')
       expect(html).toContain('Contanos tu objetivo y armamos tu semana')
       expect(html).toContain('Empezar')
-      expect(html).not.toContain('Editar respuestas')
+      expect(html).not.toContain('Ver mi semana')
     }
   })
-  it('con respuestas v2 o v1: "Tu plan" · "Tu semana nueva llega pronto" · "Editar respuestas"', () => {
+  it('con respuestas v2 o v1: "Tu plan" · "Esta semana: N de M" · "Ver mi semana"', () => {
     for (const plan of [planDoc(full), viejoCarrera]) {
-      const html = card(plan)
+      const html = card(plan, { hechas: 2, total: 4 })
       expect(html).toContain('Tu plan')
-      expect(html).toContain('Tu semana nueva llega pronto')
-      expect(html).toContain('Editar respuestas')
+      expect(html).toContain('Esta semana: 2 de 4')
+      expect(html).toContain('Ver mi semana')
       expect(html).not.toContain('Empezar')
+      expect(html).not.toContain('Editar respuestas')
     }
+    expect(card(planDoc(full))).toContain('Esta semana: 0 de 0')
   })
 })
 

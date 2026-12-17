@@ -18,6 +18,7 @@ import { cleanSetsForSave } from '../../utils/progressSet'
 import { toSeconds, computePace, formatPace } from '../../utils/cardio'
 import { FuerzaIcon, CardioIcon, ClaseIcon } from '../icons/WorkoutIcons'
 import { workoutMuscleGroups } from '../../utils/exerciseTipo'
+import { planDiaDe } from '../../utils/weekPlan/semanasPlan'
 
 const SESSION_TIMER_KEY = 'workout_start_ts'
 
@@ -59,6 +60,8 @@ export default function WorkoutWizard({ initialType }) {
   const navigate = useNavigate()
   const location = useLocation()
   const initialRoutineId = location.state?.routineId ?? null
+  // Sesión del plan (Mi semana → Empezar / Versión corta): { lunes, dia, corta }.
+  const initialPlan = location.state?.plan ?? null
 
   const [step, setStep]         = useState(savedDraft ? (savedDraft.step ?? 1) : (initialType ? 1 : 0))
   const [type, setType]         = useState(savedDraft?.type ?? initialType ?? '')
@@ -116,10 +119,10 @@ export default function WorkoutWizard({ initialType }) {
   }
 
   // Limpia flags de UI antes de guardar: por ejercicio, progressMarked (la serie verde ya se marcó en esta
-  // sesión) y suggestionDismissed (de borradores viejos); por serie, los de cleanSetsForSave. Ninguno tiene
+  // sesión), suggestionDismissed (de borradores viejos) y tocado (series editadas, para el interruptor del plan); por serie, los de cleanSetsForSave. Ninguno tiene
   // sentido fuera de la sesión en curso.
   const stripSuggestedFlags = (exs) =>
-    (exs ?? []).map(({ suggestionDismissed, progressMarked, ...ex }) => ({ // eslint-disable-line no-unused-vars
+    (exs ?? []).map(({ suggestionDismissed, progressMarked, tocado, ...ex }) => ({ // eslint-disable-line no-unused-vars
       ...ex,
       unit: getExerciseUnit(ex), // 'reps' | 'secs' — los segundos se siguen guardando en sets[].reps
       sets: cleanSetsForSave(ex.sets), // quita _progress, _opt y los flags viejos; ya no se escribe isExtra
@@ -150,6 +153,8 @@ export default function WorkoutWizard({ initialType }) {
         // y el % solo documentan que los pesos de la precarga se redujeron a propósito.
         ...(detail.regreso && detail.exercises?.length ? { regreso: true, regresoPct: detail.regreso.pct ?? null } : {}),
         exercises: stripSuggestedFlags(detail.exercises),
+        // Sesión del plan: a qué día de Mi semana corresponde (para marcarlo hecho aunque se entrene otro día).
+        ...planDiaDe(detail),
         // Duración real de la sesión: lo que quedó en el campo "Duración (min)" (precargado del cronómetro,
         // editable). Vacío / inválido → null (= sin dato, nunca 0). Solo fuerza: cardio y clase tienen la suya.
         durationSeconds: durationSecondsFromMinutes(durationMin),
@@ -287,6 +292,7 @@ export default function WorkoutWizard({ initialType }) {
                 workoutsHook={workoutsHook}
                 deloadHook={deloadHook}
                 initialRoutineId={initialRoutineId}
+                initialPlan={initialPlan}
                 onTimerStart={startTimer}
               />
             )}

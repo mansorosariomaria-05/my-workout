@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuthContext } from '../context/AuthContext'
 import { usePlan } from '../hooks/usePlan'
-import { guardarRespuestas, escrituraTolerante } from '../services/planSync'
+import { guardarRespuestas, escrituraTolerante, rehacerSemana } from '../services/planSync'
+import { useWorkouts } from '../hooks/useWorkouts'
+import { getWeekStartLocal, todayStr } from '../utils/dates'
 import { getNeverList, toggleNever } from '../services/db'
 import { canonicalExerciseId } from '../data/exercises'
 import {
@@ -13,12 +15,13 @@ import Button from '../components/ui/Button'
 
 // Ruta /plan/cuestionario (fuera de Layout: sin barra inferior). Arranca con las respuestas guardadas (las v1 se
 // convierten al leer), o con el borrador local si la persona elige continuarlo. Al guardar escribe las respuestas,
-// sincroniza el perfil (profileSyncFor) y vuelve. No genera ningún plan. Sin conexión, Firestore encola las
+// sincroniza el perfil (profileSyncFor), rehace la semana del plan desde hoy (rehacerSemana) y vuelve. Sin conexión, Firestore encola las
 // escrituras: pasado el tope de espera se da por guardado.
 // "Ejercicios que no hacés" se lee y se escribe en data/never (getNeverList / toggleNever) al tocarlos.
 export default function PlanCuestionario() {
   const { user, updateProfile } = useAuthContext()
   const { plan, loaded } = usePlan(user?.uid)
+  const { workouts } = useWorkouts()
   const navigate = useNavigate()
   const location = useLocation()
   const returnTo = location.state?.from ?? '/'
@@ -47,7 +50,9 @@ export default function PlanCuestionario() {
 
   const save = async (respuestas) => {
     const uid = user.uid
-    await guardarRespuestas({ uid, respuestas, previo: plan })
+    const nuevo = await guardarRespuestas({ uid, respuestas, previo: plan })
+    // La semana de este lunes se rehace desde hoy (los días pasados y los ya entrenados quedan como estaban).
+    await rehacerSemana({ uid, plan: nuevo, lunes: getWeekStartLocal(), hoy: todayStr(), neverIds: nunca, workouts })
     await escrituraTolerante(updateProfile(profileSyncFor(normalizeRespuestas(respuestas))))
     clearPlanDraft(uid)
     exit()

@@ -4,9 +4,11 @@ import { WifiOff } from 'lucide-react'
 import BottomNav from './BottomNav'
 import { useWorkoutDraft } from '../../context/WorkoutDraftContext'
 import { useOnlineStatus } from '../../hooks/useOnlineStatus'
+import { useSemanaPlan } from '../../hooks/useSemanaPlan'
 
 export default function Layout() {
   const { draft, clearDraft } = useWorkoutDraft()
+  useSemanaPlan() // arma y guarda la semana del plan si todavía no existe (al abrir la app)
   const location   = useLocation()
   const navigate   = useNavigate()
   const showBanner = !!draft && location.pathname !== '/registro'

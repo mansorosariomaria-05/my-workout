@@ -6,6 +6,7 @@ import { getProgressionAdvice } from '../../utils/progression'
 import { armarGrupos, descansoPorDefecto, TEXTO_PAR } from '../../utils/superseries'
 import { normalizeRespuestas } from '../../utils/planAnswers'
 import { usePlan } from '../../hooks/usePlan'
+import { semanaGuardada, idsDeSesion, aplicarMaquinas } from '../../utils/weekPlan/semanasPlan'
 import { progressOptionsForSet, selectPreloadSets, addCommonSet } from '../../utils/progressSet'
 import {
   generateRoutineDetailed, routineNotices, suggestNextExercise, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock,
@@ -413,7 +414,7 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
   )
 }
 
-export default function FuerzaFlow({ data, onChange, profile, workoutsHook, deloadHook, initialRoutineId, onTimerStart }) {
+export default function FuerzaFlow({ data, onChange, profile, workoutsHook, deloadHook, initialRoutineId, initialPlan = null, onTimerStart }) {
   const { user } = useAuthContext()
   const [mode, setMode]               = useState(data.mode ?? 'libre')
   const [selectedMuscles, setSelectedMuscles] = useState(data.selectedMuscles ?? [])
@@ -453,7 +454,11 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   }, [user?.uid])
 
   // "Peso en la espalda baja" del plan guardado (evitar.espalda): el generador y la sugerencia sacan los cargaLumbar.
-  const { plan } = usePlan(user?.uid)
+  const { plan, loaded: planLoaded } = usePlan(user?.uid)
+  // Sesión del plan en curso (data.planSesion = { lunes, dia, corta, conMaquinas, nombre }) y su rutina guardada.
+  const planSesion = data.planSesion ?? null
+  const rutinaPlan = planSesion ? (semanaGuardada(plan, planSesion.lunes)?.rutinas?.[planSesion.dia] ?? null) : null
+  const planCargado = useRef(false)
   const evitarEspalda = normalizeRespuestas(plan?.respuestas).evitar.espalda
 
   const exerciseList = data.exercises ?? []
@@ -644,6 +649,31 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     }
   }, [initialRoutineId]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Sesión del plan (Mi semana → Empezar / Versión corta): carga la rutina del día con la precarga de siempre
+  // (buildEntry), en el orden de la rutina (así quedan los pares). Espera a que el plan esté disponible.
+  useEffect(() => {
+    if (!initialPlan || planCargado.current || data.exercises?.length || data.planSesion) return
+    const rutina = semanaGuardada(plan, initialPlan.lunes)?.rutinas?.[initialPlan.dia]
+    if (!rutina) return
+    planCargado.current = true
+    const exs = idsDeSesion(rutina, { corta: !!initialPlan.corta })
+      .map(id => exercises.find(e => e.id === id)).filter(Boolean).map(buildEntry)
+    setMode('prearmada')
+    onChange({
+      ...data, exercises: exs, mode: 'prearmada', selectedRoutine: '',
+      planSesion: { lunes: initialPlan.lunes, dia: initialPlan.dia, corta: !!initialPlan.corta, conMaquinas: false, nombre: rutina.nombre },
+    })
+    onTimerStart?.()
+  }, [initialPlan, plan, planLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Interruptor "Con máquinas": cambia solo los accesorios (aplicarMaquinas), ida y vuelta.
+  const toggleMaquinas = () => {
+    if (!planSesion || !rutinaPlan) return
+    const next = !planSesion.conMaquinas
+    const crear = (id) => { const ex = exercises.find(e => e.id === id); return ex ? buildEntry(ex) : null }
+    onChange({ ...data, exercises: aplicarMaquinas(exerciseList, rutinaPlan, next, crear), planSesion: { ...planSesion, conMaquinas: next } })
+  }
+
   // Rutina generada en el tab de Rutinas (GeneradorTab.jsx) sin guardar: llega como una lista de ids
   // pendientes en vez de sets ya armados, para que acá se construya cada entrada con buildEntry
   // (precarga = última sesión real) igual que el generador inline y las prearmadas.
@@ -724,7 +754,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
         key={i}
         ex={ex}
         exData={entry}
-        onChange={(u) => updateExercise(i, u)}
+        onChange={(u) => updateExercise(i, u.sets !== entry.sets ? { ...u, tocado: true } : u)}
         onRemove={() => removeExercise(i)}
         onSwapToAlt={() => swapToAlt(i)}
         onReplace={() => setReplacingIndex(i)}
@@ -763,10 +793,10 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
       {mode === 'prearmada' && exerciseList.length > 0 && (
         <div className="flex items-center justify-between gap-3 px-1 mb-2">
           <p className="min-w-0 text-app-text text-sm font-medium break-words">
-            {builtinRoutines.find(r => r.id === data.selectedRoutine)?.name ?? 'Rutina cargada'}
+            {planSesion?.nombre ?? builtinRoutines.find(r => r.id === data.selectedRoutine)?.name ?? 'Rutina cargada'}
           </p>
           <button
-            onClick={() => { onChange({ ...data, exercises: [], selectedRoutine: '' }); setExpandedRoutine(null) }}
+            onClick={() => { onChange({ ...data, exercises: [], selectedRoutine: '', planSesion: undefined }); setExpandedRoutine(null) }}
             className="shrink-0 text-app-muted text-xs underline underline-offset-2"
           >
             Cambiar
@@ -1108,6 +1138,18 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
         <div>
           {data.regreso?.pct > 0 && (
             <p className="text-app-purple-light text-[11px] mb-1.5">🔁 Regreso: pesos −{formatPercent(data.regreso.pct)}</p>
+          )}
+          {planSesion && rutinaPlan?.maquinas && (
+            <button type="button" role="switch" aria-checked={!!planSesion.conMaquinas} onClick={toggleMaquinas}
+              className="w-full flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-app-surface px-3 py-2 mb-3 min-w-0">
+              <span className="min-w-0 text-left">
+                <span className="block text-app-text text-sm font-medium">Con máquinas</span>
+                <span className="block text-app-muted text-[11px] break-words">Cambia los ejercicios de apoyo por otros con máquinas</span>
+              </span>
+              <span className={`shrink-0 w-10 h-6 rounded-full p-0.5 transition-colors ${planSesion.conMaquinas ? 'bg-app-purple' : 'bg-white/15'}`}>
+                <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${planSesion.conMaquinas ? 'translate-x-4' : ''}`} />
+              </span>
+            </button>
           )}
           <p className="text-app-muted text-xs mb-3">Ejercicios de la sesión</p>
           {grupos.map(g => {

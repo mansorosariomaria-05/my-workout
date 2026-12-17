@@ -1,0 +1,111 @@
+// Armado automático y guardado de las semanas del plan (planSync + savePlanSemanas), con Firestore simulado.
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const { setDoc } = vi.hoisted(() => ({ setDoc: vi.fn(async () => {}) }))
+vi.mock('../firebase', () => ({ db: {} }))
+vi.mock('firebase/firestore', () => ({
+  doc: (_db, ...path) => path.join('/'), setDoc, getDoc: vi.fn(), updateDoc: vi.fn(), collection: vi.fn(), addDoc: vi.fn(),
+  getDocs: vi.fn(), query: vi.fn(), orderBy: vi.fn(), limit: vi.fn(), deleteDoc: vi.fn(), serverTimestamp: () => 'TS',
+  Timestamp: { fromDate: vi.fn() }, deleteField: () => 'BORRAR',
+}))
+
+import { semanaNueva, asegurarSemana, semanaRehecha, rehacerSemana, semanaConEdicion, guardarEdicionDia } from './planSync'
+import { addDays } from '../utils/weeks'
+
+const LUNES = '2026-12-14'
+const RESPUESTAS = {
+  objetivo: 'fuerza',
+  semana: { lun: 'gimnasio', mar: 'running', mie: 'gimnasio', jue: 'descanso', vie: 'gimnasio', sab: 'running_largo', dom: 'extra' },
+  clases: {}, caminata: { vie: true }, minutos: 60, evitar: { espalda: false },
+}
+const PLAN = { version: 2, respuestas: RESPUESTAS }
+
+beforeEach(() => setDoc.mockClear())
+
+describe('armado automático', () => {
+  it('sin respuestas no hace nada', () => {
+    expect(semanaNueva({ plan: { version: 2 }, lunes: LUNES })).toBeNull()
+    expect(semanaNueva({ plan: null, lunes: LUNES })).toBeNull()
+  })
+
+  it('arma la semana de este lunes y el bloque; las respuestas quedan', () => {
+    const p = semanaNueva({ plan: PLAN, lunes: LUNES })
+    expect(p.respuestas).toEqual(RESPUESTAS)
+    expect(Object.keys(p.semanas)).toEqual([LUNES])
+    expect(Object.keys(p.semanas[LUNES].rutinas)).toEqual(['lun', 'mie', 'vie'])
+    expect(p.bloque.principales.cadera_traccion).toHaveLength(2)
+  })
+
+  it('si la semana ya existe no la rehace (recargar no cambia nada)', () => {
+    const p = semanaNueva({ plan: PLAN, lunes: LUNES })
+    expect(semanaNueva({ plan: p, lunes: LUNES })).toBeNull()
+  })
+
+  it('usa la semana anterior guardada y el bloque (principales iguales, accesorios distintos)', () => {
+    const p1 = semanaNueva({ plan: PLAN, lunes: LUNES })
+    const lunes2 = addDays(LUNES, 7)
+    const p2 = semanaNueva({ plan: p1, lunes: lunes2 })
+    expect(p2.semanas[lunes2].rutinas.lun.principales).toEqual(p1.semanas[LUNES].rutinas.lun.principales)
+    expect(p2.semanas[lunes2].rutinas.lun.ids).not.toEqual(p1.semanas[LUNES].rutinas.lun.ids)
+  })
+
+  it('se guardan solo las últimas 8 semanas', () => {
+    let p = PLAN
+    for (let i = 0; i < 10; i++) p = semanaNueva({ plan: p, lunes: addDays(LUNES, 7 * i) })
+    expect(Object.keys(p.semanas)).toHaveLength(8)
+    expect(Object.keys(p.semanas)[0]).toBe(addDays(LUNES, 14))
+  })
+
+  it('escribe solo semanas y bloque, reemplazándolos enteros (mergeFields)', async () => {
+    const p = await asegurarSemana({ uid: 'u1', plan: PLAN, lunes: LUNES })
+    const [ref, data, opts] = setDoc.mock.calls.at(-1)
+    expect(ref).toBe('users/u1/data/plan')
+    expect(Object.keys(data).sort()).toEqual(['bloque', 'semanas'])
+    expect(opts).toEqual({ mergeFields: ['semanas', 'bloque'] })
+    expect(data.semanas).toEqual(p.semanas)
+    setDoc.mockClear()
+    expect(await asegurarSemana({ uid: 'u1', plan: p, lunes: LUNES })).toBeNull()
+    expect(setDoc).not.toHaveBeenCalled()
+  })
+
+  it('un campo semanas viejo (plan de carrera) se reemplaza', () => {
+    const p = semanaNueva({ plan: { ...PLAN, semanas: [{ numero: 1 }] }, lunes: LUNES })
+    expect(Object.keys(p.semanas)).toEqual([LUNES])
+  })
+})
+
+describe('editar respuestas: la semana se rehace desde hoy', () => {
+  it('días pasados y días entrenados quedan; los demás siguen las respuestas nuevas', async () => {
+    const p1 = semanaNueva({ plan: PLAN, lunes: LUNES })
+    const nuevas = { ...RESPUESTAS, semana: { ...RESPUESTAS.semana, lun: 'running', jue: 'gimnasio', vie: 'clase' }, clases: { vie: 'Yoga' } }
+    const hoy = addDays(LUNES, 2)
+    const workouts = [{ type: 'fuerza', date: addDays(LUNES, 4) }]
+    const p2 = semanaRehecha({ plan: { ...p1, respuestas: nuevas }, lunes: LUNES, hoy, workouts })
+    const s = p2.semanas[LUNES]
+    expect(s.dias[0].tipo).toBe('gimnasio') // lunes: pasado
+    expect(s.rutinas.lun).toEqual(p1.semanas[LUNES].rutinas.lun)
+    expect(s.dias[3].tipo).toBe('gimnasio') // jueves: nuevo
+    expect(s.rutinas.jue).toBeTruthy()
+    expect(s.dias[4].tipo).toBe('gimnasio') // viernes: ya entrenado
+    expect(s.origen).toBe('editada')
+    await rehacerSemana({ uid: 'u1', plan: { ...p1, respuestas: nuevas }, lunes: LUNES, hoy, workouts })
+    expect(setDoc.mock.calls.at(-1)[2]).toEqual({ mergeFields: ['semanas', 'bloque'] })
+  })
+
+  it('sin semana guardada la arma entera', () => {
+    expect(semanaRehecha({ plan: PLAN, lunes: LUNES, hoy: LUNES }).semanas[LUNES].dias).toHaveLength(7)
+  })
+})
+
+describe('cambiar un día', () => {
+  it('guarda la edición solo en esta semana; respuestas sin cambios', async () => {
+    const p1 = semanaNueva({ plan: PLAN, lunes: LUNES })
+    const p2 = semanaConEdicion({ plan: p1, lunes: LUNES, dia: 'jue', tipo: 'gimnasio' })
+    expect(p2.semanas[LUNES].ediciones).toEqual({ jue: 'gimnasio' })
+    expect(p2.semanas[LUNES].rutinas.jue.ids.length).toBeGreaterThan(0)
+    expect(p2.respuestas).toEqual(RESPUESTAS)
+    expect(semanaConEdicion({ plan: PLAN, lunes: LUNES, dia: 'jue', tipo: 'gimnasio' })).toBeNull()
+    await guardarEdicionDia({ uid: 'u1', plan: p1, lunes: LUNES, dia: 'lun', tipo: 'descanso' })
+    expect(setDoc.mock.calls.at(-1)[1].semanas[LUNES].ediciones).toEqual({ lun: 'descanso' })
+  })
+})

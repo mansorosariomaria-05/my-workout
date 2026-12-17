@@ -15,6 +15,7 @@ import Progreso from './pages/Progreso'
 import ProgresoRunning from './pages/ProgresoRunning'
 import ConfigPage from './components/configuracion/ConfigPage'
 import PlanCuestionario from './pages/PlanCuestionario'
+import MiSemana from './pages/MiSemana'
 import SplashScreen from './components/SplashScreen'
 import { screenFor } from './utils/profileLoad'
 import { missingBasicFields } from './utils/basicProfile'
@@ -71,11 +72,12 @@ function AppRoutes() {
         <Route path="progreso" element={<Progreso />} />
         <Route path="progreso/running" element={<ProgresoRunning />} />
         <Route path="configuracion" element={<ConfigPage />} />
+        {/* Mi semana (plan): sin respuestas lleva al cuestionario */}
+        <Route path="plan" element={<MiSemana />} />
       </Route>
       {/* Cuestionario del plan: pantalla completa, sin la barra inferior */}
       <Route path="plan/cuestionario" element={<PlanCuestionario />} />
-      {/* /plan y /plan/plazo eran del plan de carrera (eliminado el 17/12/2026): llevan al cuestionario */}
-      <Route path="plan" element={<Navigate to="/plan/cuestionario" replace />} />
+      {/* /plan/plazo era del plan de carrera (eliminado el 17/12/2026): lleva al cuestionario */}
       <Route path="plan/plazo" element={<Navigate to="/plan/cuestionario" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

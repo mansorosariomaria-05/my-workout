@@ -1,0 +1,74 @@
+// Render de "Mi semana" (la lista de días, sin hooks).
+import { describe, it, expect, vi } from 'vitest'
+import { createElement as h } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+
+vi.mock('../services/db', () => ({ getPlan: vi.fn(), getNeverList: vi.fn(), savePlanAnswers: vi.fn(), savePlanSemanas: vi.fn() }))
+vi.mock('../context/AuthContext', () => ({ useAuthContext: () => ({ user: { uid: 'u1' } }) }))
+
+const { SemanaLista, textoTipo } = await import('./MiSemana.jsx')
+const { armarSemanaPlan, diasDeLaSemana } = await import('../utils/weekPlan/semanasPlan.js')
+const { TERMINOS_PROHIBIDOS } = await import('../utils/correr/textos.js')
+const { exercises } = await import('../data/exercises.js')
+
+const LUNES = '2026-12-14'
+const RESPUESTAS = {
+  objetivo: 'fuerza',
+  semana: { lun: 'gimnasio', mar: 'running', mie: 'gimnasio', jue: 'clase', vie: 'gimnasio', sab: 'running_largo', dom: 'extra' },
+  clases: { jue: 'Strong' }, caminata: { mie: true }, minutos: 60, evitar: { espalda: false },
+}
+const semana = armarSemanaPlan({ respuestas: RESPUESTAS, lunes: LUNES }).semana
+const workouts = [{ type: 'fuerza', date: LUNES }]
+const lista = (props = {}) => renderToStaticMarkup(h(SemanaLista, {
+  dias: diasDeLaSemana(semana, LUNES, workouts), hoy: '2026-12-16', abierto: null, onAbrir: () => {},
+  cambiando: null, onCambiando: () => {}, onEmpezar: () => {}, onCambiar: () => {}, ...props,
+}))
+
+describe('Mi semana', () => {
+  it('los 7 días con su tipo, hecho y hoy resaltado', () => {
+    const html = lista()
+    for (const d of ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']) expect(html).toContain(d)
+    for (const t of ['Gimnasio', 'Running', 'Running largo', 'Clase · Strong', 'Extra']) expect(html).toContain(t)
+    expect((html.match(/aria-label="Hecho"/g) ?? []).length).toBe(1)
+    expect(html).toMatch(/data-dia="mie" data-hoy="si"/)
+    expect(html).toContain('Miércoles · Hoy')
+  })
+
+  it('días de gimnasio: nombre de la rutina, piernas fuertes o suaves y caminata', () => {
+    const html = lista()
+    expect(html).toContain(semana.rutinas.lun.nombre)
+    expect(html).toContain('Piernas fuertes')
+    expect(html).toContain('Piernas suaves')
+    expect(html).toContain('+ Caminata')
+    expect(html).not.toContain('Empezar')
+  })
+
+  it('al tocar un día de gimnasio: ejercicios, Empezar, Versión corta y Cambiar este día', () => {
+    const html = lista({ abierto: 'lun' })
+    for (const id of semana.rutinas.lun.ids) expect(html).toContain(exercises.find(e => e.id === id).name.replace('&', '&amp;'))
+    expect(html).toContain('Empezar')
+    expect(html).toContain('Versión corta')
+    expect(html).toContain('Cambiar este día')
+  })
+
+  it('Cambiar este día: los 6 tipos, el actual marcado', () => {
+    const html = lista({ abierto: 'jue', cambiando: 'jue' })
+    for (const t of ['Gimnasio', 'Running', 'Running largo', 'Clase', 'Extra', 'Descanso']) expect(html).toContain(`>${t}</button>`)
+    expect(html).not.toContain('Empezar')
+  })
+
+  it('un día cambiado dice "solo esta semana"', () => {
+    const editada = { ...semana, ediciones: { dom: 'descanso' } }
+    const html = renderToStaticMarkup(h(SemanaLista, {
+      dias: diasDeLaSemana(editada, LUNES, []), hoy: LUNES, abierto: null, onAbrir: () => {}, cambiando: null,
+      onCambiando: () => {}, onEmpezar: () => {}, onCambiar: () => {},
+    }))
+    expect(html).toContain('Descanso (solo esta semana)')
+  })
+
+  it('sin términos técnicos', () => {
+    const html = lista({ abierto: 'lun', cambiando: 'lun' }).replace(/<[^>]+>/g, ' ').toLowerCase()
+    for (const t of TERMINOS_PROHIBIDOS) expect(html).not.toMatch(new RegExp(`\\b${t}\\b`))
+    expect(textoTipo({ tipo: 'clase', claseTipo: null })).toBe('Clase')
+  })
+})

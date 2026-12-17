@@ -3,12 +3,12 @@ import {
   doc, getDoc, setDoc, updateDoc,
   collection, addDoc, getDocs, query,
   orderBy, limit, deleteDoc,
-  serverTimestamp, Timestamp,
+  serverTimestamp, Timestamp, deleteField,
 } from 'firebase/firestore'
 import { parseLocalDate, getTodayLocal } from '../utils/dates'
 import { canonicalExerciseId } from '../data/exercises'
 import { normalizeIdList, normalizeInProgress, normalizeRoutines } from '../utils/exerciseAliases'
-import { planDoc } from '../utils/planAnswers'
+import { planDoc, DIAS_SEMANA } from '../utils/planAnswers'
 
 // ─── Profile ──────────────────────────────────────────────────────────────────
 // profile: los datos, o null si el documento no existe. fromCache: true si NO viene confirmado por el
@@ -34,7 +34,8 @@ export const saveSettings = async (uid, settings) => {
 }
 
 // ─── Plan ─────────────────────────────────────────────────────────────────────
-// users/{uid}/data/plan = { version: 1, respuestas, actualizadoEl } (cuestionario, utils/planAnswers.js).
+// users/{uid}/data/plan = { version: 2, respuestas, actualizadoEl } (cuestionario, utils/planAnswers.js). Las
+// respuestas v1 se convierten al leer (sin migrar).
 // Los campos del plan de carrera eliminado (estado, generadoEl, factibilidad, semanas, motorVersion) pueden seguir en
 // documentos viejos: no se leen ni se borran.
 export const getPlan = async (uid) => {
@@ -42,12 +43,14 @@ export const getPlan = async (uid) => {
   return snap.exists() ? snap.data() : null
 }
 
-// Guarda con merge. planDoc normaliza las respuestas y deja en null las que ya no corresponden, así el merge no
-// conserva datos viejos (por ejemplo, el cardio preferido si el objetivo dejó de incluir reducir grasa). Devuelve lo
-// que escribió (sin actualizadoEl, que pone el servidor).
+// Guarda con merge (los campos viejos del documento y de las respuestas v1 quedan sin tocar). El merge de Firestore
+// también mezcla los mapas: en clases y caminata, los días que ya no van se borran con deleteField para que no
+// quede un valor viejo. Devuelve lo que escribió (sin actualizadoEl, que pone el servidor).
 export const savePlanAnswers = async (uid, respuestas) => {
   const data = planDoc(respuestas)
-  await setDoc(doc(db, 'users', uid, 'data', 'plan'), { ...data, actualizadoEl: serverTimestamp() }, { merge: true })
+  const conBorrados = (mapa) => Object.fromEntries(DIAS_SEMANA.map(d => [d, mapa[d] ?? deleteField()]))
+  const escrito = { ...data, respuestas: { ...data.respuestas, clases: conBorrados(data.respuestas.clases), caminata: conBorrados(data.respuestas.caminata) } }
+  await setDoc(doc(db, 'users', uid, 'data', 'plan'), { ...escrito, actualizadoEl: serverTimestamp() }, { merge: true })
   return data
 }
 

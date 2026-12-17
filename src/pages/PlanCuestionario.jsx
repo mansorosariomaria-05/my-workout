@@ -1,30 +1,47 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuthContext } from '../context/AuthContext'
 import { usePlan } from '../hooks/usePlan'
 import { guardarRespuestas, escrituraTolerante } from '../services/planSync'
-import { getTodayLocal } from '../utils/dates'
+import { getNeverList, toggleNever } from '../services/db'
+import { canonicalExerciseId } from '../data/exercises'
 import {
   initialRespuestas, profileSyncFor, normalizeRespuestas, readPlanDraft, writePlanDraft, clearPlanDraft,
 } from '../utils/planAnswers'
 import PlanWizard from '../components/plan/PlanWizard'
 import Button from '../components/ui/Button'
 
-// Ruta /plan/cuestionario (fuera de Layout: sin barra inferior). Arranca con las respuestas guardadas, o con el
-// borrador local si la persona elige continuarlo. Al guardar escribe las respuestas, sincroniza el perfil
-// (profileSyncFor) y vuelve. No genera ningún plan. Sin conexión, Firestore encola las escrituras: pasado el tope de
-// espera se da por guardado.
+// Ruta /plan/cuestionario (fuera de Layout: sin barra inferior). Arranca con las respuestas guardadas (las v1 se
+// convierten al leer), o con el borrador local si la persona elige continuarlo. Al guardar escribe las respuestas,
+// sincroniza el perfil (profileSyncFor) y vuelve. No genera ningún plan. Sin conexión, Firestore encola las
+// escrituras: pasado el tope de espera se da por guardado.
+// "Ejercicios que no hacés" se lee y se escribe en data/never (getNeverList / toggleNever) al tocarlos.
 export default function PlanCuestionario() {
   const { user, updateProfile } = useAuthContext()
   const { plan, loaded } = usePlan(user?.uid)
   const navigate = useNavigate()
   const location = useLocation()
   const returnTo = location.state?.from ?? '/'
-  const today = getTodayLocal()
 
   const [draft] = useState(() => (user?.uid ? readPlanDraft(user.uid) : null))
   const [mode, setMode] = useState(draft ? 'ask' : 'wizard') // 'ask' = ofrecer continuar el borrador
   const [useDraft, setUseDraft] = useState(false)
+  const [nunca, setNunca] = useState([])
+
+  useEffect(() => {
+    if (!user?.uid) return
+    let cancelled = false
+    getNeverList(user.uid).then(ids => { if (!cancelled) setNunca(ids) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [user?.uid])
+
+  // Se actualiza en pantalla enseguida; si la escritura falla, vuelve la lista anterior.
+  const toggleNunca = (id) => {
+    const previa = nunca
+    const c = canonicalExerciseId(id)
+    setNunca(previa.includes(c) ? previa.filter(x => x !== c) : [...previa, c])
+    toggleNever(user.uid, c, previa).catch(() => setNunca(previa))
+  }
 
   const exit = () => navigate(returnTo, { replace: true })
 
@@ -64,10 +81,11 @@ export default function PlanCuestionario() {
       key={useDraft ? 'draft' : 'saved'}
       initial={initial}
       startStep={useDraft ? draft.step : null}
-      today={today}
       onChange={(d) => writePlanDraft(user.uid, d)}
       onSave={save}
       onExit={exit}
+      nunca={nunca}
+      onToggleNunca={toggleNunca}
     />
   )
 }

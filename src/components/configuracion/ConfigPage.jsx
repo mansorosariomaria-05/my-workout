@@ -244,12 +244,12 @@ export default function ConfigPage() {
           )}
         </Section>
 
-        {/* Objetivo, nivel, días y lesiones se responden en el cuestionario del plan, que los sincroniza con el
-            perfil (utils/planAnswers.js → profileSyncFor). Sin respuestas, la app usa los valores por defecto. */}
+        {/* Objetivo y días se responden en el cuestionario del plan, que los sincroniza con el perfil
+            (utils/planAnswers.js → profileSyncFor). Sin respuestas, la app usa los valores por defecto. */}
         <Section title="Plan">
-          <p className="text-app-muted text-xs mb-3">Objetivo, días, nivel, equipamiento y lesiones.</p>
+          <p className="text-app-muted text-xs mb-3">Objetivo, tu semana, duración de la sesión y qué evitar.</p>
           <Button size="sm" variant="secondary" onClick={() => navigate('/plan/cuestionario', { state: { from: '/configuracion' } })}>
-            Editar respuestas del plan
+            Editar mi plan
           </Button>
         </Section>
 

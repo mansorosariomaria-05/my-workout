@@ -1,23 +1,30 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import Button from '../ui/Button'
-import DateInput from '../ui/DateInput'
-import { addDays } from '../../utils/weeks'
+import { exercises, canonicalExerciseId } from '../../data/exercises'
 import {
-  OBJETIVOS, HORIZONTES, DIAS, MINUTOS, TIPOS_RUTINA, NIVELES, EQUIPAMIENTO, ACTIVIDAD_TIPOS, CLASES,
-  CARDIO_PREFERIDO, MAX_SECUNDARIOS, STEP_TEXT, REVIEW_LABEL,
-  planSteps, validateStep, validateRespuestas, sortDias, stepSummary,
+  OBJETIVOS, DIAS, MINUTOS, ACTIVIDADES, CLASES, CLASE_OTRA, CLASE_TEXTO_MAX, STEP_TEXT, REVIEW_LABEL, ESPALDA_LABEL,
+  planSteps, validateStep, validateRespuestas, stepSummary, elegirObjetivo, usarSemanaSugerida, esSemanaSugerida,
+  elegirActividad, avisoGimnasiosSeguidos,
 } from '../../utils/planAnswers'
 
-// Cuestionario "Generar plan": una pregunta por pantalla (mismo diseño, barra de progreso y botón volver que
-// BasicDataWizard) y al final "Revisá tus respuestas", donde recién se guarda. La pregunta de cardio preferido
-// aparece solo si corresponde (planSteps). Lógica y validaciones: utils/planAnswers.js.
+// Cuestionario del plan (4 preguntas): una por pantalla (mismo diseño, barra de progreso y botón volver que
+// BasicDataWizard) y al final "Revisá tus respuestas", donde recién se guarda. Lógica y validaciones:
+// utils/planAnswers.js; semana sugerida: utils/weekPlan/propuesta.js.
 //
-// Props: initial (respuestas con las que arranca), today, startStep (paso del borrador, o null),
+// Props: initial (respuestas con las que arranca), startStep (paso del borrador, o null),
 // onChange({ step, respuestas }) en cada cambio (borrador local), onSave(respuestas) al confirmar, onExit() para
-// salir sin guardar.
+// salir sin guardar. nunca (ids de data/never) y onToggleNunca(id): "Ejercicios que no hacés" se guardan aparte, al
+// tocarlos (no esperan a "Guardar respuestas").
 
 const REVIEW = 'revision'
-const INPUT_CLASS = 'w-full bg-app-bg border border-white/10 rounded-xl px-4 py-3.5 text-app-text text-base placeholder-app-muted/40 focus:outline-none focus:border-app-purple/60'
+const INPUT_CLASS = 'w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2.5 text-app-text text-sm placeholder-app-muted/40 focus:outline-none focus:border-app-purple/60'
+
+// Ejercicios de fuerza del catálogo, para el buscador de "Ejercicios que no hacés".
+const FUERZA = exercises.filter(e => e.tipo === 'fuerza')
+const NOMBRE_POR_ID = Object.fromEntries(exercises.map(e => [e.id, e.name]))
+const CARGA_LUMBAR = exercises.filter(e => e.cargaLumbar).map(e => e.name)
+const sinTildes = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const RESULTADOS_MAX = 8
 
 function Option({ selected, onClick, children, sub }) {
   return (
@@ -31,10 +38,10 @@ function Option({ selected, onClick, children, sub }) {
   )
 }
 
-function Chip({ selected, onClick, children, disabled }) {
+function Chip({ selected, onClick, children, small = false }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={selected} disabled={disabled}
-      className={`py-2.5 px-2 rounded-xl text-sm border transition-all min-w-0 break-words disabled:opacity-30 ${
+    <button type="button" onClick={onClick} aria-pressed={selected}
+      className={`${small ? 'py-1.5 px-2.5 text-xs rounded-lg' : 'py-2.5 px-2 text-sm rounded-xl'} border transition-all min-w-0 break-words ${
         selected ? 'bg-app-purple border-app-purple text-white font-medium' : 'bg-app-bg border-white/10 text-app-muted'
       }`}>
       {children}
@@ -42,27 +49,28 @@ function Chip({ selected, onClick, children, disabled }) {
   )
 }
 
-const toggle = (list, key) => (list.includes(key) ? list.filter(k => k !== key) : [...list, key])
-
-export default function PlanWizard({ initial, today, startStep = null, onChange, onSave, onExit }) {
+export default function PlanWizard({ initial, startStep = null, onChange, onSave, onExit, nunca = [], onToggleNunca }) {
   const [r, setR] = useState(initial)
-  const [step, setStep] = useState(startStep ?? 'objetivoPrincipal')
+  const [step, setStep] = useState(startStep ?? 'objetivo')
   const [fromReview, setFromReview] = useState(startStep === REVIEW)
   const [touched, setTouched] = useState({})
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [busqueda, setBusqueda] = useState('')
 
   const steps = planSteps(r)
   const isReview = step === REVIEW
   const index = isReview ? steps.length : Math.max(0, steps.indexOf(step))
-  const error = isReview ? null : validateStep(step, r, today)
-  const errors = isReview ? validateRespuestas(r, today) : {}
+  const error = isReview ? null : validateStep(step, r)
+  const errors = isReview ? validateRespuestas(r) : {}
+  const nuncaIds = useMemo(() => (nunca ?? []).map(canonicalExerciseId), [nunca])
+  const nuncaNombres = nuncaIds.map(id => NOMBRE_POR_ID[id] ?? id)
 
   // Borrador local: recién después del primer cambio (abrir y salir sin tocar nada no deja borrador).
   const [dirty, setDirty] = useState(false)
   useEffect(() => { if (dirty) onChange?.({ step, respuestas: r }) }, [dirty, step, r]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Si un paso deja de corresponder (por ejemplo, se quitó reducir grasa), se vuelve al primero que sí.
+  // Un paso que no existe (por ejemplo, de un borrador del cuestionario viejo) vuelve al primero.
   useEffect(() => { if (!isReview && !steps.includes(step)) setStep(steps[0]) }, [isReview, step, steps])
 
   const update = (patch) => { setR(prev => ({ ...prev, ...patch })); setTouched(t => ({ ...t, [step]: true })); setDirty(true) }
@@ -75,8 +83,7 @@ export default function PlanWizard({ initial, today, startStep = null, onChange,
   const next = () => {
     if (error) { setTouched(t => ({ ...t, [step]: true })); return }
     if (fromReview) {
-      // Editando desde la revisión: si el cambio sumó preguntas sin responder (o dejó otra inválida), se va ahí.
-      const pending = planSteps(r).find(s => validateStep(s, r, today))
+      const pending = planSteps(r).find(s => validateStep(s, r))
       goTo(pending ?? REVIEW)
       return
     }
@@ -100,134 +107,109 @@ export default function PlanWizard({ initial, today, startStep = null, onChange,
     finally { setSaving(false) }
   }
 
+  const resultados = useMemo(() => {
+    const q = sinTildes(busqueda.trim())
+    if (q.length < 2) return []
+    return FUERZA.filter(e => sinTildes(e.name).includes(q) && !nuncaIds.includes(e.id)).slice(0, RESULTADOS_MAX)
+  }, [busqueda, nuncaIds])
+
+  const renderSemana = () => {
+    const semana = r.semana ?? {}
+    const aviso = avisoGimnasiosSeguidos(semana)
+    return (
+      <div className="space-y-2">
+        {r.objetivo && !esSemanaSugerida(r) && (
+          <Button variant="secondary" size="md" className="w-full" onClick={() => update(usarSemanaSugerida(r))}>Usar la semana sugerida</Button>
+        )}
+        {DIAS.map(d => {
+          const t = semana[d.key] ?? 'descanso'
+          const clase = r.clases?.[d.key]
+          const elegida = clase != null
+          const otra = elegida && !CLASES.includes(clase)
+          return (
+            <div key={d.key} data-dia={d.key} className="bg-app-surface rounded-xl px-3 py-2 border border-white/5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-9 shrink-0 text-app-text text-sm font-medium">{d.label}</span>
+                <select aria-label={`Qué hacés el ${d.nombre.toLowerCase()}`} value={t} style={{ colorScheme: 'dark' }}
+                  onChange={e => update(elegirActividad(r, d.key, e.target.value))}
+                  className="flex-1 min-w-0 bg-app-bg border border-white/10 rounded-lg px-2 py-2 text-app-text text-sm focus:outline-none focus:border-app-purple/60">
+                  {ACTIVIDADES.map(a => <option key={a.key} value={a.key}>{a.label}</option>)}
+                </select>
+              </div>
+              {t === 'gimnasio' && (
+                <div className="mt-2 pl-11">
+                  <Chip small selected={!!r.caminata?.[d.key]}
+                    onClick={() => update({ caminata: { ...(r.caminata ?? {}), [d.key]: !r.caminata?.[d.key] } })}>+ Caminata</Chip>
+                </div>
+              )}
+              {t === 'clase' && (
+                <div className="mt-2 pl-11 space-y-2 min-w-0">
+                  <div className="flex flex-wrap gap-1.5">
+                    {CLASES.map(c => (
+                      <Chip key={c} small selected={clase === c} onClick={() => update({ clases: { ...(r.clases ?? {}), [d.key]: c } })}>{c}</Chip>
+                    ))}
+                    <Chip small selected={otra} onClick={() => update({ clases: { ...(r.clases ?? {}), [d.key]: otra ? clase : '' } })}>{CLASE_OTRA}</Chip>
+                  </div>
+                  {otra && (
+                    <input value={clase} maxLength={CLASE_TEXTO_MAX} placeholder="¿Qué clase?" aria-label={`Clase del ${d.nombre.toLowerCase()}`}
+                      onChange={e => update({ clases: { ...(r.clases ?? {}), [d.key]: e.target.value } })} className={INPUT_CLASS} />
+                  )}
+                </div>
+              )}
+            </div>
+          )
+        })}
+        {aviso && <p role="note" className="text-app-amber text-xs bg-app-amber/10 border border-app-amber/30 rounded-xl px-3 py-2">{aviso}</p>}
+      </div>
+    )
+  }
+
   const renderStep = () => {
     switch (step) {
-      case 'objetivoPrincipal': return (
+      case 'objetivo': return (
         <div className="space-y-2">
           {OBJETIVOS.map(o => (
-            <Option key={o.key} selected={r.objetivoPrincipal === o.key} onClick={() => update({
-              objetivoPrincipal: o.key,
-              objetivosSecundarios: (r.objetivosSecundarios ?? []).filter(k => k !== o.key),
-            })}>{o.label}</Option>
+            <Option key={o.key} selected={r.objetivo === o.key} onClick={() => update(elegirObjetivo(r, o.key))}>{o.label}</Option>
           ))}
         </div>
       )
-      case 'objetivosSecundarios': {
-        const sel = r.objetivosSecundarios ?? []
-        return (
-          <div className="space-y-2">
-            {OBJETIVOS.filter(o => o.key !== r.objetivoPrincipal).map(o => (
-              <Option key={o.key} selected={sel.includes(o.key)}
-                onClick={() => (sel.includes(o.key) || sel.length < MAX_SECUNDARIOS) && update({ objetivosSecundarios: toggle(sel, o.key) })}>
-                {o.label}
-              </Option>
-            ))}
-          </div>
-        )
-      }
-      case 'plazo': return (
-        <div className="space-y-4">
-          <div>
-            <p className="text-app-muted text-xs mb-2">Fecha objetivo (opcional)</p>
-            <DateInput value={r.fechaObjetivo ?? ''} ariaLabel="Fecha objetivo"
-              onChange={(v, { prefill }) => { if (!prefill) update({ fechaObjetivo: v || null, ...(v ? { horizonteSemanas: null } : {}) }) }}
-              min={addDays(today, 1)} placeholder="Elegí la fecha" className={`${INPUT_CLASS} h-[3.25rem]`} />
-          </div>
-          <div>
-            <p className="text-app-muted text-xs mb-2">O sin fecha, a cuántas semanas</p>
-            <div className="grid grid-cols-3 gap-2">
-              {HORIZONTES.map(h => (
-                <Chip key={h} selected={!r.fechaObjetivo && r.horizonteSemanas === h}
-                  onClick={() => update({ horizonteSemanas: h, fechaObjetivo: null })}>{h} semanas</Chip>
-              ))}
-            </div>
-          </div>
-        </div>
-      )
-      case 'diasDisponibles': return (
-        <div className="grid grid-cols-4 gap-2">
-          {DIAS.map(d => (
-            <Chip key={d.key} selected={(r.diasDisponibles ?? []).includes(d.key)}
-              onClick={() => update({ diasDisponibles: sortDias(toggle(r.diasDisponibles ?? [], d.key)) })}>{d.label}</Chip>
-          ))}
-        </div>
-      )
-      case 'minutosPorSesion': return (
+      case 'semana': return renderSemana()
+      case 'minutos': return (
         <div className="grid grid-cols-3 gap-2">
-          {MINUTOS.map(m => <Chip key={m} selected={r.minutosPorSesion === m} onClick={() => update({ minutosPorSesion: m })}>{m} min</Chip>)}
+          {MINUTOS.map(m => <Chip key={m} selected={r.minutos === m} onClick={() => update({ minutos: m })}>{m} min</Chip>)}
         </div>
       )
-      case 'tipoRutina': return (
-        <div className="space-y-2">
-          {TIPOS_RUTINA.map(t => <Option key={t.key} selected={r.tipoRutina === t.key} sub={t.desc} onClick={() => update({ tipoRutina: t.key })}>{t.label}</Option>)}
-        </div>
-      )
-      case 'nivel': return (
-        <div className="space-y-2">
-          {NIVELES.map(n => <Option key={n.key} selected={r.nivel === n.key} sub={n.desc} onClick={() => update({ nivel: n.key })}>{n.label}</Option>)}
-        </div>
-      )
-      case 'equipamiento': return (
-        <div className="space-y-2">
-          {EQUIPAMIENTO.map(e => <Option key={e.key} selected={r.equipamiento === e.key} onClick={() => update({ equipamiento: e.key })}>{e.label}</Option>)}
-        </div>
-      )
-      case 'lesiones': return (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-2">
-            <Chip selected={r.lesiones?.tiene === false} onClick={() => update({ lesiones: { tiene: false, detalle: '' } })}>No</Chip>
-            <Chip selected={r.lesiones?.tiene === true} onClick={() => update({ lesiones: { tiene: true, detalle: r.lesiones?.detalle ?? '' } })}>Sí</Chip>
-          </div>
-          {r.lesiones?.tiene === true && (
-            <textarea autoFocus rows={2} value={r.lesiones.detalle ?? ''} placeholder="Por ejemplo: dolor de rodilla derecha"
-              onChange={e => update({ lesiones: { tiene: true, detalle: e.target.value } })}
-              className={`${INPUT_CLASS} resize-none text-sm`} />
-          )}
-        </div>
-      )
-      case 'actividadesFijas': {
-        const list = r.actividadesFijas ?? []
-        const setAt = (i, patch) => update({ actividadesFijas: list.map((a, j) => (j === i ? { ...a, ...patch } : a)) })
-        const dias = sortDias(r.diasDisponibles)
-        return (
-          <div className="space-y-3">
-            {list.map((a, i) => (
-              <div key={i} className="bg-app-surface rounded-xl p-3 space-y-2 border border-white/5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-app-text text-sm font-medium">Actividad {i + 1}</p>
-                  <button type="button" onClick={() => update({ actividadesFijas: list.filter((_, j) => j !== i) })} className="text-app-muted text-xs underline">Quitar</button>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {dias.map(d => <Chip key={d} selected={a.dia === d} onClick={() => setAt(i, { dia: d })}>{DIAS.find(x => x.key === d).label}</Chip>)}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {ACTIVIDAD_TIPOS.map(t => <Chip key={t.key} selected={a.tipo === t.key} onClick={() => setAt(i, { tipo: t.key, nombre: '' })}>{t.label}</Chip>)}
-                </div>
-                {a.tipo === 'clase' && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {CLASES.map(cl => <Chip key={cl} selected={a.nombre === cl} onClick={() => setAt(i, { nombre: cl })}>{cl}</Chip>)}
-                  </div>
-                )}
-                {a.tipo === 'deporte' && (
-                  <input value={a.nombre ?? ''} onChange={e => setAt(i, { nombre: e.target.value })} placeholder="¿Qué deporte?" className={`${INPUT_CLASS} text-sm py-2.5`} />
-                )}
-                <input type="number" inputMode="numeric" min="1" value={a.minutos ?? ''} onChange={e => setAt(i, { minutos: e.target.value })}
-                  placeholder="Minutos (opcional)" className={`${INPUT_CLASS} text-sm py-2.5`} />
+      case 'evitar': return (
+        <div className="space-y-4">
+          <Option selected={!!r.evitar?.espalda} sub={`Sin ${CARGA_LUMBAR.join(' ni ')}`}
+            onClick={() => update({ evitar: { ...(r.evitar ?? {}), espalda: !r.evitar?.espalda } })}>{ESPALDA_LABEL}</Option>
+          <div>
+            <p className="text-app-text text-sm font-medium mb-2">Ejercicios que no hacés</p>
+            {nuncaIds.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {nuncaIds.map(id => (
+                  <button key={id} type="button" onClick={() => onToggleNunca?.(id)} aria-label={`Quitar ${NOMBRE_POR_ID[id] ?? id}`}
+                    className="flex items-center gap-1 max-w-full rounded-lg px-2.5 py-1.5 text-xs bg-app-purple/20 border border-app-purple/40 text-app-text min-w-0">
+                    <span className="min-w-0 break-words">{NOMBRE_POR_ID[id] ?? id}</span>
+                    <span aria-hidden="true" className="shrink-0 text-app-muted">✕</span>
+                  </button>
+                ))}
               </div>
-            ))}
-            <Button variant="secondary" size="md" className="w-full"
-              onClick={() => update({ actividadesFijas: [...list, { dia: dias[0] ?? null, tipo: 'clase', nombre: '', minutos: '' }] })}>
-              + Agregar actividad
-            </Button>
-            {!list.length && <p className="text-app-muted/70 text-xs text-center">Si no tenés ninguna, seguí.</p>}
+            )}
+            <input type="search" value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="Buscar un ejercicio"
+              aria-label="Buscar un ejercicio" className={INPUT_CLASS} />
+            {resultados.length > 0 && (
+              <div className="mt-2 space-y-1">
+                {resultados.map(e => (
+                  <button key={e.id} type="button" onClick={() => { onToggleNunca?.(e.id); setBusqueda('') }}
+                    className="w-full text-left rounded-lg px-3 py-2 text-sm bg-app-bg border border-white/10 text-app-muted hover:border-white/20 min-w-0 break-words">
+                    + {e.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {busqueda.trim().length >= 2 && !resultados.length && <p className="text-app-muted/70 text-xs mt-2">No encontramos ese ejercicio.</p>}
           </div>
-        )
-      }
-      case 'cardioPreferido': return (
-        <div className="grid grid-cols-2 gap-2">
-          {CARDIO_PREFERIDO.map(o => (
-            <Chip key={o.key} selected={(r.cardioPreferido ?? []).includes(o.key)} onClick={() => update({ cardioPreferido: toggle(r.cardioPreferido ?? [], o.key) })}>{o.label}</Chip>
-          ))}
         </div>
       )
       default: return null
@@ -235,24 +217,23 @@ export default function PlanWizard({ initial, today, startStep = null, onChange,
   }
 
   const text = isReview ? { title: 'Revisá tus respuestas', subtitle: 'Tocá "Editar" para cambiar cualquiera' } : STEP_TEXT[step]
-  const plazoSubtitle = step === 'plazo' ? 'Una fecha objetivo o un horizonte sin fecha' : text.subtitle
 
   return (
     <div className="min-h-screen bg-app-bg flex justify-center">
-      <div className="w-full max-w-mobile flex flex-col px-6 py-8">
+      <div className="w-full max-w-mobile flex flex-col px-6 py-8 min-w-0">
         <div className="flex gap-1.5 mb-6" aria-hidden="true">
           {[...steps, REVIEW].map((s, i) => (
             <div key={s} className={`h-1 flex-1 rounded-full transition-all ${i <= index ? 'bg-app-purple' : 'bg-app-surface'}`} />
           ))}
         </div>
 
-        <div className="flex-1">
+        <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-3 mb-1">
             <p className="text-app-muted text-xs">{isReview ? 'Último paso' : `${index + 1} / ${steps.length}`}</p>
             <button type="button" onClick={onExit} className="text-app-muted text-xs underline">Salir</button>
           </div>
-          <h2 className="text-app-text text-xl font-bold mb-1">{text.title}</h2>
-          {plazoSubtitle && <p className="text-app-muted text-sm mb-6">{plazoSubtitle}</p>}
+          <h2 className="text-app-text text-xl font-bold mb-1">{text?.title}</h2>
+          {text?.subtitle && <p className="text-app-muted text-sm mb-6">{text.subtitle}</p>}
 
           {isReview ? (
             <div className="space-y-2">
@@ -260,7 +241,7 @@ export default function PlanWizard({ initial, today, startStep = null, onChange,
                 <div key={s} className="bg-app-surface rounded-xl px-3 py-2.5 flex items-start justify-between gap-3 border border-white/5">
                   <div className="min-w-0">
                     <p className="text-app-muted text-xs">{REVIEW_LABEL[s]}</p>
-                    <p className="text-app-text text-sm min-w-0 break-words">{stepSummary(s, r)}</p>
+                    <p className="text-app-text text-sm min-w-0 break-words">{stepSummary(s, r, { nunca: nuncaNombres })}</p>
                     {errors[s] && <p className="text-app-coral text-xs mt-0.5">{errors[s]}</p>}
                   </div>
                   <button type="button" onClick={() => { setFromReview(true); setTouched(t => ({ ...t, [s]: true })); goTo(s) }} className="text-app-purple-light text-xs underline shrink-0 py-1">Editar</button>

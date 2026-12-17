@@ -5,102 +5,108 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import PlanCard from '../inicio/PlanCard.jsx'
 import PlanWizard from './PlanWizard.jsx'
 import { TERMINOS_PROHIBIDOS } from '../../utils/correr/textos.js'
-import { emptyRespuestas, planDoc, initialRespuestas, OBJETIVOS } from '../../utils/planAnswers.js'
+import { emptyRespuestas, planDoc, initialRespuestas, usarSemanaSugerida } from '../../utils/planAnswers.js'
 
-const TODAY = '2026-12-15'
-const wizard = (props) => renderToStaticMarkup(h(PlanWizard, { initial: emptyRespuestas(), today: TODAY, onSave: () => {}, onExit: () => {}, ...props }))
+const wizard = (props) => renderToStaticMarkup(h(PlanWizard, { initial: emptyRespuestas(), onSave: () => {}, onExit: () => {}, ...props }))
 const card = (plan) => renderToStaticMarkup(h(PlanCard, { plan, onOpen: () => {} }))
-const full = {
-  ...emptyRespuestas(), objetivoPrincipal: 'fuerza', objetivosSecundarios: ['masa'], fechaObjetivo: '2027-04-12',
-  diasDisponibles: ['mar', 'jue', 'dom'], minutosPorSesion: 60, tipoRutina: 'split', nivel: 'principiante', equipamiento: 'basico',
-  lesiones: { tiene: false, detalle: '' },
+const full = { ...emptyRespuestas(), objetivo: 'fuerza', ...usarSemanaSugerida({ objetivo: 'fuerza' }), minutos: 60 }
+// Respuestas v1 guardadas (con la rama de carrera eliminada y los campos del motor viejo).
+const v1 = {
+  objetivoPrincipal: 'carrera', objetivosSecundarios: ['masa'], fechaObjetivo: '2027-04-12', diasDisponibles: ['mar', 'jue', 'dom'],
+  minutosPorSesion: 60, tipoRutina: 'split', nivel: 'principiante', equipamiento: 'basico', lesiones: { tiene: true, detalle: 'lumbar' },
+  actividadesFijas: [{ dia: 'jue', tipo: 'clase', nombre: 'Hyrox', minutos: 60 }], carrera: { distancia: '21K', diaLarga: 'dom' },
 }
-// Documento guardado con la rama de carrera eliminada (y los campos del motor viejo).
-const viejoCarrera = {
-  version: 1, estado: 'generado', motorVersion: 2, semanas: [{ n: 1, lunes: '2026-12-14', corridas: [] }], factibilidad: { riesgo: false },
-  respuestas: { ...full, objetivoPrincipal: 'carrera', objetivosSecundarios: ['fuerza', 'carrera'], aceptaRiesgo: true, otrasCarreras: [],
-    carrera: { distancia: '21K', meta: 'terminar', kmSemanaActual: 20, largaActualKm: 12, yaCorrio21k: false, diaLarga: 'dom' } },
-}
+const viejoCarrera = { version: 1, estado: 'generado', motorVersion: 2, semanas: [{ n: 1, lunes: '2026-12-14', corridas: [] }], respuestas: v1 }
 
 describe('PlanCard (Inicio)', () => {
   it('sin respuestas: "Iniciar plan" · "Contanos tu objetivo y armamos tu semana" · "Empezar"', () => {
-    for (const plan of [null, {}, { version: 1, respuestas: emptyRespuestas() }]) {
+    for (const plan of [null, {}, { version: 2, respuestas: emptyRespuestas() }]) {
       const html = card(plan)
       expect(html).toContain('Iniciar plan')
       expect(html).toContain('Contanos tu objetivo y armamos tu semana')
       expect(html).toContain('Empezar')
       expect(html).not.toContain('Editar respuestas')
-      expect(html).toContain('mx-4')
     }
   })
-  it('con respuestas: "Tu plan" · "Tu semana nueva llega pronto" · "Editar respuestas"', () => {
-    const html = card(planDoc(full))
-    expect(html).toContain('Tu plan')
-    expect(html).toContain('Tu semana nueva llega pronto')
-    expect(html).toContain('Editar respuestas')
-    expect(html).not.toContain('Empezar')
-  })
-  it('un plan de carrera viejo (con semanas) se muestra como "con respuestas", sin romper', () => {
-    const html = card(viejoCarrera)
-    expect(html).toContain('Tu semana nueva llega pronto')
-    expect(html).not.toContain('Semana')
-    expect(html).not.toContain('Carrera')
-  })
-  it('respuestas viejas sin tipoRutina: igual "con respuestas"', () => {
-    const vieja = { ...full }
-    delete vieja.tipoRutina
-    expect(card({ version: 1, respuestas: vieja })).toContain('Tu semana nueva llega pronto')
+  it('con respuestas v2 o v1: "Tu plan" · "Tu semana nueva llega pronto" · "Editar respuestas"', () => {
+    for (const plan of [planDoc(full), viejoCarrera]) {
+      const html = card(plan)
+      expect(html).toContain('Tu plan')
+      expect(html).toContain('Tu semana nueva llega pronto')
+      expect(html).toContain('Editar respuestas')
+      expect(html).not.toContain('Empezar')
+    }
   })
 })
 
 describe('PlanWizard', () => {
-  it('primer paso: 8 objetivos sin "Correr una carrera" y progreso 1 / 10', () => {
+  it('objetivo: 5 opciones y progreso 1 / 4', () => {
     const html = wizard()
-    expect(OBJETIVOS).toHaveLength(8)
-    expect(html).toContain('¿Cuál es tu objetivo principal?')
-    expect(html).toContain('Volver a entrenar después de una pausa')
-    expect(html).not.toContain('Correr una carrera')
-    expect(html).toContain('1 / 10')
+    expect(html).toContain('¿Qué querés lograr?')
+    for (const t of ['Perder grasa', 'Ganar fuerza sin dejar el cardio', 'Ganar músculo', 'Correr más / tener más aire', 'Estar saludable']) expect(html).toContain(t)
+    expect(html).toContain('1 / 4')
     expect(html).toContain('Salir')
   })
-  it('plazo: fecha objetivo opcional o un horizonte sin fecha', () => {
-    const html = wizard({ initial: full, startStep: 'plazo' })
-    expect(html).toContain('Fecha objetivo (opcional)')
-    expect(html).toContain('O sin fecha, a cuántas semanas')
-    expect(html).not.toContain('carrera')
+  it('semana: los 7 días con sus 6 opciones, precargada con la sugerida y sin "Usar la semana sugerida"', () => {
+    const html = wizard({ initial: full, startStep: 'semana' })
+    expect(html).toContain('¿Qué querés hacer cada día?')
+    expect((html.match(/<select/g) ?? []).length).toBe(7)
+    for (const t of ['Gimnasio', 'Running', 'Running largo', 'Clase', 'Extra', 'Descanso']) expect(html).toContain(`>${t}</option>`)
+    expect(html).toMatch(/data-dia="lun".*?<option value="gimnasio" selected=""/)
+    expect(html).toMatch(/data-dia="sab".*?<option value="running_largo" selected=""/)
+    expect((html.match(/\+ Caminata/g) ?? []).length).toBe(2) // un toggle por día de gimnasio
+    expect(html).not.toContain('Usar la semana sugerida')
+    expect(html).not.toContain('Tus piernas descansan mejor')
   })
-  it('organización de la fuerza: las tres opciones y su descripción', () => {
-    const html = wizard({ initial: full, startStep: 'tipoRutina' })
-    expect(html).toContain('¿Cómo te gusta organizar tus sesiones de fuerza?')
-    for (const t of ['Cuerpo completo', 'Tren inferior y superior en cada sesión', 'Dividido', 'Algunos días tren inferior y otros superior', 'Me da igual', 'El plan elige según tus días']) expect(html).toContain(t)
-    expect(html).toContain('6 / 10')
+  it('semana tocada: "Usar la semana sugerida"; clase con su tipo y "Otra" con texto', () => {
+    const r = { ...full, semana: { ...full.semana, mie: 'clase', vie: 'clase' }, clases: { mie: 'Strong', vie: 'Pilates' } }
+    const html = wizard({ initial: r, startStep: 'semana' })
+    expect(html).toContain('Usar la semana sugerida')
+    for (const c of ['Strong', 'HIIT', 'Funcional', 'Hyrox', 'Crossfit', 'Otra']) expect(html).toContain(`>${c}</button>`)
+    expect(html).toContain('value="Pilates"')
   })
-  it('reducir grasa suma el paso de cardio preferido', () => {
-    expect(wizard({ initial: { ...full, objetivosSecundarios: ['reducir_grasa'] } })).toContain('1 / 11')
+  it('aviso (no bloquea) con 2 gimnasios seguidos, incluido Dom → Lun', () => {
+    for (const s of [{ lun: 'gimnasio', mar: 'gimnasio' }, { dom: 'gimnasio', lun: 'gimnasio' }]) {
+      const semana = { lun: 'descanso', mar: 'descanso', mie: 'descanso', jue: 'descanso', vie: 'descanso', sab: 'descanso', dom: 'descanso', ...s }
+      const html = wizard({ initial: { ...full, semana, caminata: {} }, startStep: 'semana' })
+      expect(html).toContain('Tus piernas descansan mejor con un día en el medio')
+      expect(html).not.toMatch(/disabled=""[^>]*>Continuar/)
+    }
   })
-  it('revisión: resumen de cada respuesta, "Editar" y guardar habilitado', () => {
-    const html = wizard({ initial: full, startStep: 'revision' })
+  it('minutos y evitar', () => {
+    const m = wizard({ initial: full, startStep: 'minutos' })
+    expect(m).toContain('¿Cuánto dura tu sesión de gimnasio?')
+    for (const x of [30, 45, 60, 75, 90]) expect(m).toContain(`${x} min`)
+    const e = wizard({ initial: full, startStep: 'evitar', nunca: ['glut_01'] })
+    expect(e).toContain('¿Algo que quieras evitar?')
+    expect(e).toContain('Peso en la espalda baja')
+    expect(e).toContain('Sentadilla Libre')
+    expect(e).toContain('Ejercicios que no hacés')
+    expect(e).toContain('Buscar un ejercicio')
+    expect(e).toContain('Hip Thrust')
+    expect(e).toContain('✕')
+  })
+  it('revisión: resumen, 4 "Editar" y guardar habilitado', () => {
+    const html = wizard({ initial: { ...full, evitar: { espalda: true } }, startStep: 'revision', nunca: ['glut_01'] })
     expect(html).toContain('Revisá tus respuestas')
-    expect(html).toContain('Ganar fuerza')
-    expect(html).toContain('12/04/2027')
-    expect(html).toContain('Mar · Jue · Dom')
-    expect((html.match(/>Editar</g) ?? []).length).toBe(10)
-    expect(html).toContain('Sesiones de fuerza')
-    expect(html).toContain('Dividido')
-    expect(html).toMatch(/<button[^>]*>Guardar respuestas<\/button>/)
+    expect(html).toContain('Ganar fuerza sin dejar el cardio')
+    expect(html).toContain('Lun: Gimnasio · Mar: Running · Jue: Gimnasio · Sáb: Running largo · Dom: Extra')
+    expect(html).toContain('60 min')
+    expect(html).toContain('Peso en la espalda baja · Hip Thrust')
+    expect((html.match(/>Editar</g) ?? []).length).toBe(4)
     expect(html).not.toMatch(/disabled=""[^>]*>Guardar respuestas/)
   })
   it('revisión con errores: guardar deshabilitado', () => {
-    const html = wizard({ initial: { ...full, diasDisponibles: ['mar'] }, startStep: 'revision' })
-    expect(html).toContain('Elegí al menos 2 días.')
+    const html = wizard({ initial: { ...full, minutos: null }, startStep: 'revision' })
+    expect(html).toContain('Elegí cuánto dura tu sesión.')
     expect(html).toMatch(/disabled=""[^>]*>Guardar respuestas/)
   })
-  it('objetivo "carrera" guardado: arranca como "Ganar fuerza", sin preguntas de carrera ni errores', () => {
-    const html = wizard({ initial: initialRespuestas(viejoCarrera.respuestas), startStep: 'revision' })
-    expect(html).toContain('Ganar fuerza')
-    expect(html).not.toContain('Correr una carrera')
-    expect(html).not.toContain('Carrera')
-    expect((html.match(/>Editar</g) ?? []).length).toBe(10)
+  it('respuestas v1 convertidas: revisión válida', () => {
+    const html = wizard({ initial: initialRespuestas(v1), startStep: 'revision' })
+    expect(html).toContain('Ganar fuerza sin dejar el cardio')
+    expect(html).toContain('Jue: Clase (Hyrox)')
+    expect(html).toContain('Dom: Running largo')
+    expect(html).toContain('Peso en la espalda baja')
     expect(html).not.toMatch(/disabled=""[^>]*>Guardar respuestas/)
   })
 })
@@ -115,10 +121,8 @@ describe('pantallas del plan: sin términos técnicos', () => {
   })
   it('la tarjeta del Inicio en sus dos estados y cada paso del cuestionario', () => {
     const pantallas = [card(null), card(planDoc(full)), card(viejoCarrera)]
-    const conGrasa = { ...full, objetivosSecundarios: ['reducir_grasa'], cardioPreferido: ['correr'], lesiones: { tiene: true, detalle: 'rodilla' }, actividadesFijas: [{ dia: 'mar', tipo: 'clase', nombre: 'Yoga', minutos: 60 }] }
-    for (const step of ['objetivoPrincipal', 'objetivosSecundarios', 'plazo', 'diasDisponibles', 'minutosPorSesion', 'tipoRutina', 'nivel', 'equipamiento', 'lesiones', 'actividadesFijas', 'cardioPreferido', 'revision']) {
-      pantallas.push(wizard({ initial: conGrasa, startStep: step }))
-    }
+    const r = { ...full, semana: { ...full.semana, mie: 'clase', mar: 'gimnasio' }, clases: { mie: 'Funcional' }, evitar: { espalda: true } }
+    for (const step of ['objetivo', 'semana', 'minutos', 'evitar', 'revision']) pantallas.push(wizard({ initial: r, startStep: step, nunca: ['cua_01'] }))
     for (const html of pantallas) expect(prohibido(visible(html))).toEqual([])
   })
 })

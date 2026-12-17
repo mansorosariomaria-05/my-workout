@@ -1,4 +1,4 @@
-Última actualización: 2026-12-15 · commit 726dbc2
+Última actualización: 2026-12-17 · commit 79952c0
 
 # Contexto técnico — My Workout
 
@@ -134,7 +134,7 @@ src/
     workoutOrder.js            # compareWorkoutsDesc: fecha y, a igual fecha, momento de creación
     profileLoad.js             # Estados de carga del perfil + screenFor
     basicProfile.js            # Datos básicos: calcAge, validaciones por campo, missingBasicFields
-    lesiones.js                # lesionesYesFor, getLesionNotice (aviso de lesión en FuerzaFlow)
+    lesiones.js                # lesionesYesFor (lo usa el cuestionario del plan)
     workoutTypes.js            # TYPE_COLORS y etiquetas por tipo
     dates.js · weeks.js · format.js · genero.js
 ```
@@ -237,7 +237,7 @@ Fatiga y duraciones son opcionales: sin cargar se guardan `null` y ningún cálc
 | `objetivo` | `FuerzaFlow` → `getRestTimer(objetivo)` = descanso por defecto entre series | 90 s |
 | `nivel` | Solo `returnRoutine.js` (+5 % de reducción si empieza con "principiante") | sin el +5 % |
 | `diasSemana` | Sugerencia diaria (descanso), anillo de Inicio, objetivo semanal de Progreso | 3 |
-| `lesiones` / `lesionesYes` | `FuerzaFlow`: aviso en cada ejercicio (`getLesionNotice`: texto real y `lesionesYes` no `false`) | sin aviso |
+| `lesiones` / `lesionesYes` | Nadie: solo los escribe el cuestionario del plan; no los lee ningún cálculo | — |
 
 Desde el 15-12-2026 los escribe el **cuestionario del plan** al guardar (ver "Cuestionario del plan"): `diasSemana` (cantidad de días disponibles), `nivel` (`'principiante' | 'intermedio' | 'avanzado'`), `lesiones` + `lesionesYes` y `objetivo` (mapeo provisorio). Configuración ya no los edita. Quien todavía no respondió el cuestionario sigue con los valores de la tabla (o los que eligió antes en "Mi perfil").
 
@@ -375,7 +375,6 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 - **Alternativa** (toggle original ↔ alt con `originalExerciseId`), **Cambiar** (filtra por `originalMuscle`), **Agregar ejercicio** y **crear ejercicio propio** (`custom_…`, nivel C).
 - **Descanso**: `InlineRestTimer` dentro de cada ExerciseCard. Duración por defecto `getRestTimer(profile.objetivo)`, editable por ejercicio (`restSecs`).
 - **Semana de descarga activa**: línea de referencia "probá con ~X kg" (peso × 0.65). No cambia la precarga.
-- **Lesiones**: aviso con el texto de `profile.lesiones` (`getLesionNotice`, `utils/lesiones.js`).
 
 ---
 

@@ -1,4 +1,4 @@
-Última actualización: 2026-12-15 · commit 726dbc2
+Última actualización: 2026-12-17 · commit 79952c0
 
 # Lógica Técnica — My Workout
 
@@ -127,7 +127,7 @@ Rutas en `users/{uid}/…` (ver `CONTEXTO.md`). Todo pasa por `services/db.js`.
   - `calcAge(fecha, today)`: años cumplidos; resta uno si todavía no llegó el día y mes de este año (el 29/2 cumple el 1/3 en años no bisiestos). Fecha inválida o futura → `null`.
   - `missingBasicFields(profile)`: los campos de `BASIC_FIELDS` que no pasan su validación (ausente, fuera de rango o `genero: 'otro'`).
 - **Pantalla de datos faltantes**: en `App.jsx`, después de `screenFor` y solo cuando da `app`. Si `missingBasicFields(profile)` no está vacío, muestra `MissingDataScreen` con esos campos y guarda con `updateProfile`. Como `updateProfile` es optimista, al guardar desaparece y no vuelve. `screenFor` y `loadProfileState` no cambiaron.
-- **Valores por defecto** (los usuarios nuevos no tienen `nivel`, `diasSemana`, `objetivo` ni `lesiones` hasta que guardan el cuestionario del plan, sección 25): `getWeeklyGoal` y la sugerencia diaria usan 3 días; `getRestTimer(undefined)` = 90 s; `isBeginner(undefined)` = false; sin `lesiones` no hay aviso. Cubierto por `profileDefaults.test.js`.
+- **Valores por defecto** (los usuarios nuevos no tienen `nivel`, `diasSemana`, `objetivo` ni `lesiones` hasta que guardan el cuestionario del plan, sección 25): `getWeeklyGoal` y la sugerencia diaria usan 3 días; `getRestTimer(undefined)` = 90 s; `isBeginner(undefined)` = false. Cubierto por `profileDefaults.test.js`.
 - **`textoGenero(genero, masc, fem, neutro)`**: `'masculino'` → masc, `'femenino'` → fem; `'otro'` (perfiles viejos) o sin dato → neutro (o masc si no se pasa). HeroPortada: "¡Bienvenido/a, N!" y "¡Hola, N!" con `'otro'`.
 
 ---
@@ -219,7 +219,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   - Modo regreso: "🔁 Volviendo a tu nivel (X kg)".
   - Sin sugerencia: "Objetivo: N reps en la última serie / por serie".
   - Sugerencia sin opciones válidas: "✓ Mantené el peso, vas bien."
-  - Lesiones: "⚠️ Lesión: …" con `getLesionNotice(profile)` (`utils/lesiones.js`): hace falta un texto real en `lesiones` (no vacío ni "Ninguna") y que `lesionesYes` no sea `false`. Configuración, al cambiar el texto, escribe también `lesionesYes = lesionesYesFor(texto)`.
+  - No hay aviso de lesión: `utils/lesiones.js` solo exporta `lesionesYesFor` (la usa el cuestionario del plan para guardar `lesionesYes`); `lesiones` / `lesionesYes` no los lee ningún cálculo.
 - **Descanso**: `InlineRestTimer` por ejercicio. Duración `exData.restSecs ?? getRestTimer(profile.objetivo)`. `getRestTimer` = `OBJETIVO_PARAMS[objetivo].restSec ?? 90`:
 
   | Objetivo | Descanso |

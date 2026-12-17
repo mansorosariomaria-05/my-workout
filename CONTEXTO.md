@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit b2a6422
+Última actualización: 2026-12-17 · commit 3230a9b
 
 # Contexto técnico — My Workout
 
@@ -29,7 +29,8 @@ src/
   pages/                       # Wrappers finos de cada ruta
     Inicio.jsx                 # Home completa (~44 KB: tarjetas, sugerencia diaria, avisos y modales)
     Registro.jsx               # WorkoutWizard (lee location.state)
-    PlanCuestionario.jsx       # /plan/cuestionario (sin barra inferior): carga, borrador y guardado de las respuestas
+    PlanCuestionario.jsx       # /plan/cuestionario (sin barra inferior): carga, borrador y guardado de las respuestas (rehace la semana desde hoy)
+    MiSemana.jsx               # /plan: "Mi semana" (7 días, hechos, rutina del día, Empezar / Versión corta, Cambiar este día)
     Rutinas.jsx                # → components/rutinas/RutinasPage.jsx
     Historial.jsx              # → components/historial/HistorialPage.jsx
     Progreso.jsx               # → components/progreso/ProgresoPage.jsx
@@ -73,7 +74,7 @@ src/
       MissingDataScreen.jsx    # Pide solo los datos básicos que faltan
     configuracion/ConfigPage.jsx
     plan/PlanWizard.jsx        # Cuestionario "Generar plan": una pregunta por pantalla + revisión
-    inicio/PlanCard.jsx        # Tarjeta del plan en el Inicio: sin respuestas / con respuestas
+    inicio/PlanCard.jsx        # Tarjeta del plan en el Inicio: "Iniciar plan" / "Esta semana: N de M" + "Ver mi semana"
     SplashScreen.jsx
 
   context/
@@ -87,12 +88,13 @@ src/
     useDeload.js               # { isActive, shouldSuggestDeload }
     useExercises.js            # exercises.js + ejercicios propios
     useOnlineStatus.js
-    usePlan.js                 # data/plan con caché local (plan_cache_{uid})
+    usePlan.js                 # data/plan con caché local (plan_cache_{uid}); publicarPlan avisa a todas las pantallas
+    useSemanaPlan.js           # Armado automático de la semana del plan (en Layout) y lista never (useNeverIds)
 
   services/
     db.js                      # Todas las operaciones Firestore
     auth.js                    # Google sign-in
-    planSync.js                # Guardar las respuestas del cuestionario (con tope sin conexión)
+    planSync.js                # Respuestas del cuestionario y semanas del plan: armado automático, rehacer desde hoy, editar un día
 
   data/
     exercises.js               # 110 ejercicios, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS, EXERCISE_ALIASES, canonicalExerciseId
@@ -127,6 +129,7 @@ src/
     planAnswers.js             # Cuestionario del plan: opciones, validaciones, semana sugerida, conversión v1, sync con el perfil, borrador
     weekPlan/propuesta.js      # propuestaSemana: semana sugerida según objetivo y cantidad de sesiones
     weekPlan/semana.js         # armarSemana: la semana del plan (días, fechas y sesiones de gimnasio) desde las respuestas
+    weekPlan/semanasPlan.js    # Semanas guardadas (lógica pura): armado, rehacer desde hoy, ediciones, hechos, versión corta, interruptor Con máquinas
     weekPlan/rutinas.js        # armarRutinaPlan: ejercicios de cada sesión de gimnasio del plan (plantillas, principales por bloque de 6 semanas, accesorios que rotan)
     correr/                    # Reglas de running conservadas para el plan semanal: regla del 10 %, ritmos, textos (ver "Reglas de running conservadas")
     workoutSave.js · draftQueue.js · draftResolution.js · workoutCache.js · withTimeout.js
@@ -264,7 +267,7 @@ El **cuestionario del plan** escribe al guardar (ver "Cuestionario del plan") `d
 
 ## Cuestionario del plan ("Generar plan")
 
-Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/PlanWizard.jsx`), fuera de `Layout` (sin barra inferior). Se abre desde la tarjeta del Inicio ("Empezar" / "Editar respuestas") y desde Configuración → "Editar mi plan"; al terminar o salir vuelve a donde estaba. Al guardar se guardan las respuestas (`guardarRespuestas`, `services/planSync.js`) y se sincronizan campos del perfil. Todavía no se arman rutinas ni semanas guardadas (es el paso siguiente).
+Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/PlanWizard.jsx`), fuera de `Layout` (sin barra inferior). Se abre desde la tarjeta del Inicio ("Empezar" / "Editar respuestas") y desde Configuración → "Editar mi plan"; al terminar o salir vuelve a donde estaba. Al guardar se guardan las respuestas (`guardarRespuestas`, `services/planSync.js`) y se sincronizan campos del perfil. Además, la semana actual del plan se rehace desde hoy (ver "Mi semana").
 
 - Una pregunta por pantalla, con el diseño, la barra de progreso y el botón volver de `BasicDataWizard`. "Salir" deja el borrador. Sin términos técnicos.
 - Al final, "Revisá tus respuestas": todo resumido, con "Editar" en cada una. Recién ahí se guarda.
@@ -275,7 +278,14 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
   3. `minutos` — "¿Cuánto dura tu sesión de gimnasio?": 30 · 45 · 60 · 75 · 90.
   4. `evitar` — "¿Algo que quieras evitar?" (opcional): toggle "Peso en la espalda baja" (`evitar.espalda`, saca los ejercicios con `cargaLumbar`) y "Ejercicios que no hacés": buscador sobre los ejercicios de fuerza de la biblioteca que agrega o quita de `data/never` (`getNeverList` / `toggleNever`, se guarda al tocar), con chips con ✕.
 - **Sin pregunta de equipamiento**: las rutinas del plan se van a armar siempre con "Solo básico".
-- **Datos**: `data/plan` = `{ version: 2, respuestas: { objetivo, semana, clases, caminata, minutos, evitar: { espalda } } }`. Los ejercicios evitados quedan en `data/never`.
+- **Datos**: `data/plan` = `{ version: 2, respuestas: { objetivo, semana, clases, caminata, minutos, evitar: { espalda } }, bloque, semanas }`. Los ejercicios evitados quedan en `data/never`. `bloque` y `semanas` son de "Mi semana" (abajo).
+
+### Mi semana (`/plan`)
+
+- **Datos**: `semanas` = `{ [lunes]: { dias (armarSemana), rutinas: { [dia]: { ids, principales, plantilla, nombre, huecos, maquinas } }, ediciones: { [dia]: tipo }, origen } }`, solo las últimas 8; `bloque` = principales por plantilla (armarRutinaPlan). Se escriben con `savePlanSemanas` (`mergeFields`: nunca tocan las respuestas).
+- **Armado automático**: al abrir la app (`useSemanaPlan` en `Layout`), con respuestas y sin la semana de este lunes, se arma (armarSemana + armarRutinaPlan por día de gimnasio, con evitar espalda, never, minutos, workouts reales y la semana anterior) y se guarda. Si existe, no se rehace. Al guardar el cuestionario se rehace desde hoy: los días pasados y los días con entrenamientos quedan como estaban.
+- **Pantalla**: "Mi semana" y fechas ("lun 14 – dom 20 dic"); los 7 días con tipo, ✓ si está hecho (fuerza → Gimnasio, cardio Running → Running/Running largo, clase → Clase) y hoy resaltado. Gimnasio: nombre de la rutina, "Piernas fuertes/suaves", "+ Caminata"; al tocar, ejercicios y "Empezar" / "Versión corta". "Cambiar este día" (solo esta semana, en `ediciones`; si pasa a Gimnasio se arma su rutina). "Editar mi plan" → `/plan/cuestionario`. Sin respuestas, `/plan` lleva al cuestionario.
+- **Sesión del plan**: `/registro` con `state: { type: 'fuerza', plan: { lunes, dia, corta } }`. FuerzaFlow carga la rutina con la precarga de siempre y en pares. Interruptor "Con máquinas" (solo sesiones del plan, apagado): cambia solo los accesorios, ida y vuelta, sin tocar principales, saltos ni ejercicios con series cargadas. "Versión corta": los dos primeros pares. El entrenamiento guardado lleva `planDia: { lunes, dia }`.
 - **Respuestas v1** (cuestionario viejo de 10 preguntas): se convierten al leer, sin migrar Firestore (objetivo, días disponibles → semana sugerida con esos días, día de la larga, clases fijas, minutos, lesión de espalda → `evitar.espalda`). Los campos viejos (equipamiento, nivel, plazo, lesiones, etc.) quedan en Firestore sin leerse.
 - Al guardar escribe `data/plan` y el perfil: `diasSemana` (días que no son Descanso ni Extra) y `objetivo` (fuerza → 'Ganar fuerza', musculo → 'Ganar masa muscular', grasa → 'Tonificar', resistencia → 'Mejorar resistencia', salud → 'Bienestar general'; hoy no lo lee ningún cálculo). Ya no escribe `nivel`, `lesiones` ni `lesionesYes`.
 - Preguntas eliminadas el 17/12: objetivos secundarios, plazo, días disponibles, tipo de rutina, nivel, equipamiento, lesiones, actividades fijas y cardio preferido (y antes, la rama de carrera). `utils/lesiones.js` se eliminó.
@@ -283,7 +293,7 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
 
 ## Plan de carrera (eliminado)
 
-Eliminado el 17/12, reemplazado por el plan semanal: el motor (`utils/planEngine/`), `/plan`, `/plan/plazo` (las dos rutas llevan a `/plan/cuestionario`), las carreras intermedias, `progresoSemana` y la regeneración automática del Inicio. Los campos viejos de `data/plan` (`semanas`, `factibilidad`, `estado`, `motorVersion`, `generadoEl`) quedan en Firestore sin uso: no se leen ni se borran.
+Eliminado el 17/12, reemplazado por el plan semanal: el motor (`utils/planEngine/`), `/plan/plazo` (lleva a `/plan/cuestionario`; `/plan` ahora es "Mi semana"), las carreras intermedias, `progresoSemana` y la regeneración automática del Inicio. Los campos viejos de `data/plan` (`semanas`, `factibilidad`, `estado`, `motorVersion`, `generadoEl`) quedan en Firestore sin uso: no se leen ni se borran.
 
 ## Reglas de running conservadas (`utils/correr/`)
 
@@ -411,9 +421,9 @@ Orden de arriba hacia abajo:
 2. Banner "Semana de descarga activa" (si `settings.deloadActive`).
 3. **StatsCards**: 2 tarjetas de 140 px. La primera es "Esta semana", un anillo de días entrenados que se llena con `diasSemana`; la segunda es "Racha semanal" (FlipCard; frente: "Racha semanal" + 🔥 con el número, sin texto debajo; dorso "Tus mejores rachas", donde se ve el récord).
 4. Banner de los lunes "Entrenaste el sábado…" (si hubo entrenamiento real el sábado; una vez por semana).
-5. **PlanCard** (una fila, `mx-4`, dentro de un `mb-2`), dos estados sin términos técnicos (`hasSavedAnswers`), los dos → `/plan/cuestionario`:
-   - Sin respuestas: "Iniciar plan" · "Contanos tu objetivo y armamos tu semana" · botón "Empezar".
-   - Con respuestas: "Tu plan" · "Tu semana nueva llega pronto" · botón "Editar respuestas" (también con un plan de carrera viejo guardado).
+5. **PlanCard** (una fila, `mx-4`, dentro de un `mb-2`), dos estados sin términos técnicos (`hasSavedAnswers`), mientras no exista la tarjeta "Hoy":
+   - Sin respuestas: "Iniciar plan" · "Contanos tu objetivo y armamos tu semana" · botón "Empezar" → `/plan/cuestionario`.
+   - Con respuestas: "Tu plan" · "Esta semana: N de M" (sesiones planificadas hechas, `progresoSemana`) · botón "Ver mi semana" → `/plan` (también con un plan de carrera viejo guardado).
 6. **FraseDiariaCard**: frase pre o post entrenamiento del día.
 7. **WeekCalendar**: tira lunes–domingo.
 8. **LastAndSuggestion**: último entrenamiento (fuerza con `nombreSesion`, una línea con truncate) + **DailySuggestionCard**.
@@ -518,7 +528,7 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 | `saturday_banner_{lunes}` | Banner de sábado ya mostrado |
 | `post_frase_{fecha}` | Frase del día |
 | `plan_draft_{uid}` | Borrador del cuestionario del plan (`{ step, respuestas, savedAt }`) |
-| `plan_cache_{uid}` | Último `data/plan` leído o guardado (tarjeta del Inicio y cuestionario al instante) |
+| `plan_cache_{uid}` | Último `data/plan` leído o guardado, con las semanas (tarjeta del Inicio, Mi semana, registro y cuestionario al instante) |
 
 ---
 

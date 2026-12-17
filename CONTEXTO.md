@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit bcf7e72
+Última actualización: 2026-12-17 · commit 3ff79c2
 
 # Contexto técnico — My Workout
 
@@ -106,9 +106,9 @@ src/
     clases.js                  # CLASES (registro de clase y actividades fijas del plan)
 
   utils/
-    progression.js             # OBJETIVO_PARAMS, REP_RANGES, getRestTimer, getProgressionAdvice, Epley, bono por salto
+    progression.js             # OBJETIVO_PARAMS, REP_RANGES, getRestTimer, getProgressionAdvice (aproximación, escalera, doble progresión), opciones + peso / + reps, Epley, bono por salto
     weights.js                 # STANDARD_WEIGHTS, getNextWeight, floorWeight, applyDeloadMultiplier
-    progressSet.js             # Serie de progreso (fila verde), precarga sin extras, limpieza al guardar
+    progressSet.js             # Serie de progreso (serie verde), precarga tal cual, "+ Serie", limpieza al guardar
     routineGenerator.js        # generateRoutine / generateRoutineDetailed / routineNotices, MUSCLE_BLOCKS
     dailySuggestion.js         # computeDailySuggestion + alternativa de fuerza
     returnRoutine.js           # Rutina de regreso (15+ días sin fuerza)
@@ -172,7 +172,7 @@ users/{uid}/
     exerciseId, name, muscle, originalMuscle,
     originalExerciseId,                    // solo si está la alternativa activa
     unit: 'reps' | 'secs',                 // los segundos se guardan en sets[].reps
-    sets: [{ reps, weight, isExtra? }]
+    sets: [{ reps, weight, isExtra? }]     // isExtra solo en sesiones viejas: ya no se escribe
   }],
   cinta: null | { tipo, min, kmh, inclinacion },  // toggle "Cinta" al final de la sesión de fuerza
   createdAt
@@ -386,8 +386,15 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 ### FuerzaFlow
 - **Modos**: pre-armada (builtin o propia), libre (elige músculos; `intercalateExercises` alterna inferior/superior, core al final) y generador inline.
 - **`buildEntry(ex)`**: arma `{ exerciseId, name, muscle, originalMuscle, unit, sets }` con la última sesión real de ese ejercicio. Sin historial: 3 series de 10 reps (A/B) o 12 (C/D), o 30 s si es por tiempo.
-- **Precarga = última sesión real tal cual**, salvo las series `isExtra`: se precarga solo la cantidad base.
-- **Serie de progreso** (fila verde, `progressSet.js`): opciones [+ peso | + reps] cuando corresponde progresar. Nunca sugiere menos peso que la última serie.
+- **Precarga = última sesión real tal cual** (mismas series, pesos y reps). Las sesiones viejas con series `isExtra` se precargan completas; la marca se ignora.
+- **Serie de progreso** (serie verde): cuando corresponde progresar, la sugerencia se aplica sobre UNA serie que ya existe, la que indica `getProgressionAdvice` (`setIndex`); nunca se agrega una fila.
+  - Las series de aproximación (las del principio con peso ≤ 80 % del más alto) no cuentan ni reciben sugerencia.
+  - Series de trabajo con el mismo peso: doble progresión (2 sesiones con el promedio en el techo + bono por salto; 1 en modo regreso) → la última serie.
+  - Escalera en curso (ej. 23·23·25): si todas las series del peso más alto llegaron al mínimo del rango, se sube a ese peso la última serie más liviana (alcanza 1 sesión).
+  - Peso corporal y segundos: "+ reps" / "+ seg" (y "+ peso" donde ya existía) sobre la última serie.
+  - La serie verde muestra "+ peso" y "+ reps": tocar una aplica sus valores; sin tocarla, queda (y se guarda) con lo precargado. Editarla a mano también vale. Borrarla la borra como a cualquier otra (la sugerencia no pasa a otra serie).
+  - Nunca sugiere menos peso que el de la serie que se progresa.
+- **"+ Serie"**: agrega una serie común, copia de la última (mismo peso y reps). No se escribe más `isExtra`.
 - **Alternativa** (toggle original ↔ alt con `originalExerciseId`), **Cambiar** (filtra por `originalMuscle`), **Agregar ejercicio** y **crear ejercicio propio** (`custom_…`, nivel C).
 - **Descanso**: `InlineRestTimer` dentro de cada ExerciseCard. Duración por defecto `getRestTimer(profile.objetivo)`, editable por ejercicio (`restSecs`).
 - **Semana de descarga activa**: línea de referencia "probá con ~X kg" (peso × 0.65). No cambia la precarga.

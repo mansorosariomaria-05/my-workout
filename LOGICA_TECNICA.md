@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit bcf7e72
+Última actualización: 2026-12-17 · commit 3ff79c2
 
 # Lógica Técnica — My Workout
 
@@ -79,7 +79,7 @@ Rutas en `users/{uid}/…` (ver `CONTEXTO.md`). Todo pasa por `services/db.js`.
   - La importación usa la medianoche local de la fecha.
   - Lectura: `getWorkoutsSnapshot(uid, limitN = null)` con `orderBy('date','desc')`, sin límite. Devuelve `{ workouts, fromCache }` y propaga errores.
 - **Campos por tipo**:
-  - `fuerza`: `exercises[{ exerciseId, name, muscle, originalMuscle, originalExerciseId?, unit, sets[{ reps, weight, isExtra? }] }]`, `durationSeconds | null`, `cinta | null` (`{ tipo, min, kmh, inclinacion }`), `regreso?`, `regresoPct?`.
+  - `fuerza`: `exercises[{ exerciseId, name, muscle, originalMuscle, originalExerciseId?, unit, sets[{ reps, weight, isExtra? }] }]`, `durationSeconds | null`, `cinta | null` (`{ tipo, min, kmh, inclinacion }`), `regreso?`, `regresoPct?`. `isExtra` solo aparece en sesiones viejas; ya no se escribe.
   - `cardio`: `activity`, `durationSeconds`, `tiempo`, `distancia`, `paceSecondsPerKm`, `ritmo`, `runType`, `rpe`.
   - `clase`: `clase`, `duracion`, `rpe`.
   - Los workouts anteriores al 14-12-2026 no tienen `runType` ni `rpe`; se leen como `null`.
@@ -185,11 +185,8 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 
 - **`buildEntry(ex)`**: es el único punto que arma un ejercicio con series. Lo usan `addExercise`, `loadRoutine`, `useGeneratedRoutine`, `swapToAlt`, `replaceWithExercise` y `pendingGeneratedIds`.
   - **Sin historial**: 3 series de 10 reps (nivel A/B) o 12 (C/D), o de 30 s (`DEFAULT_SECS`) si `unit === 'secs'`. Peso vacío.
-  - **Con historial**: la última sesión real tal cual (`getLastWeightsForExercise` → `exerciseSessions`: fecha y, a igual fecha, momento de creación), pasada por `selectPreloadSets`.
-- **`selectPreloadSets`**: si la última sesión tuvo series `isExtra`, precarga solo la cantidad base (total − extras).
-  - Descarta las series más livianas; desempata por menos reps y luego la más temprana.
-  - Conserva el orden de las que quedan y no copia el flag.
-  - Ejemplo: 18×12 / 20×12 / 24×14 / 25×12 (extra) → 20×12 / 24×14 / 25×12.
+  - **Con historial**: la última sesión real TAL CUAL —mismas series, pesos y reps— (`getLastWeightsForExercise` → `exerciseSessions`: fecha y, a igual fecha, momento de creación), pasada por `selectPreloadSets`.
+- **`selectPreloadSets`**: devuelve todas las series de la última sesión. Las sesiones viejas con series `isExtra` (la fila de progreso que se agregaba antes) se precargan completas: la marca se ignora y se quita. Ejemplo: 17×12 / 23×10 / 23×10 / 25×8 (extra) → las 4 series.
 - **Nada modifica la precarga**: ni la descarga, ni el modo regreso, ni la fatiga. Única excepción: la Rutina de regreso, cuando se eligió "Empezar" (sección 9).
 - **Unidad** (`getExerciseUnit`): busca en este orden y no detecta por substring del nombre:
   1. `unit` del registro;
@@ -198,26 +195,28 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   4. `'reps'`.
   - En `'secs'`: la columna dice "Seg", el peso es opcional y los segundos se guardan en `sets[].reps`.
   - Una alternativa `alt-…` que no está en el catálogo hereda la unidad del ejercicio original.
-- **Serie de progreso (fila verde)**: cuando `getProgressionAdvice().suggest`, `ExerciseCard` agrega una fila `{ isExtra: true, _pending: true, _opt }`, una sola por ejercicio. No se agrega si ya hay `isExtra` o si `suggestionDismissed`.
-  - **Opciones** (`buildProgressOptions`), calculadas desde la serie anterior de la tabla:
-    - **+ peso**: `getNextWeight(pesoAnterior)`; en modo regreso con regla relajada, `min(preGapLevel, max(siguiente, floorWeight(peso×1.10)))`. Reps = `clamp(Epley, repsMin, repsAnterior)`. Solo se ofrece si el peso es estrictamente mayor que el anterior (> 0).
+- **Serie de progreso (serie verde)**: la sugerencia se aplica SOBRE UNA SERIE QUE YA EXISTE; nunca se agrega una fila.
+  - Cuando `getProgressionAdvice().suggest` trae `setIndex` (sección 7), `ExerciseCard` marca al montar esa serie de la precarga: `_progress = { weight, reps }` (las opciones, con `progressOptionsForSet` sobre los valores precargados) y `progressMarked: true` en el ejercicio. Una sola por ejercicio.
+  - La serie se muestra en verde con los botones de las opciones que existan ("+ peso", "+ reps" o "+ seg").
+  - **Tocar una opción** aplica sus valores a esa serie (`_opt` = la elegida; sigue en verde). **Editarla a mano** también vale.
+  - **Sin tocarla**, la serie queda (y se guarda) con los valores precargados.
+  - **Borrarla** la borra como a cualquier otra. `progressMarked` evita que la sugerencia pase a otra serie en esa sesión.
+  - **Opciones** (`buildProgressOptions` / `progressOptionsForSet`, en `utils/progression.js`, reexportadas por `utils/progressSet.js`), calculadas desde la serie que recibe la sugerencia:
+    - **+ peso**: `getNextWeight(peso de la serie)`; en modo regreso con regla relajada, `min(preGapLevel, max(siguiente, floorWeight(peso×1.10)))`. Reps = `clamp(Epley, repsMin, reps de la serie)`. Solo si el peso es estrictamente mayor (> 0).
+    - **Escalera**: "+ peso" = el peso de la serie siguiente (W') con las reps más bajas de las series con W'.
     - **+ reps**: el mismo peso exacto y reps + 2 (`REPS_STEP`). No se ofrece si pasa de `REPS_CAP = 25`.
     - **En `'secs'`**: "+ seg" = mismo peso y +5 s (`SECS_STEP`); "+ peso" = peso mayor con `min(30, segundos)`.
-    - **Peso corporal**: solo "+ reps", sin selector.
-  - **Regla no negociable**: nunca se sugiere un peso menor al de la última serie.
-  - **Opción por defecto**: "+ peso" si `suggestType` es `'weight'` o `'weight_secs'`; si no, "+ reps"; si la elegida no es válida, la otra.
-  - **Estados de la fila**:
-    - Pendiente: valores en vivo. Al guardar sin tocarla se descarta (`cleanSetsForSave`).
-    - Aceptada: al tocar el selector o editarla deja de ser pendiente y sigue verde.
-    - Eliminar cualquier fila `isExtra` pone `suggestionDismissed: true`: la fila automática no vuelve en esa sesión.
-  - **"+ Serie"**: agrega una fila `isExtra` ya aceptada, con el mismo cálculo desde la última serie. Si hay una pendiente, la acepta. Sin opciones válidas, copia la última serie.
+    - **Peso corporal**: solo "+ reps".
+  - **Regla no negociable**: nunca se sugiere un peso menor al de la serie que se progresa (en series fijas y escaleras, tampoco menor al de la serie anterior).
+  - **Opción por defecto** (`defaultKey`): "+ peso" si `suggestType` es `'weight'` o `'weight_secs'`; si no, "+ reps"; si la elegida no es válida, la otra.
+  - **"+ Serie"** (`addCommonSet`): agrega una serie común, copia de la última (mismo peso y reps), sin verde y sin `isExtra`.
 - **Flags**:
-  - Solo `isExtra` llega a Firestore.
-  - `_pending`, `_opt`, `_suggested` (legacy) y `suggestionDismissed` son de UI: viven en el borrador y `stripSuggestedFlags` (`WorkoutWizard`) los quita al guardar; también garantiza `unit`.
+  - Ya no se escribe `isExtra` (`cleanSetsForSave` lo quita). Las sesiones viejas que lo tienen se leen igual y se precargan completas.
+  - `_progress`, `_opt`, `_suggested` y `_pending` (legacy) por serie, y `progressMarked` y `suggestionDismissed` (legacy) por ejercicio, son de UI: viven en el borrador y `stripSuggestedFlags` (`WorkoutWizard`) los quita al guardar; también garantiza `unit`. Las filas `_pending` de borradores viejos se descartan al guardar.
 - **Líneas informativas** de `ExerciseCard`:
   - Sin historial: "💡 Primera vez…".
   - Modo regreso: "🔁 Volviendo a tu nivel (X kg)".
-  - Sin sugerencia: "Objetivo: N reps en la última serie / por serie".
+  - Sin sugerencia: "Objetivo: N reps por serie" (doble progresión) o "Objetivo: 6 reps en las series de 25 kg" (escalera: `repsMin` y `ladderWeight`).
   - Sugerencia sin opciones válidas: "✓ Mantené el peso, vas bien."
   - No hay aviso de lesión: `utils/lesiones.js` solo exporta `lesionesYesFor` (la usa el cuestionario del plan para guardar `lesionesYes`); `lesiones` / `lesionesYes` no los lee ningún cálculo.
 - **Descanso**: `InlineRestTimer` por ejercicio. Duración `exData.restSecs ?? getRestTimer(profile.objetivo)`. `getRestTimer` = `OBJETIVO_PARAMS[objetivo].restSec ?? 90`:
@@ -245,7 +244,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 
 `utils/weights.js`, `utils/progression.js`.
 
-- **Sin progresión en pliometría y movilidad**: `getProgressionAdvice` devuelve `{ hasHistory, suggest: false, noProgression: true }` si `hasProgression({ exerciseId, name })` es false (`resolveExerciseTipo`: campo propio, catálogo por id o por nombre exacto; por defecto 'fuerza'). FuerzaFlow no agrega la serie verde, no muestra "Objetivo…", "Mantené el peso…" ni el aviso de primera vez, y "+ Serie" copia la última serie sin marcarla como extra. La precarga desde el historial (`buildEntry`) es la misma.
+- **Sin progresión en pliometría y movilidad**: `getProgressionAdvice` devuelve `{ hasHistory, suggest: false, noProgression: true }` si `hasProgression({ exerciseId, name })` es false (`resolveExerciseTipo`: campo propio, catálogo por id o por nombre exacto; por defecto 'fuerza'). FuerzaFlow no marca ninguna serie verde ni muestra "Objetivo…", "Mantené el peso…" ni el aviso de primera vez; "+ Serie" copia la última serie como en cualquier ejercicio. La precarga desde el historial (`buildEntry`) es la misma.
 - **`STANDARD_WEIGHTS`** = `[1, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 9, 10, 12, 12.5, 14, 15, 16, 17.5, 18, 20, 22, 24, 25]`.
 - **`getEquipCategory(equip)`**: devuelve `'bodyweight' | 'barra' | 'maquina' | 'libre'`. Usa una tabla de valores reales y, si no encuentra, un fallback por palabra clave (máquina/polea → maquina, "sin equipamiento" → bodyweight, `=== 'barra'` → barra, resto → libre).
 - **`getLearnedWeights(exerciseId)`** (useWorkouts): pesos distintos > 0 usados en todo el historial, ordenados ascendente.
@@ -258,18 +257,22 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 - **`applyDeloadMultiplier(w, learned)`** = `floorWeight(w×0.65, learned)`.
 - **`REP_RANGES`**: A/B 6–10, C/D 10–15. `repsThreshold = max`, `repsMin = min`.
 - **Epley**: `estimateRepsAtWeight(pw, pr, nw) = floor(30×(pw×(1+pr/30)/nw − 1) + 1e-9)`.
-- **`getProgressionAdvice(...)`** compara las 2 últimas sesiones reales del ejercicio (las 2 primeras de `getLastWeightsForExercise`; con dos sesiones el mismo día, la creada después es la última):
-  - `detectPattern`: `pyramid` compara la última serie y el peso máximo; `fixed` compara promedios.
-  - `currentWeight` sale de la sesión más reciente; `nextWeight = getNextWeight(currentWeight)`.
-  - **`getJumpRepBonus(cur, next)`**: salto ≤ 15 % → +0; ≤ 25 % → +2; mayor → +4. Devuelve 0 si algún peso es 0.
-  - `effectiveThreshold = repsThreshold + jumpBonus`. Sugiere subir si las **2** sesiones llegaron a `effectiveThreshold` con el mismo peso.
-  - **Peso corporal** (`bodyweight` y peso 0): `suggestType: 'reps'`, `suggestedReps = repsThreshold + 2`.
-  - **`'secs'`**: sin `REP_RANGES`, bono ni Epley.
-    - Por defecto `suggestType: 'secs'`, `addSecs: 5`.
-    - Con peso y promedio ≥ 60 s (`SECS_WEIGHT_TARGET`) en las 2 últimas sesiones al mismo peso: `'weight_secs'`, siguiente peso y `resetSecs: 30` (`SECS_RESET`).
-    - Sin peso, nunca sugiere subir peso.
-    - Con una sola sesión ya sugiere +5 s; si la última tuvo 0 s, no sugiere nada.
-  - Expone `hasHistory`, `suggest`, `suggestType`, `newWeight`, `effectiveThreshold`, `jumpBonus`, `nextWeight`, `repsMin`, `repsThreshold`, `returnActive`, `preGapLevel` y `useReturnRule`.
+- **`getProgressionAdvice(...)`** mira las 2 últimas sesiones reales del ejercicio (las 2 primeras de `getLastWeightsForExercise`; con dos sesiones el mismo día, la creada después es la última). La sugerencia se aplica sobre una serie de la última sesión, que es la precarga (sección 6): nunca agrega una serie.
+  1. **Series de aproximación** (`workingSetsStart`): en cada sesión, las series del PRINCIPIO con peso ≤ 80 % (`APPROACH_RATIO`) del más alto de esa sesión. No cuentan para el progreso ni reciben sugerencia; el resto son las **series de trabajo**. Ej.: 17·23·23 → aproximación 17, trabajo 23·23. Sin peso cargado no hay aproximación.
+  2. **Forma de las series de trabajo** (`workingPattern`): `'fixed'` (todas con el mismo peso), `'ladder'` (de menor a mayor y la más pesada no está en todas) o `'mixed'` (cualquier otra, p. ej. 25·23·21).
+  3. **Escalera en curso** (`'ladder'`, W' = el peso más alto): si en la última sesión TODAS las series con W' llegaron al mínimo del rango (`repsMin`: 6 en A/B, 10 en C/D), se sugiere subir a W' la ÚLTIMA serie de trabajo que todavía tiene menos peso, con las reps más bajas de las series con W'. Alcanza 1 sesión (también fuera del modo regreso). Si no llegaron, no hay sugerencia (`ladderWeight` y `repsMin` arman el "Objetivo"). Ej.: 23·23·25 con 25×6 → la 2ª pasa a 25×6; 23·25·25 → la 1ª; con 25×5 → nada.
+  4. **Doble progresión** (`'fixed'` y `'mixed'`): `currentWeight` = peso promedio de las series de trabajo de la última sesión; `nextWeight = getNextWeight(currentWeight)`.
+     - **`getJumpRepBonus(cur, next)`**: salto ≤ 15 % → +0; ≤ 25 % → +2; mayor → +4. Devuelve 0 si algún peso es 0.
+     - `effectiveThreshold = repsThreshold + jumpBonus`. Sugiere si en las **2** últimas sesiones el promedio de reps de las series de trabajo llegó a `effectiveThreshold` con el mismo peso (diferencia < 0,5 kg). Modo regreso: alcanza la última sesión, sin bono (sección 8).
+     - La sugerencia va en la ÚLTIMA serie de trabajo. Cuando una escalera completa W' en todas las series, vuelve esta regla (hacen falta 2 sesiones con todas en W').
+     - **Peso corporal** (`bodyweight` y peso 0): `suggestType: 'reps'` ("+ reps" sobre la última serie).
+  5. **`'secs'`**: sin `REP_RANGES`, bono ni Epley; promedios sobre las series de trabajo; la sugerencia va en la última serie.
+     - Por defecto `suggestType: 'secs'`, `addSecs: 5`.
+     - Con peso y promedio ≥ 60 s (`SECS_WEIGHT_TARGET`) en las 2 últimas sesiones al mismo peso: `'weight_secs'`, siguiente peso y `resetSecs: 30` (`SECS_RESET`).
+     - Sin peso, nunca sugiere subir peso.
+     - Con una sola sesión ya sugiere +5 s; si la última tuvo 0 s, no sugiere nada.
+  - Expone `hasHistory`, `suggest`, `suggestType`, `pattern`, `workingStart`, `newWeight`, `effectiveThreshold`, `jumpBonus`, `nextWeight`, `repsMin`, `repsThreshold`, `ladderWeight`, `returnActive`, `preGapLevel`, `useReturnRule`, y además **`setIndex`** (a qué serie de la precarga se aplica; null si no hay opción válida) y **`options`** (`{ weight, reps, defaultKey }`, los valores de cada opción).
+  - Tests: `utils/progression.test.js` (aproximación, escalera, doble progresión, bono, regreso, peso corporal, segundos, "+ Serie" y la regla de no bajar el peso), `utils/progressSet.test.js` y `components/registro/FuerzaFlow.test.js` (serie verde sin filas nuevas).
 - **`OBJETIVO_PARAMS`**: solo se usa `restSec`. `sets`, `repsMin` y `repsMax` no los lee nadie (ver deuda).
 
 ---

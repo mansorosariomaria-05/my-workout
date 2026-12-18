@@ -1,4 +1,4 @@
-Última actualización: 2026-12-18 · commit 4b2eed1
+Última actualización: 2026-12-18 · commit 5bd41f9
 
 # Lógica Técnica — My Workout
 
@@ -36,6 +36,7 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
 29. Rutinas del plan: armarRutinaPlan
 30. Mi semana: semanas guardadas, armado automático y sesiones del plan
 31. Reglas del entrenador y auditor
+32. Focos de la semana
 
 ---
 
@@ -1125,11 +1126,11 @@ Desde el 17/12 es la tarjeta "Hoy" (sección 15); PlanCard y `progresoSemana` se
 - **`normalizarSesion(s)`** → `{ planificada, ejercicios: [{ id, series }] }`. Rutina del plan (`{ ids }` o un array de ids): planificada, 3 series por ejercicio (`SERIES_PLAN`). `{ ejercicios: [{ id, series? }] }`: como venga. Entrenamiento hecho (`{ exercises: [{ exerciseId, sets }] }`): no planificada, series reales (las que tienen reps o peso).
 - **`resumirSesion(sesiones)`** (una sesión o las de un día): `musculos` (`{ músculo: series }`, solo los principales: un músculo cuenta con **2 series o más**, `SERIES_PRINCIPAL`), `piernasPesado` (`'cadera'`, `'rodilla'`, los dos o ninguno: un ejercicio pesado de ese patrón con 2+ series), `traccion` y `empuje` (series), `bisagra`, `espaldaBaja` (algo con `cargaEspaldaBaja`), `remoEspaldaBaja`, `tiposEspalda` e `idsEspalda` (los ejercicios de Espalda), `abajo` / `arriba`, `ids`, `fuerza`.
 
-### Auditor (`auditarSemana({ dias, respuestas, prioridades })`)
+### Auditor (`auditarSemana({ dias, respuestas, prioridades, diaAnterior, diaSiguiente })`)
 
 - `dias`: `[{ fecha, tipo, sesiones, soloArriba? }]` (tipo: gimnasio, running, running_largo, clase, extra o descanso; sesiones: la planificada o las hechas, en cualquier forma de `normalizarSesion`). `prioridades`: claves de `ZONAS` (si no viene, `respuestas.prioridades`).
 - Devuelve `{ duras: [], blandas: [] }`, cada violación `{ codigo, dia (fecha, o null si es de la semana), detalle }` con texto legible.
-- Todo cuenta lo planificado y lo hecho, también las sesiones libres. Un "día de gimnasio" es un día con algún ejercicio con series (`resumen.fuerza`), sea del plan o hecho. "Seguidos" = fechas consecutivas dentro de la semana.
+- Todo cuenta lo planificado y lo hecho, también las sesiones libres. Un "día de gimnasio" es un día con algún ejercicio con series (`resumen.fuerza`), sea del plan o hecho. "Seguidos" = fechas consecutivas. `diaAnterior` / `diaSiguiente` (opcionales, `{ fecha, sesiones }`): el domingo de la semana anterior y el lunes de la siguiente, con sus sesiones de fuerza hechas o planificadas; entran solo en las reglas de días seguidos (H1, H2, H7, en `conflictosPar(a, b)`) y solo si su fecha es la del día de al lado. Las reglas de la semana (H3–H6, H8 y las blandas) no los cuentan.
 - **Duras**:
   - **H1 piernas por patrón**: en días con fuerza seguidos, nunca `'cadera'` pesado + `'cadera'` pesado ni `'rodilla'` pesado + `'rodilla'` pesado.
   - **H2 arriba por músculo**: Pecho, Hombros, Bíceps y Tríceps no van como principales en días seguidos. Espalda sí, solo si cada día tiene un solo tipo de tracción y alternan (horizontal ↔ vertical) y no repite ejercicio. Core y los secundarios no cuentan.
@@ -1144,3 +1145,54 @@ Desde el 17/12 es la tarjeta "Hoy" (sección 15); PlanCard y `progresoSemana` se
   - **S2 menores**: con 3+ días de gimnasio, cada menor al menos una vez (como principal); Gemelos 2 veces si la semana tiene running o running_largo.
   - **S3 volumen**: cada zona prioritaria con 9 a 12 series semanales (`VOLUMEN_PRIORIDAD`, series de sus músculos principales); Glúteos con 14 o menos si hay running (`GLUTEOS_MAX_CON_RUNNING`); cada mayor con al menos 3 (`MAYOR_MIN_SERIES`).
   - **S4 frecuencia**: con 3+ días de gimnasio, cada mayor en 2 días.
+
+## 32. Focos de la semana
+
+`utils/weekPlan/focos.js`, funciones puras. **Todavía no está conectado a la app**: el armado sigue siendo `armarSemana` (plantillas `cadera_traccion` / `rodilla_empuje` / suaves) + `armarRutinaPlan`. Tests: `utils/weekPlan/focos.test.js`.
+
+### Focos (`FOCOS`)
+
+| Foco | Qué trabaja | Nombre de la sesión |
+|---|---|---|
+| A · Cadera (glúteos) | Abajo cadera pesado, principal de empuje de cadera; arriba pecho + remo | Glúteos y Pecho |
+| B · Rodilla (cuádriceps) | Abajo rodilla pesado; arriba hombros + tracción vertical | Cuádriceps y Hombros |
+| C · Cadera (isquios + glúteos) | Abajo cadera pesado, principal de bisagra o curl; arriba remo + bíceps/tríceps | Isquios y Espalda |
+| D · Liviano | Abductores, gemelos y core (sin piernas pesadas); arriba brazos + hombros | Abductores y Brazos |
+| S1 · Solo arriba | Espalda + pecho + core (`soloArriba`) | Espalda y Pecho |
+| S2 · Solo arriba | Hombros + brazos + espalda + core (`soloArriba`) | Hombros y Brazos |
+| FA · Cuerpo completo | Cadera pesado + tracción | `nombreSesion` de sus ejercicios |
+| FB · Cuerpo completo | Rodilla pesado + un empuje + una tracción (+ elevaciones laterales) | `nombreSesion` de sus ejercicios |
+
+Cada foco tiene `composiciones`: ejercicios representativos (3 series cada uno) con los que el auditor evalúa una sesión planificada antes de que exista la rutina real. D y S1 tienen una segunda composición para cuando aparecen dos veces (reemplazos). Las primeras composiciones no comparten ejercicios entre focos que pueden caer en la misma semana; la segunda D y los extras los cuida H8 (una combinación que repite se descarta). FB lleva un solo empuje (pecho) y hombros con elevaciones laterales: con press de hombros rompía H6 (tracción ≥ empuje) y sin hombros, H4 en semanas de 2 días.
+
+### Cuántos y cuáles (`focosDeLaSemana(total, semanaNumero)`)
+
+Total de días de gimnasio de la semana (hechos + los que faltan): 1 → FA o FB (alterna por `semanaNumero`: par FA, impar FB; si el de la semana no entra, el otro) · 2 → FA y FB · 3 → A, B, C · 4 → + D · 5 → + S1 · 6 → + S2. Lo hecho descuenta los focos que cubre (`focosQueCubre`): cadera pesada → A, C o FA; rodilla pesada → B o FB; piernas sin pesado → D; solo arriba → S1 o S2. Se prueban todas las formas de descontar.
+
+### Asignación (`asignarFocos({ dias, hechos, diaAnterior, diaSiguiente, prioridades, semanaNumero })`)
+
+- `dias`: la semana completa `[{ fecha, tipo }]` (para ver running_largo y días seguidos). Los que faltan son los de gimnasio sin entrenamiento hecho (y sin `pendiente: false`). `hechos`: `[{ fecha, sesiones }]` o entrenamientos `{ date, exercises }`, resumidos con `musculos.js`. `diaAnterior` / `diaSiguiente`: como en el auditor (domingo anterior, lunes siguiente si se conoce).
+- Prueba todas las permutaciones de los focos que faltan sobre los días que faltan (podando en el camino los choques de días seguidos, `conflictosPar`) y evalúa cada una con `auditarSemana` completo, con las sesiones planificadas representadas por la composición del foco. Se queda con 0 duras nuevas (las que ya estaban en lo hecho no se pueden arreglar y no cuentan) y, entre esas, la de menos blandas; después la que pone focos livianos (D, S1, S2) el día antes y el día después del running_largo, la de menos extras y el orden A, B, C, D, S1, S2.
+- **Prioridades**: para cada zona que no queda en 2 días no seguidos (H5), suma un ejercicio de la zona (`EXTRAS_ZONA`, el primero que no esté ya en la semana y no rompa ninguna dura) en uno o dos días. Esas zonas vuelven en `extras` del día (ej.: `['brazos']`).
+- **Principal A / B**: en orden de fecha (contando lo hecho), la primera vez de un patrón pesado es `'A'` y la segunda `'B'` (A y C son los dos de cadera: uno usa el principal A y el otro el B). D, S1 y S2: `null`.
+- **Sin asignación válida**: cambia uno o más focos por D o S1 (aviso "Cambiamos algún foco por uno más liviano…"); si aun así no entra, uno o más días quedan como `descansoSugerido` (foco `null`) con aviso. Nunca devuelve una semana con violaciones duras.
+- Devuelve `{ asignacion: [{ fecha, foco, nombre, extras, principal, soloArriba, variante, extrasIds }], avisos }`.
+
+### Plan desde hoy
+
+Para una semana empezada (primera semana parcial o "Rehacer desde hoy"), `dias` es la semana completa; lo ya entrenado entra como `hechos` (planificado o libre) y los días sin entrenar antes de hoy no son de gimnasio (quedan fuera del plan). Los días de gimnasio desde hoy son los que faltan. La cantidad de focos sale del total (hechos + que faltan), así que lo hecho descuenta. Con el domingo anterior como `diaAnterior`, el lunes no choca con lo que se hizo el domingo.
+
+### Ejemplos (running_largo el sábado, semana empezando el lunes)
+
+| Gimnasio | Prioridades | Focos (principal) |
+|---|---|---|
+| Lun, Mié, Vie | — / Glúteos / Glúteos + Piernas | Lun A (A) · Mié B (A) · Vie C (B) |
+| Lun, Mié, Vie | Espalda + Brazos | Lun A (A) + brazos · Mié B (A) · Vie C (B) |
+| Lun, Mar, Jue, Vie | cualquiera de las anteriores | Lun B (A) · Mar C (A) · Jue A (B) · Vie D |
+| Lun, Mié, Jue, Dom | cualquiera de las anteriores | Lun A (A) · Mié B (A) · Jue C (B) · Dom D |
+
+Con 3 días los tres focos son pesados, así que no siempre se puede evitar piernas pesadas al lado del largo (blanda S1); con 4, D cae al lado del largo.
+
+### Tests (criterio de aceptación)
+
+Todas las combinaciones de 1 a 6 días de gimnasio, con y sin running_largo en cada día libre, empezando el lunes (con y sin un domingo anterior de cadera pesada, y con una sesión libre de Hip Thrust y Remo el lunes) y empezando el jueves (con y sin esa sesión libre el miércoles), con prioridades `[]`, `['gluteos']`, `['gluteos','piernas']`, `['espalda','brazos']` y `['hombros','pecho']` → 0 violaciones duras (1468 semanas por prioridad). Además: cantidades, nombres, composiciones, lo hecho descuenta, el otro cuerpo completo, reemplazo, descanso sugerido y el auditor con el domingo anterior.

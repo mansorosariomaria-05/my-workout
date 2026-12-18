@@ -4,7 +4,10 @@ import {
   planDoc, PLAN_VERSION, profileSyncFor, initialRespuestas, readPlanDraft, writePlanDraft, clearPlanDraft, PLAN_DRAFT_KEY,
   hasSavedAnswers, stepSummary, objetivoLabel, elegirObjetivo, usarSemanaSugerida, esSemanaSugerida, elegirActividad,
   avisoGimnasiosSeguidos, AVISO_GIMNASIOS_SEGUIDOS, convertirV1, esRespuestaV1, mencionaEspalda, semanaSugerida,
+  elegirDias, diasDe, diasDeSemana, CANTIDADES_DIAS, STEP_TEXT, normalizePrioridades, elegirZona, elegirTodoElCuerpo, ZONAS_OPCIONES,
+  TODO_EL_CUERPO,
 } from './planAnswers.js'
+import { ZONAS } from './weekPlan/musculos.js'
 import { propuestaSemana } from './weekPlan/propuesta.js'
 
 const DESCANSO = { lun: 'descanso', mar: 'descanso', mie: 'descanso', jue: 'descanso', vie: 'descanso', sab: 'descanso', dom: 'descanso' }
@@ -18,14 +21,14 @@ const storage = () => {
 }
 
 describe('opciones', () => {
-  it('5 objetivos, 6 actividades por día y 4 pasos', () => {
+  it('5 objetivos, 6 actividades por día y 6 pasos', () => {
     expect(OBJETIVOS.map(o => [o.key, o.label])).toEqual([
       ['grasa', 'Perder grasa'], ['fuerza', 'Ganar fuerza sin dejar el cardio'], ['musculo', 'Ganar músculo'],
       ['resistencia', 'Correr más / tener más aire'], ['salud', 'Estar saludable'],
     ])
     expect(ACTIVIDADES.map(a => a.label)).toEqual(['Gimnasio', 'Running', 'Running largo', 'Clase', 'Extra', 'Descanso'])
     expect(CLASES).toEqual(['Strong', 'HIIT', 'Funcional', 'Hyrox', 'Crossfit'])
-    expect(planSteps()).toEqual(['objetivo', 'semana', 'minutos', 'evitar'])
+    expect(planSteps()).toEqual(['objetivo', 'dias', 'semana', 'minutos', 'prioridades', 'evitar'])
     expect(objetivoLabel('musculo')).toBe('Ganar músculo')
     expect(objetivoLabel('carrera')).toBeNull()
   })
@@ -165,7 +168,9 @@ describe('conversión de respuestas v1', () => {
     expect(esRespuestaV1(v1())).toBe(true)
     expect(esRespuestaV1(base())).toBe(false)
     const n = normalizeRespuestas(v1({ objetivoPrincipal: 'masa' }))
-    expect(Object.keys(n).sort()).toEqual(['caminata', 'clases', 'evitar', 'minutos', 'objetivo', 'semana'])
+    expect(Object.keys(n).sort()).toEqual(['caminata', 'clases', 'dias', 'evitar', 'minutos', 'objetivo', 'prioridades', 'semana'])
+    expect(n.prioridades).toEqual([])
+    expect(n.dias).toBe(diasDeSemana(n.semana))
     expect(n.objetivo).toBe('musculo')
     const i = initialRespuestas(v1({ objetivoPrincipal: 'hiit' }))
     expect(i.objetivo).toBe('resistencia')
@@ -247,5 +252,79 @@ describe('resumen', () => {
     expect(stepSummary('minutos', r)).toBe('60 min')
     expect(stepSummary('evitar', r, { nunca: ['Hip Thrust'] })).toBe('Peso en la espalda baja · Hip Thrust')
     expect(stepSummary('evitar', base())).toBe('Nada')
+  })
+})
+
+describe('cantidad de días (respuestas.dias)', () => {
+  it('pregunta, opciones 1 a 7 y ayuda', () => {
+    expect(STEP_TEXT.dias).toEqual({ title: '¿Cuántos días por semana podés entrenar?', subtitle: 'Cuentan gimnasio, running y clases' })
+    expect(CANTIDADES_DIAS).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(emptyRespuestas().dias).toBe(4)
+    expect(validateStep('dias', { dias: 0 })).toBe('Elegí cuántos días podés entrenar.')
+    expect(validateStep('dias', { dias: 8 })).not.toBeNull()
+    expect(validateStep('dias', { dias: 7 })).toBeNull()
+  })
+  it('por defecto: los días que no son Descanso (ni Extra) de la semana guardada, o 4', () => {
+    const s = semana({ lun: 'gimnasio', mar: 'running', jue: 'clase', dom: 'extra' })
+    expect(diasDeSemana(s)).toBe(3)
+    expect(diasDe({ semana: s })).toBe(3)
+    expect(diasDe({ semana: DESCANSO })).toBe(4)
+    expect(diasDe({})).toBe(4)
+    expect(diasDe({ dias: 6, semana: s })).toBe(6)
+  })
+  it('respuestas viejas sin dias ni prioridades: se completan al leer', () => {
+    const vieja = { objetivo: 'salud', semana: semana({ lun: 'gimnasio', mie: 'gimnasio', vie: 'running' }), clases: {}, caminata: {}, minutos: 45, evitar: { espalda: false } }
+    expect(normalizeRespuestas(vieja)).toMatchObject({ dias: 3, prioridades: [] })
+    expect(initialRespuestas(vieja)).toMatchObject({ dias: 3, prioridades: [] })
+    expect(validateRespuestas(initialRespuestas(vieja))).toEqual({})
+    expect(convertirV1({ objetivoPrincipal: 'masa', diasDisponibles: ['lun', 'mie', 'vie'] })).toMatchObject({ dias: 3, prioridades: [] })
+  })
+  it('cambiar la cantidad: re-sugiere si la semana era la sugerida; si se tocó a mano, se mantiene', () => {
+    const r = { ...emptyRespuestas(), objetivo: 'grasa', dias: 4, ...semanaSugerida('grasa', 4) }
+    const cambio = elegirDias(r, 6)
+    expect(cambio.dias).toBe(6)
+    expect(cambio.semana).toEqual(semanaSugerida('grasa', 6).semana)
+    const tocada = { ...r, ...elegirActividad(r, 'mar', 'clase'), clases: { mar: 'HIIT' } }
+    expect(elegirDias(tocada, 6)).toEqual({ dias: 6 })
+    expect(esSemanaSugerida({ ...tocada, dias: 6 })).toBe(false) // aparece "Usar la semana sugerida"
+    expect(usarSemanaSugerida({ ...tocada, dias: 6 }).semana).toEqual(semanaSugerida('grasa', 6).semana)
+  })
+  it('cambiar el objetivo usa la cantidad elegida', () => {
+    const r = { ...emptyRespuestas(), dias: 2 }
+    expect(elegirObjetivo(r, 'musculo').semana).toEqual(semanaSugerida('musculo', 2).semana)
+  })
+  it('revisión: "N días por semana"', () => {
+    expect(stepSummary('dias', { dias: 5 })).toBe('5 días por semana')
+    expect(stepSummary('dias', { dias: 1 })).toBe('1 día por semana')
+  })
+})
+
+describe('parte del cuerpo prioritaria (respuestas.prioridades)', () => {
+  it('opciones: las 7 zonas de ZONAS y "Todo el cuerpo por igual"', () => {
+    expect(ZONAS_OPCIONES.map(z => z.label)).toEqual(['Glúteos', 'Piernas', 'Espalda', 'Pecho', 'Hombros', 'Brazos', 'Abdomen'])
+    expect(ZONAS_OPCIONES.map(z => z.key)).toEqual(Object.keys(ZONAS))
+    expect(TODO_EL_CUERPO).toBe('Todo el cuerpo por igual')
+  })
+  it('hasta 2: la tercera no entra; tocar una elegida la saca', () => {
+    let r = { prioridades: [] }
+    r = { ...r, ...elegirZona(r, 'gluteos') }
+    r = { ...r, ...elegirZona(r, 'piernas') }
+    expect(r.prioridades).toEqual(['gluteos', 'piernas'])
+    expect(elegirZona(r, 'espalda').prioridades).toEqual(['gluteos', 'piernas'])
+    expect(elegirZona(r, 'gluteos').prioridades).toEqual(['piernas'])
+  })
+  it('"Todo el cuerpo por igual" es excluyente: deja la lista vacía', () => {
+    expect(elegirTodoElCuerpo()).toEqual({ prioridades: [] })
+  })
+  it('normalización: claves válidas, sin repetir, hasta 2; sin responder → []', () => {
+    expect(normalizePrioridades(['gluteos', 'gluteos', 'cola', 'pecho', 'brazos'])).toEqual(['gluteos', 'pecho'])
+    expect(normalizePrioridades(undefined)).toEqual([])
+    expect(normalizeRespuestas(base({ prioridades: ['abdomen'] })).prioridades).toEqual(['abdomen'])
+    expect(validateStep('prioridades', {})).toBeNull()
+  })
+  it('revisión: las elegidas o "Todo el cuerpo por igual"', () => {
+    expect(stepSummary('prioridades', { prioridades: ['gluteos', 'piernas'] })).toBe('Glúteos · Piernas')
+    expect(stepSummary('prioridades', { prioridades: [] })).toBe('Todo el cuerpo por igual')
+    expect(stepSummary('prioridades', {})).toBe('Todo el cuerpo por igual')
   })
 })

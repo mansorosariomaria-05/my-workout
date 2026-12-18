@@ -1,11 +1,12 @@
-// Cuestionario del plan (4 preguntas): opciones, validaciones, semana sugerida, conversión de respuestas v1,
+// Cuestionario del plan (6 preguntas): opciones, validaciones, semana sugerida, conversión de respuestas v1,
 // sincronización con el perfil y borrador local. Funciones PURAS (el borrador recibe el storage).
 // Se guarda en users/{uid}/data/plan = { version: 2, respuestas, actualizadoEl }. No se genera ningún plan.
 // No hay pregunta de equipamiento: las rutinas del plan se van a armar siempre con "Solo básico".
 // Los ejercicios que no hace la persona van en users/{uid}/data/never (getNeverList / toggleNever), no acá.
 // Ver LOGICA_TECNICA.md sección "Cuestionario del plan".
 import { CLASES } from '../data/clases.js'
-import { propuestaSemana, DIAS_SEMANA } from './weekPlan/propuesta.js'
+import { propuestaSemana, DIAS_SEMANA, CANTIDAD_DEFAULT, CANTIDAD_MAX } from './weekPlan/propuesta.js'
+import { ZONAS, ZONA_KEYS, zonaLabel } from './weekPlan/musculos.js'
 
 export const PLAN_VERSION = 2
 
@@ -50,6 +51,36 @@ export const CLASE_TEXTO_MAX = 30
 
 export const MINUTOS = [30, 45, 60, 75, 90]
 
+// Cantidad de días por semana (respuestas.dias): 1 a 7. Cuentan gimnasio, running y clases.
+export const CANTIDADES_DIAS = Array.from({ length: CANTIDAD_MAX }, (_, i) => i + 1)
+export const esCantidadValida = (n) => Number.isInteger(n) && n >= 1 && n <= CANTIDAD_MAX
+// Días que entrena una semana guardada: los que no son Descanso ni Extra (gimnasio, running y clases). null si no hay.
+export function diasDeSemana(semana) {
+  if (!semana) return null
+  const n = DIA_KEYS.filter(d => semana[d] && !['descanso', 'extra'].includes(semana[d])).length
+  return n >= 1 ? n : null
+}
+// respuestas.dias o, si no es válido (respuestas viejas), los días de la semana guardada; si no hay, 4.
+export const diasDe = (r) => (esCantidadValida(r?.dias) ? r.dias : diasDeSemana(r?.semana) ?? CANTIDAD_DEFAULT)
+
+// Zona prioritaria (respuestas.prioridades): hasta 2 claves de ZONAS; [] = todo el cuerpo por igual.
+export const PRIORIDADES_MAX = 2
+export const TODO_EL_CUERPO = 'Todo el cuerpo por igual'
+export { ZONAS }
+export const ZONAS_OPCIONES = ZONA_KEYS.map(key => ({ key, label: ZONAS[key].label }))
+export function normalizePrioridades(lista) {
+  return [...new Set(Array.isArray(lista) ? lista : [])].filter(k => ZONA_KEYS.includes(k)).slice(0, PRIORIDADES_MAX)
+}
+// Tocar una zona: la saca si estaba; si no, la agrega (con 2 ya elegidas no hace nada).
+export function elegirZona(r, key) {
+  const actual = normalizePrioridades(r?.prioridades)
+  if (actual.includes(key)) return { prioridades: actual.filter(k => k !== key) }
+  if (!ZONA_KEYS.includes(key) || actual.length >= PRIORIDADES_MAX) return { prioridades: actual }
+  return { prioridades: [...actual, key] }
+}
+// "Todo el cuerpo por igual": excluyente con las zonas.
+export const elegirTodoElCuerpo = () => ({ prioridades: [] })
+
 export const AVISO_GIMNASIOS_SEGUIDOS = 'Tus piernas descansan mejor con un día en el medio'
 
 // profile.objetivo: etiqueta del objetivo en el perfil. Hoy no la lee ningún cálculo (el descanso entre series pasó
@@ -64,22 +95,25 @@ export const OBJETIVO_PERFIL = {
 
 // ─── Estado inicial ───────────────────────────────────────────────────────────────────────────────────────────
 export function emptyRespuestas() {
-  return { objetivo: null, semana: null, clases: {}, caminata: {}, minutos: null, evitar: { espalda: false } }
+  return { objetivo: null, dias: CANTIDAD_DEFAULT, semana: null, clases: {}, caminata: {}, minutos: null, prioridades: [], evitar: { espalda: false } }
 }
 
 // ─── Preguntas (una por pantalla) ────────────────────────────────────────────────────────────────────────────
 export const STEP_TEXT = {
   objetivo: { title: '¿Qué querés lograr?', subtitle: 'Elegí una opción' },
+  dias:     { title: '¿Cuántos días por semana podés entrenar?', subtitle: 'Cuentan gimnasio, running y clases' },
   semana:   { title: '¿Qué querés hacer cada día?', subtitle: 'Te sugerimos una semana: cambiá lo que quieras' },
   minutos:  { title: '¿Cuánto dura tu sesión de gimnasio?', subtitle: 'En minutos' },
+  // "zona" está en TERMINOS_PROHIBIDOS (utils/correr/textos.js): en pantalla se dice "parte del cuerpo".
+  prioridades: { title: '¿Querés enfocarte en alguna parte del cuerpo?', subtitle: 'Elegí hasta 2' },
   evitar:   { title: '¿Algo que quieras evitar?', subtitle: 'Opcional' },
 }
-const STEPS = ['objetivo', 'semana', 'minutos', 'evitar']
+const STEPS = ['objetivo', 'dias', 'semana', 'minutos', 'prioridades', 'evitar']
 export const planSteps = () => STEPS
 
 // ─── Semana sugerida ─────────────────────────────────────────────────────────────────────────────────────────
-// La sugerida para el objetivo (4 sesiones + un Extra, todos los días posibles).
-export const semanaSugerida = (objetivo) => propuestaSemana(objetivo)
+// La sugerida para el objetivo y la cantidad de días (REPARTO de propuesta.js, todos los días posibles).
+export const semanaSugerida = (objetivo, dias = CANTIDAD_DEFAULT) => propuestaSemana(objetivo, dias)
 
 const mismoMapa = (a, b) => {
   const ka = Object.keys(a ?? {}).filter(k => a[k] != null && a[k] !== false)
@@ -87,10 +121,10 @@ const mismoMapa = (a, b) => {
   return ka.length === kb.length && ka.every(k => a[k] === b?.[k])
 }
 
-// ¿La semana es exactamente la sugerida para ese objetivo (sin tocar a mano)?
-export function esSemanaSugerida(r, objetivo = r?.objetivo) {
+// ¿La semana es exactamente la sugerida para ese objetivo y esa cantidad de días (sin tocar a mano)?
+export function esSemanaSugerida(r, objetivo = r?.objetivo, dias = diasDe(r)) {
   if (!r?.semana || !objetivo) return false
-  const s = semanaSugerida(objetivo)
+  const s = semanaSugerida(objetivo, dias)
   return DIA_KEYS.every(d => r.semana[d] === s.semana[d]) && mismoMapa(r.caminata, s.caminata) && mismoMapa(r.clases, {})
 }
 
@@ -101,9 +135,16 @@ export function elegirObjetivo(r, objetivo) {
   return reSugerir ? { objetivo, ...usarSemanaSugerida({ ...r, objetivo }) } : { objetivo }
 }
 
+// Lo mismo al elegir la cantidad de días.
+export function elegirDias(r, dias) {
+  if (!r?.objetivo) return { dias }
+  const reSugerir = !r?.semana || esSemanaSugerida(r)
+  return reSugerir ? { dias, ...usarSemanaSugerida({ ...r, dias }) } : { dias }
+}
+
 // "Usar la semana sugerida": semana y caminata sugeridas, sin clases.
 export function usarSemanaSugerida(r) {
-  const { semana, caminata } = semanaSugerida(r?.objetivo)
+  const { semana, caminata } = semanaSugerida(r?.objetivo, diasDe(r))
   return { semana, caminata, clases: {} }
 }
 
@@ -130,6 +171,10 @@ export function validateStep(step, r) {
   switch (step) {
     case 'objetivo':
       return OBJETIVOS.some(o => o.key === r?.objetivo) ? null : 'Elegí qué querés lograr.'
+    case 'dias':
+      return esCantidadValida(r?.dias) ? null : 'Elegí cuántos días podés entrenar.'
+    case 'prioridades':
+      return null
     case 'semana': {
       const s = r?.semana
       if (!s || DIA_KEYS.some(d => !ACTIVIDAD_KEYS.includes(s[d]))) return 'Elegí qué hacer cada día.'
@@ -200,6 +245,8 @@ export function convertirV1(v) {
     clases,
     caminata,
     minutos: MINUTOS.includes(v?.minutosPorSesion) ? v.minutosPorSesion : null,
+    dias: diasDeSemana(semana) ?? CANTIDAD_DEFAULT,
+    prioridades: [],
     evitar: { espalda: v?.lesiones?.tiene !== false && mencionaEspalda(v?.lesiones?.detalle) },
   }
 }
@@ -224,6 +271,8 @@ export function normalizeRespuestas(entrada) {
     clases,
     caminata,
     minutos: MINUTOS.includes(r.minutos) ? r.minutos : null,
+    dias: diasDe({ dias: r.dias, semana }),
+    prioridades: normalizePrioridades(r.prioridades),
     evitar: { espalda: r.evitar?.espalda === true },
   }
 }
@@ -258,6 +307,8 @@ export function initialRespuestas(saved) {
     clases: { ...(base.clases ?? {}) },
     caminata: { ...(base.caminata ?? {}) },
     minutos: base.minutos ?? null,
+    dias: diasDe(base),
+    prioridades: normalizePrioridades(base.prioridades),
     evitar: { espalda: base.evitar?.espalda === true },
   }
   if (r.objetivo && !r.semana) Object.assign(r, usarSemanaSugerida(r))
@@ -294,13 +345,20 @@ export function writePlanCache(uid, plan, storage = globalThis.localStorage) {
 }
 
 // ─── Resumen para "Revisá tus respuestas" ────────────────────────────────────────────────────────────────────
-export const REVIEW_LABEL = { objetivo: 'Objetivo', semana: 'Tu semana', minutos: 'Sesión de gimnasio', evitar: 'Evitar' }
+export const REVIEW_LABEL = {
+  objetivo: 'Objetivo', dias: 'Días por semana', semana: 'Tu semana', minutos: 'Sesión de gimnasio', prioridades: 'Enfoque', evitar: 'Evitar',
+}
 export const ESPALDA_LABEL = 'Peso en la espalda baja'
 
 // Texto corto de una respuesta (un paso) para la revisión. nunca: nombres de los ejercicios que no hace.
 export function stepSummary(step, r, { nunca = [] } = {}) {
   switch (step) {
     case 'objetivo': return objetivoLabel(r?.objetivo) ?? '—'
+    case 'dias': return esCantidadValida(r?.dias) ? r.dias + (r.dias === 1 ? ' día' : ' días') + ' por semana' : '—'
+    case 'prioridades': {
+      const z = normalizePrioridades(r?.prioridades)
+      return z.length ? z.map(zonaLabel).join(' · ') : TODO_EL_CUERPO
+    }
     case 'semana': return DIAS
       .filter(d => r?.semana?.[d.key] && r.semana[d.key] !== 'descanso')
       .map(d => {

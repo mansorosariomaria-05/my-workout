@@ -4,10 +4,11 @@ import { exercises, canonicalExerciseId } from '../../data/exercises'
 import {
   OBJETIVOS, DIAS, MINUTOS, ACTIVIDADES, CLASES, CLASE_OTRA, CLASE_TEXTO_MAX, STEP_TEXT, REVIEW_LABEL, ESPALDA_LABEL,
   planSteps, validateStep, validateRespuestas, stepSummary, elegirObjetivo, usarSemanaSugerida, esSemanaSugerida,
-  elegirActividad, avisoGimnasiosSeguidos,
+  elegirActividad, avisoGimnasiosSeguidos, CANTIDADES_DIAS, elegirDias, ZONAS_OPCIONES, TODO_EL_CUERPO, elegirZona,
+  elegirTodoElCuerpo, PRIORIDADES_MAX,
 } from '../../utils/planAnswers'
 
-// Cuestionario del plan (4 preguntas): una por pantalla (mismo diseño, barra de progreso y botón volver que
+// Cuestionario del plan (6 preguntas): una por pantalla (mismo diseño, barra de progreso y botón volver que
 // BasicDataWizard) y al final "Revisá tus respuestas", donde recién se guarda. Lógica y validaciones:
 // utils/planAnswers.js; semana sugerida: utils/weekPlan/propuesta.js.
 //
@@ -173,12 +174,31 @@ export default function PlanWizard({ initial, startStep = null, onChange, onSave
           ))}
         </div>
       )
+      case 'dias': return (
+        <div className="grid grid-cols-4 gap-2">
+          {CANTIDADES_DIAS.map(n => <Chip key={n} selected={r.dias === n} onClick={() => update(elegirDias(r, n))}>{n}</Chip>)}
+        </div>
+      )
       case 'semana': return renderSemana()
       case 'minutos': return (
         <div className="grid grid-cols-3 gap-2">
           {MINUTOS.map(m => <Chip key={m} selected={r.minutos === m} onClick={() => update({ minutos: m })}>{m} min</Chip>)}
         </div>
       )
+      case 'prioridades': {
+        const elegidas = r.prioridades ?? []
+        return (
+          <div className="space-y-3">
+            <Option selected={!elegidas.length} onClick={() => update(elegirTodoElCuerpo())}>{TODO_EL_CUERPO}</Option>
+            <div className="grid grid-cols-2 gap-2">
+              {ZONAS_OPCIONES.map(z => (
+                <Chip key={z.key} selected={elegidas.includes(z.key)} onClick={() => update(elegirZona(r, z.key))}>{z.label}</Chip>
+              ))}
+            </div>
+            {elegidas.length >= PRIORIDADES_MAX && <p className="text-app-muted text-xs">Elegiste {PRIORIDADES_MAX}. Tocá una para cambiarla.</p>}
+          </div>
+        )
+      }
       case 'evitar': return (
         <div className="space-y-4">
           <Option selected={!!r.evitar?.espalda} sub={`Sin ${CARGA_LUMBAR.join(' ni ')}`}

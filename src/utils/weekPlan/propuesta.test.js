@@ -15,16 +15,30 @@ describe('propuestaSemana', () => {
     expect(propuestaSemana('fuerza')).toEqual(propuestaSemana('fuerza', 4))
   })
 
-  for (const objetivo of Object.keys(REPARTO)) {
-    for (const n of [2, 3, 4, 5, 6]) {
-      it(`${objetivo} con ${n}: reparto, largo el sábado, un Extra y gimnasios separados`, () => {
-        const [G, C] = REPARTO[objetivo][n]
+  // Tabla del cuestionario: [G, C] por objetivo y cantidad de días (7 = la fila de 6 + un Extra).
+  const TABLA = {
+    musculo:     [[1, 0], [2, 0], [3, 0], [3, 1], [4, 1], [4, 2], [4, 2]],
+    resistencia: [[0, 1], [1, 1], [1, 2], [2, 2], [2, 3], [2, 4], [2, 4]],
+    fuerza:      [[1, 0], [1, 1], [2, 1], [2, 2], [3, 2], [4, 2], [4, 2]],
+    grasa:       [[1, 0], [2, 0], [2, 1], [3, 1], [3, 2], [4, 2], [4, 2]],
+    salud:       [[1, 0], [2, 0], [2, 1], [2, 2], [3, 2], [3, 3], [3, 3]],
+  }
+
+  for (const objetivo of Object.keys(TABLA)) {
+    for (let n = 1; n <= 7; n++) {
+      it(`${objetivo} con ${n}: reparto de la tabla, Extra solo con 2+ libres o con 7, y al menos 1 Descanso con 1 a 6`, () => {
+        const [G, C] = TABLA[objetivo][n - 1]
+        expect(repartoSesiones(objetivo, n)).toEqual({ gimnasio: G, cardio: C })
         const { semana, caminata } = propuestaSemana(objetivo, n)
         expect(cuenta(semana, 'gimnasio')).toBe(G)
         expect(cuenta(semana, 'running_largo')).toBe(C >= 2 ? 1 : 0)
         expect(cuenta(semana, 'running')).toBe(C >= 2 ? C - 1 : C)
-        expect(cuenta(semana, 'extra')).toBe(1)
-        expect(cuenta(semana, 'descanso')).toBe(7 - G - C - 1)
+        const libres = 7 - G - C
+        const extra = n === 7 || libres >= 2 ? 1 : 0
+        expect(cuenta(semana, 'extra')).toBe(extra)
+        expect(cuenta(semana, 'descanso')).toBe(libres - extra)
+        if (n <= 6) expect(cuenta(semana, 'descanso')).toBeGreaterThanOrEqual(1)
+        else expect(cuenta(semana, 'descanso')).toBe(0)
         if (C >= 2) {
           expect(semana.sab).toBe('running_largo')
           if (G <= 3) expect(semana.vie).not.toBe('gimnasio') // nunca el día antes del largo
@@ -37,15 +51,15 @@ describe('propuestaSemana', () => {
     }
   }
 
-  it('reparto de la tabla y casos borde', () => {
-    expect(repartoSesiones('musculo', 3)).toEqual({ gimnasio: 3, cardio: 0 })
-    expect(repartoSesiones('resistencia', 6)).toEqual({ gimnasio: 2, cardio: 4 })
-    expect(repartoSesiones('fuerza', 9)).toEqual({ gimnasio: 3, cardio: 3 })
-    expect(repartoSesiones('fuerza', 1)).toEqual({ gimnasio: 1, cardio: 0 })
-    expect(repartoSesiones('resistencia', 1)).toEqual({ gimnasio: 0, cardio: 1 })
-    expect(repartoSesiones('fuerza', 0)).toEqual({ gimnasio: 0, cardio: 0 })
+  it('REPARTO coincide con la tabla (1 a 6)', () => {
+    for (const o of Object.keys(TABLA)) for (let n = 1; n <= 6; n++) expect(REPARTO[o][n]).toEqual(TABLA[o][n - 1])
   })
 
+  it('casos borde del reparto', () => {
+    expect(repartoSesiones('fuerza', 9)).toEqual({ gimnasio: 4, cardio: 2 }) // más de 7: la fila de 6
+    expect(repartoSesiones('fuerza', 0)).toEqual({ gimnasio: 0, cardio: 0 })
+    expect(repartoSesiones('otro', 4)).toEqual({ gimnasio: 2, cardio: 2 }) // objetivo desconocido: salud
+  })
   it('con C = 1, el cardio es Running (no largo)', () => {
     const { semana } = propuestaSemana('grasa', 3)
     expect(cuenta(semana, 'running')).toBe(1)
@@ -75,10 +89,10 @@ describe('propuestaSemana', () => {
     expect(semana.sab).toBe('descanso')
   })
 
-  it('más sesiones que días posibles: usa todos esos días', () => {
+  it('más sesiones que días posibles: usa todos esos días (con la fila de esa cantidad)', () => {
     const { semana } = propuestaSemana('fuerza', 6, ['lun', 'mie'])
-    expect(semana.lun).toBe('gimnasio')
-    expect(semana.mie).toBe('gimnasio')
+    expect(semana.lun).toBe('gimnasio') // fuerza con 2: 1 Gimnasio + 1 Running
+    expect(semana.mie).toBe('running')
     expect(cuenta(semana, 'descanso')).toBe(5)
   })
 

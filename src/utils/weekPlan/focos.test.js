@@ -39,7 +39,7 @@ describe('focos', () => {
     ])
     for (const k of ['FA', 'FB']) expect(nombreFoco(k)).toMatch(/\S/)
     expect(FOCOS.S1.soloArriba && FOCOS.S2.soloArriba).toBe(true)
-    expect(ORDEN_FOCOS).toEqual(['A', 'B', 'C', 'D', 'S1', 'S2', 'FA', 'FB'])
+    expect(ORDEN_FOCOS).toEqual(['A', 'B', 'C', 'D', 'S1', 'S2', 'FA', 'FAP', 'FB'])
   })
   it('cada composición respeta su foco', () => {
     const r = (k, v = 0) => resumirSesion({ ids: composicionFoco(k, v) })

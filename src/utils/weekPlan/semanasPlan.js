@@ -352,7 +352,7 @@ export function rangoSemana(lunes) {
 
 // Qué trabajan las piernas en la sesión (tarjeta del día): Cadera, Rodilla, Liviano o Solo tren superior. Rutinas
 // viejas guardadas (con plantilla): cadera_traccion → Cadera, rodilla_empuje → Rodilla, las suaves → Liviano.
-const ETIQUETA_FOCO = { A: 'Cadera', C: 'Cadera', FA: 'Cadera', B: 'Rodilla', FB: 'Rodilla', D: 'Liviano', S1: 'Solo tren superior', S2: 'Solo tren superior' }
+const ETIQUETA_FOCO = { A: 'Cadera', C: 'Cadera', FA: 'Cadera', FAP: 'Cadera', B: 'Rodilla', FB: 'Rodilla', D: 'Liviano', S1: 'Solo tren superior', S2: 'Solo tren superior' }
 const ETIQUETA_PLANTILLA_VIEJA = { cadera_traccion: 'Cadera', rodilla_empuje: 'Rodilla' }
 export function etiquetaFoco(rutina) {
   if (!rutina) return null

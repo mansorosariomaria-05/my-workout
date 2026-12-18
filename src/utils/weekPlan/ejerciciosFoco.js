@@ -13,7 +13,7 @@ import { EJERCICIOS_POR_MINUTOS } from '../correr/textos.js'
 import { FOCOS, nombreFoco, composicionFoco } from './focos.js'
 import { auditarSemana } from './auditor.js'
 import {
-  ZONAS, MAYORES, MENORES, ARRIBA, grupoDe, patronPiernas, tipoArriba, pesado, resumirSesion, SERIES_PLAN,
+  ZONAS, MAYORES, MENORES, ARRIBA, grupoDe, patronPiernas, tipoArriba, pesado, resumirSesion, zonaEn, SERIES_PLAN,
 } from './musculos.js'
 
 const POR_ID = new Map(CATALOG.map(e => [e.id, e]))
@@ -117,6 +117,21 @@ export const HUECOS_FOCO = {
       h('arriba', 'ar2', ['empuje_vertical'], { muscles: ['Hombros'] }),
     ],
   },
+  FAP: {
+    abajo: [
+      h('abajo', 'ab1', ['empuje_cadera', 'bisagra'], { principal: true, muscles: ['Glúteos'] }),
+      h('abajo', 'ab2', ['sentadilla', 'zancada', 'extension_rodilla', 'curl_femoral']),
+      h('abajo', 'ab3', ['curl_femoral', 'abduccion', 'aduccion']),
+    ],
+    arriba: [
+      h('arriba', 'ar1', ['traccion_horizontal'], { principal: true }),
+      h('arriba', 'ar2', ['empuje_horizontal'], { principal: true, muscles: ['Pecho'] }),
+      h('arriba', 'ar3', ['deltoides_posterior', 'elevacion_lateral'], { muscles: ['Hombros'] }),
+    ],
+    recorte: ['ab1', 'ar1', 'ar2', 'ar3', 'ab2', 'ab3', 'co1'],
+    orden: ['ab1', 'ar3', 'ar1', 'ar2', 'ab2', 'ab3', 'co1'],
+    pares: [['ab1', 'ar3'], ['ar1', 'ar2'], ['ab3', 'co1']], // la versión corta (dos pares) conserva los cuatro imprescindibles
+  },
   FB: {
     abajo: [
       h('abajo', 'ab1', ['sentadilla', 'zancada'], { principal: true, muscles: ['Cuádriceps'] }),
@@ -137,18 +152,19 @@ const ORDEN_RECORTE = ['ab1', 'ar1', 'ar2', 'ab2', 'ab3', 'co1', 'co2']
 // Pares (superseries): abajo 1 ↔ arriba 1 · abajo 2 ↔ arriba 2 · abajo 3 ↔ complemento; solo arriba, de a dos.
 const PARES_FOCO = [['ab1', 'ar1'], ['ab2', 'ar2'], ['ab3', 'co1']]
 const PARES_SOLO = [['s1', 's2'], ['s3', 's4'], ['s5', 's6']]
+const paresDe = (def) => (def.solo ? PARES_SOLO : def.pares ?? PARES_FOCO)
 
 // Huecos de la sesión, en el orden de los pares, recortados a la cantidad (los saltos ocupan un lugar).
-export function huecosSesion(foco, { minutos = 60, semanaConRunning = false } = {}) {
+export function huecosSesion(foco, { minutos = 60, semanaConRunning = false, sinSaltos = false } = {}) {
   const def = HUECOS_FOCO[foco]
   if (!def) return null
   const n = cantidadFoco(minutos)
-  const saltos = !!def.saltos && semanaConRunning
+  const saltos = !!def.saltos && semanaConRunning && !sinSaltos
   const cupo = n - (saltos ? 1 : 0)
   if (def.solo) return [...(saltos ? [SALTO] : []), ...def.solo.slice(0, cupo)]
   const todos = [...def.abajo, ...def.arriba, COMPLEMENTO(1), COMPLEMENTO(2)]
-  const quedan = new Set(ORDEN_RECORTE.slice(0, cupo))
-  const orden = ['ab1', 'ar1', 'ab2', 'ar2', 'ab3', 'co1', 'co2']
+  const quedan = new Set((def.recorte ?? ORDEN_RECORTE).slice(0, cupo))
+  const orden = def.orden ?? ['ab1', 'ar1', 'ab2', 'ar2', 'ab3', 'co1', 'co2']
   return [...(saltos ? [SALTO] : []), ...orden.filter(c => quedan.has(c)).map(c => todos.find(x => x.clave === c))]
 }
 
@@ -211,10 +227,10 @@ const esMaquinas = (k) => k.endsWith('·M')
 //     bloque, avisos }
 export function elegirEjerciciosFoco({
   foco, extras = [], extrasIds = [], principal = null, variante = 0, minutos = 60, prioridades = [], evitarEspalda = false,
-  neverIds = null, conMaquinas = false, semanaConRunning = false, workouts = [], bloque = null, lunes = null,
+  neverIds = null, conMaquinas = false, semanaConRunning = false, sinSaltos = false, workouts = [], bloque = null, lunes = null,
   usadosEnLaSemana = [], intento = 0, preferir = [], proteger = [], principalesFijos = null,
 } = {}) {
-  const huecos = huecosSesion(foco, { minutos, semanaConRunning })
+  const huecos = huecosSesion(foco, { minutos, semanaConRunning, sinSaltos })
   if (!huecos) return null
   const adm = admitidosFoco(foco, variante)
   const excluidos = excludedIds(neverIds, evitarEspalda) ?? new Set()
@@ -271,7 +287,7 @@ export function elegirEjerciciosFoco({
   const elegido = new Map() // clave de hueco → ejercicio
   const sesionIds = () => new Set([...elegido.values()].map(e => e.id))
   const patronesAbajo = () => new Set([...elegido.entries()].filter(([c]) => c.startsWith('ab')).map(([, e]) => e.pattern))
-  const companero = (c) => { const p = PARES_FOCO.find(x => x.includes(c)) ?? PARES_SOLO.find(x => x.includes(c)); return p ? elegido.get(p[0] === c ? p[1] : p[0]) : null }
+  const companero = (c) => { const p = paresDe(HUECOS_FOCO[foco]).find(x => x.includes(c)); return p ? elegido.get(p[0] === c ? p[1] : p[0]) : null }
   const libre = (e) => !usados.has(e.id) && !sesionIds().has(e.id)
 
   const candidatos = (hueco, { evitarAnteriores = false } = {}) => {
@@ -375,21 +391,25 @@ export function elegirEjerciciosFoco({
   }
 
   // Extras de prioridad: reemplazan al complemento, si no a un accesorio de arriba, si no a uno de abajo; el
-  // reemplazo tiene que dejar la sesión con abajo y arriba, con tracción si el foco la lleva y tracción ≥ empuje.
-  const musculoPista = new Map(extrasIds.map(id => byId(id)).filter(Boolean).map(e => [Object.keys(ZONAS).find(z => ZONAS[z].grupos.includes(grupoDe(e.muscle))), e.muscle]))
+  // reemplazo tiene que dejar la sesión con abajo y arriba, con tracción si el foco la lleva y tracción ≥ empuje (salvo
+  // la diferencia que asignarFocos ya auditó con este extra: H6 es de la semana, no de la sesión).
+  const enZona = (e, z) => (ZONAS[z]?.grupos ?? []).includes(e.muscle)
+  const auditada = extrasIds.length ? resumirSesion({ ids: [...composicionFoco(foco, variante), ...extrasIds] }) : null
+  const empujeDeMas = auditada ? Math.max(0, auditada.empuje - auditada.traccion) : 0
+  const musculoPista = new Map(extrasIds.map(id => byId(id)).filter(Boolean).map(e => [Object.keys(ZONAS).find(z => enZona(e, z)), e.muscle]))
   const sesionOk = (mapa) => {
     const lista = [...mapa.values()]
     const r = resumirSesion({ ids: lista.map(e => e.id) })
     if (!adm.soloArriba && !r.abajo) return false
     if (!r.arriba) return false
     if (adm.traccion && r.traccion === 0) return false
-    return r.traccion >= r.empuje
+    return r.empuje - r.traccion <= empujeDeMas
   }
   // La pista (extrasIds de asignarFocos) es el músculo que asignarFocos ya auditó: se admite aunque no sea del foco.
-  const opcionesZona = (musculos, pista = null) => CATALOG.filter(e => isStrengthExercise(e) && musculos.includes(grupoDe(e.muscle)) && e.pattern !== 'salto' &&
+  const opcionesZona = (musculos, pista = null) => CATALOG.filter(e => isStrengthExercise(e) && musculos.includes(e.muscle) && e.pattern !== 'salto' &&
     admitido(e, pista) && libre(e) && !e.cargaEspaldaBaja)
   for (const z of extras) {
-    const yaEsta = [...elegido.values()].some(e => (ZONAS[z]?.grupos ?? []).includes(grupoDe(e.muscle)))
+    const yaEsta = [...elegido.values()].some(e => enZona(e, z))
     if (yaEsta) continue // la zona ya está en la sesión (por ejemplo, la guardada en el bloque)
     const pista = musculoPista.get(z)
     let opciones = pista ? opcionesZona([pista], pista) : []
@@ -430,7 +450,7 @@ export function elegirEjerciciosFoco({
   const series = {}
   for (const [c, e] of elegido) {
     const principalAbajo = c === 'ab1' && huecos.find(x => x.clave === c)?.principal
-    series[e.id] = larga && (principalAbajo || prioritarios.has(grupoDe(e.muscle))) && e.tipo !== 'pliometria' ? SERIES_LARGA : SERIES_BASE
+    series[e.id] = larga && (principalAbajo || prioritarios.has(e.muscle)) && e.tipo !== 'pliometria' ? SERIES_LARGA : SERIES_BASE
   }
   const sumar = (tipo) => [...elegido.values()].filter(e => (tipo === 'empuje' ? tipoArriba(e) === 'empuje' : tipoArriba(e)?.startsWith('traccion'))).reduce((a, e) => a + series[e.id], 0)
   for (const e of [...elegido.values()].filter(x => tipoArriba(x)?.startsWith('traccion'))) {
@@ -441,7 +461,7 @@ export function elegirEjerciciosFoco({
 
   // Pares y orden: saltos sueltos al principio; los pares en orden; los sueltos después.
   const def = HUECOS_FOCO[foco]
-  const planPares = def.solo ? PARES_SOLO : PARES_FOCO
+  const planPares = paresDe(def)
   const pares = []
   const enPar = new Set()
   for (const [x, y] of planPares) {
@@ -491,16 +511,20 @@ export function elegirEjerciciosSemana({
   const idsHechos = (hechos ?? []).flatMap(h => (Array.isArray(h?.sesiones) ? h.sesiones : [h]))
     .flatMap(w => (w?.exercises ?? []).map(e => e.exerciseId).filter(Boolean))
   const claveDe = (a) => claveFoco(a.foco, a.principal, a.variante, conMaquinas)
+  // Con FAP y sesiones cortas, los saltos ocuparían el lugar del único ejercicio de isquios de la semana (FB).
+  const sinSaltos = plan.some(a => a.foco === 'FAP') && cantidadFoco(minutos) <= 5
+  // Zonas prioritarias que la composición del foco promete: una sesión corta puede dejarlas afuera.
+  const prometidas = (a) => (prioridades ?? []).filter(z => zonaEn(z, resumirSesion({ ids: composicionFoco(a.foco, a.variante ?? 0) })))
 
-  const armar = (intentos, preferir = [], proteger = []) => {
+  const armar = (intentos, preferir = [], proteger = [], cumplir = false) => {
     let b = bloqueSemana
     const reservados = new Set(plan.flatMap(a => b?.ejercicios?.[claveDe(a)]?.ids ?? []))
     const usados = [...idsHechos]
     const sesiones = plan.map((a, i) => {
       const propio = new Set(b?.ejercicios?.[claveDe(a)]?.ids ?? [])
       const r = elegirEjerciciosFoco({
-        foco: a.foco, extras: a.extras ?? [], extrasIds: a.extrasIds ?? [], principal: a.principal, variante: a.variante ?? 0,
-        minutos, prioridades, evitarEspalda, conMaquinas, semanaConRunning, workouts, bloque: b, lunes,
+        foco: a.foco, extras: [...new Set([...(a.extras ?? []), ...(cumplir ? prometidas(a) : [])])], extrasIds: a.extrasIds ?? [], principal: a.principal, variante: a.variante ?? 0,
+        minutos, prioridades, evitarEspalda, conMaquinas, semanaConRunning, sinSaltos, workouts, bloque: b, lunes,
         // Reservar también las versiones básicas de otros días para no repetir al alternar equipo.
         neverIds: [...(neverIds ?? []), ...basicas.filter(x => x.fecha !== a.fecha).flatMap(x => x.ids)],
         usadosEnLaSemana: [...usados, ...[...reservados].filter(id => !propio.has(id))], intento: intentos[i] ?? 0, preferir, proteger,
@@ -531,6 +555,12 @@ export function elegirEjerciciosSemana({
     ultimo = armar(intentos, [...faltan], vuelta >= 2 ? [...faltan] : [])
     if (ultimo.auditoria.duras.length < mejor.auditoria.duras.length) mejor = ultimo
   }
+  // Sigue faltando una prioridad: se suma en los días cuyo foco la lleva (los minutos la dejaron afuera).
+  for (let vuelta = 0; vuelta < 3 && mejor.auditoria.duras.some(x => x.codigo === 'H5'); vuelta++) {
+    ultimo = armar(plan.map(() => 0), [...faltan], vuelta ? [...faltan] : [], true)
+    faltantes(ultimo.auditoria).forEach(m => faltan.add(m))
+    if (ultimo.auditoria.duras.length < mejor.auditoria.duras.length) mejor = ultimo
+  }
   return { ...mejor, avisos: mejor.sesiones.flatMap(s => s.avisos.map(t => `${s.fecha}: ${t}`)) }
 }
 
@@ -539,7 +569,7 @@ function faltantes(auditoria) {
   const out = new Set()
   for (const x of auditoria.duras) {
     if (x.codigo === 'H4') { const m = MAYORES.find(y => x.detalle.startsWith(y)); if (m) out.add(m) }
-    if (x.codigo === 'H5') { const z = Object.values(ZONAS).find(y => x.detalle.startsWith(y.label)); for (const g of z?.grupos ?? []) out.add(g) }
+    if (x.codigo === 'H5') { const z = Object.values(ZONAS).find(y => x.detalle.startsWith(y.label)); for (const g of z?.grupos ?? []) out.add(grupoDe(g)) }
   }
   return [...out]
 }

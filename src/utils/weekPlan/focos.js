@@ -49,13 +49,20 @@ export const FOCOS = {
     descripcion: 'Cuerpo completo: cadera pesado y rodilla liviano; arriba tracción (principal) + empuje de hombros.',
     composiciones: [['glut_01', 'cua_07', 'esp_04', 'hom_01']],
   },
+  // FA con pecho: solo con prioridad de pecho (FA no lo lleva y sumarle un press dejaría más empuje que tracción). Los
+  // hombros van con un ejercicio que no empuja, así se mantienen H4 y H6.
+  FAP: {
+    key: 'FAP', label: 'Cuerpo completo: cadera + pecho', nombre: 'Glúteos y Pecho', patron: 'cadera', soloArriba: false,
+    descripcion: 'Cuerpo completo: cadera pesado y rodilla liviano; arriba pecho + remo, y hombros sin empuje.',
+    composiciones: [['glut_01', 'cua_07', 'esp_04', 'pec_02', 'hom_02']],
+  },
   FB: {
     key: 'FB', label: 'Cuerpo completo: rodilla + empuje', nombre: null, patron: 'rodilla', soloArriba: false,
     descripcion: 'Cuerpo completo: rodilla pesado y cadera liviano; arriba empuje de pecho (principal) + una tracción.',
     composiciones: [['cua_09', 'isq_04', 'pec_01', 'esp_03']], // FA lleva los hombros (H4) y FB el pecho: sin H2 si van seguidos
   },
 }
-export const ORDEN_FOCOS = ['A', 'B', 'C', 'D', 'S1', 'S2', 'FA', 'FB']
+export const ORDEN_FOCOS = ['A', 'B', 'C', 'D', 'S1', 'S2', 'FA', 'FAP', 'FB']
 const ordenDe = (k) => ORDEN_FOCOS.indexOf(k)
 // Livianos para pegar al running largo (preferencia): sin piernas pesadas.
 export const FOCOS_LIVIANOS = ['D', 'S1', 'S2']
@@ -186,6 +193,15 @@ export function asignarFocos({ dias = [], hechos = [], diaAnterior = null, diaSi
       if (r && (!mejor || comparar(r.score, mejor.score) < 0)) mejor = r
     }
     if (mejor) return mejor
+    // Prioridad de pecho con cuerpo completo: FA con pecho (FAP) en lugar de FA.
+    if (zonas.includes('pecho')) {
+      for (const f of faltantesPosibles.values()) {
+        if (!f.includes('FA')) continue
+        const r = intentar(fechasPlan, f.map(k => (k === 'FA' ? 'FAP' : k)))
+        if (r && (!mejor || comparar(r.score, mejor.score) < 0)) mejor = r
+      }
+      if (mejor) return mejor
+    }
     // Con 1 día: si el cuerpo completo de esta semana no entra, el otro (FA ↔ FB) antes que reemplazar.
     if (totalAca === 1 && fechasPlan.length === 1) {
       const otro = intentar(fechasPlan, [lista[0] === 'FA' ? 'FB' : 'FA'])
@@ -308,6 +324,12 @@ function buscar({ semana, hechos, hechosPorFecha, fechasPlan, lista, zonas, diaA
         ...sinZona.flatMap(a => pool.map(id => [[a, id]])),
         ...combinaciones(sinZona, 2).flatMap(([a, b]) => pool.flatMap(x => pool.filter(y => y !== x).map(y => [[a, x], [b, y]]))),
       ]
+      // Primero las que no dejan una sesión con más empuje que tracción.
+      const desbalance = (grupo) => grupo.filter(([a, id]) => {
+        const r = resumenPlan(a.fecha, a.foco, a.variante, [...a.extrasIds, id]).resumen
+        return r.empuje > r.traccion
+      }).length
+      opciones.sort((x, y) => desbalance(x) - desbalance(y))
       let ok = false
       for (const grupo of opciones) {
         const prueba = asig.map(a => {

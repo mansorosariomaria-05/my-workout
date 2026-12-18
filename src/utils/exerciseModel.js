@@ -2,7 +2,7 @@
 // (exerciseMetadata.js). Funciones puras: no modifican el ejercicio ni lo que está guardado en Firestore.
 // Todavía no lo usa ninguna regla del motor. Ver LOGICA_TECNICA.md, "Biblioteca: modelo de clasificación".
 import { canonicalExerciseId, exercises, indicePorNombre } from '../data/exercises.js'
-import { EXERCISE_METADATA } from '../data/exerciseMetadata.js'
+import { EXERCISE_METADATA, MUSCULOS } from '../data/exerciseMetadata.js'
 import { EXERCISE_TIPOS, getExerciseTipo } from './exerciseTipo.js'
 
 // Patrones anatómicos y su región. El agrupamiento funcional del motor (`pattern` + PATRON_PIERNAS) es otra cosa.
@@ -56,6 +56,18 @@ export const FAMILIAS = [
   'estabilidad_suelo', 'plancha_frontal', 'antirrotacion', 'carga_transportada', 'salto_bilateral',
   'salto_unilateral', 'movilidad_cadera', 'movilidad_tobillo', 'movilidad_columna_toracica', 'movilidad_columna',
   'movilidad_hombro',
+]
+
+export const REGIONES = ['inferior', 'superior', 'core', 'cuerpo_completo', 'movilidad']
+
+// Formas de progresar un ejercicio. palanca: alargar el brazo de palanca; altura: del cajón, del apoyo o del salto.
+export const VIAS_PROGRESION = [
+  'carga', 'repeticiones', 'tiempo', 'rango', 'tempo', 'unilateral', 'palanca', 'inestabilidad', 'altura',
+]
+// Qué se incrementa. peso_corporal: la resistencia es el propio cuerpo (la vía 'carga' sería un lastre).
+// sin_carga: no se le agrega resistencia (saltos y movilidad).
+export const CARGAS = [
+  'barra', 'mancuerna', 'kettlebell', 'maquina_polea', 'banda', 'tobillera', 'peso_corporal', 'sin_carga',
 ]
 
 export const CONFIANZAS = ['alto', 'medio', 'heuristica', 'pendiente']
@@ -140,3 +152,65 @@ export function mismaFamilia(entrada) {
   if (!c.datos) return []
   return exercises.filter(e => e.id !== c.id && EXERCISE_METADATA[e.id]?.familia === c.datos.familia).map(e => e.id)
 }
+
+// ─── Alternativas ────────────────────────────────────────────────────────────────────────────────────────
+// Patrones entre los que un ejercicio puede reemplazar a otro. Uno puede estar en más de un grupo. Heurística.
+const PATRONES_COMPATIBLES = [
+  ['extension_cadera', 'bisagra_cadera'],
+  ['sentadilla', 'zancada_unilateral', 'extension_rodilla'],
+  ['empuje_horizontal', 'aduccion_horizontal_hombro'],
+  ['empuje_vertical', 'abduccion_hombro'],
+  ['traccion_horizontal', 'traccion_vertical'],
+  ['traccion_horizontal', 'abduccion_horizontal_hombro'],
+  ['core_flexion', 'core_rotacion'],
+  ['core_antiextension', 'core_antirrotacion', 'core_estabilizacion_lateral', 'carga_transportada'],
+  ['salto_reactivo', 'salto_vertical', 'salto_lateral', 'salto_horizontal'],
+]
+export const patronesCompatibles = (a, b) => a === b || PATRONES_COMPATIBLES.some(g => g.includes(a) && g.includes(b))
+
+// Una porción cuenta como su músculo: el press inclinado y el de banca comparten el pectoral mayor.
+const MUSCULO_ENTERO = { pectoral_mayor_clavicular: 'pectoral_mayor', aductor_mayor: 'aductores' }
+const entero = (m) => MUSCULO_ENTERO[m] ?? m
+const principalesDe = (datos) => new Set((datos.movilidad ? datos.movilidad.estira : datos.principales).map(entero))
+
+// Por qué un ejercicio del catálogo NO es una alternativa coherente de otro ([] = lo es):
+// 'mismo' | 'tipo' | 'musculo' (ningún principal en común) | 'patron'.
+export function problemasAlternativa(id, altId) {
+  if (id === altId) return ['mismo']
+  const [a, b] = [EXERCISE_METADATA[id], EXERCISE_METADATA[altId]]
+  const comunes = principalesDe(b)
+  return [
+    ...(getExerciseTipo(POR_ID.get(id)) !== getExerciseTipo(POR_ID.get(altId)) ? ['tipo'] : []),
+    ...([...principalesDe(a)].some(m => comunes.has(m)) ? [] : ['musculo']),
+    ...(patronesCompatibles(a.patron, b.patron) ? [] : ['patron']),
+  ]
+}
+
+const DE_BARRA = ['barra_discos', 'barra_z', 'landmine']
+const DE_MAQUINA = ['maquina', 'polea']
+const necesita = (equipo, elementos) => equipo.every(opcion => opcion.some(x => elementos.includes(x)))
+const NIVELES = ['baja', 'media', 'alta']
+
+// Alternativas de un ejercicio, de la más cercana a la menos: [{ id, cambiaEquipo, equipo, estabilidad }].
+//   cambiaEquipo  true si ninguna de sus opciones de equipo coincide con una del original
+//   equipo        'igual' | 'sin_equipo' | 'sin_maquina' | 'sin_barra' | 'otro'
+//   estabilidad   'mas' | 'menos' | 'igual' que el original; null en movilidad
+// [] si no tiene una coherente o si el ejercicio no está en el catálogo.
+export function alternativasDe(entrada) {
+  const { datos } = clasificarEjercicio(entrada)
+  return (datos?.alternativasIds ?? []).map(id => {
+    const alt = EXERCISE_METADATA[id]
+    const clave = (opcion) => [...opcion].sort().join('+')
+    const propias = new Set(datos.equipo.map(clave))
+    const cambiaEquipo = !alt.equipo.some(o => propias.has(clave(o)))
+    const evita = (elementos) => necesita(datos.equipo, elementos) && !necesita(alt.equipo, elementos)
+    const equipo = !cambiaEquipo ? 'igual'
+      : alt.equipo.some(o => o.every(x => x === 'sin_equipo')) ? 'sin_equipo'
+        : evita(DE_MAQUINA) ? 'sin_maquina' : evita(DE_BARRA) ? 'sin_barra' : 'otro'
+    const salto = datos.movilidad ? null : Math.sign(NIVELES.indexOf(alt.estabilidad) - NIVELES.indexOf(datos.estabilidad))
+    return { id, cambiaEquipo, equipo, estabilidad: salto === null ? null : ['menos', 'igual', 'mas'][salto + 1] }
+  })
+}
+
+// Región que corresponde a los principales de unos metadatos: las de sus músculos, sin repetir.
+export const regionesDePrincipales = (datos) => [...new Set((datos.principales ?? []).map(m => MUSCULOS[m].region))]

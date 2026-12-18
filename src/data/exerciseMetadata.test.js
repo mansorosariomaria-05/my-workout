@@ -7,10 +7,12 @@ import {
 import { EXERCISE_METADATA, MUSCULOS } from './exerciseMetadata.js'
 import { EXERCISE_SOURCES } from './exerciseSources.js'
 import {
-  ACCIONES, APOYOS, CONFIANZAS, ELEMENTOS_EQUIPO, ESTADOS_CLASIFICACION, ESTADOS_LISTA, FAMILIAS, LADOS, PATRONES_ANATOMICOS,
-  clasificarEjercicio, estadoLista, faltantesDe, mismaFamilia, sePuedeHacerCon,
+  ACCIONES, APOYOS, CARGAS, CONFIANZAS, ELEMENTOS_EQUIPO, ESTADOS_CLASIFICACION, ESTADOS_LISTA, FAMILIAS, LADOS, PATRONES_ANATOMICOS, REGIONES,
+  VIAS_PROGRESION, alternativasDe, clasificarEjercicio, estadoLista, faltantesDe, mismaFamilia, patronesCompatibles,
+  problemasAlternativa, regionesDePrincipales, sePuedeHacerCon,
 } from '../utils/exerciseModel.js'
 import { PATTERN_REGION } from '../utils/routineGenerator.js'
+import { ABAJO, ARRIBA } from '../utils/weekPlan/musculos.js'
 import { normalizeExerciseEntry, normalizeInProgress, normalizeRoutine } from '../utils/exerciseAliases.js'
 import { getExerciseUnit } from '../utils/exerciseUnit.js'
 import { resolveExerciseTipo } from '../utils/exerciseTipo.js'
@@ -43,6 +45,7 @@ const RENOMBRES = {
 const RESUELTOS = [
   'glut_reverse_frog', 'isq_03', 'cua_06', 'glut_abd_pausa', 'tri_04', 'abs_02', 'abs_05', 'isq_01', 'abd_02',
   'glut_patada_lateral', 'glut_10', 'hom_01', 'hom_03', 'hom_05', 'tri_02', 'glut_08', 'abi_04', 'cor_04', 'mov_01',
+  'obl_02',
 ]
 
 describe('metadatos: cobertura e integridad', () => {
@@ -153,10 +156,103 @@ describe('coherencia con el catálogo', () => {
   })
 })
 
+describe('atributos para las fases siguientes', () => {
+  // Sin una alternativa coherente en el catálogo. Informado en el inventario.
+  const SIN_ALTERNATIVA = ['gem_01', 'gem_06', 'cor_03', 'cor_05', 'mov_07', 'mov_10', 'mov_11']
+
+  it.each(filas)('%s: region válida y coherente con los principales', (_, e, m) => {
+    expect(REGIONES).toContain(m.region)
+    expect(m.region === 'movilidad').toBe(e.tipo === 'movilidad')
+    if (m.region === 'cuerpo_completo') {
+      const todos = { principales: [...m.principales, ...m.secundarios, ...m.estabilizadores] }
+      expect(regionesDePrincipales(todos).sort()).toEqual(['core', 'inferior', 'superior'])
+    } else if (m.region !== 'movilidad') expect(regionesDePrincipales(m)).toContain(m.region)
+  })
+
+  it('region coincide con ABAJO y ARRIBA del motor en todos los que el motor clasifica', () => {
+    const delMotor = (e) => (ABAJO.includes(e.muscle) ? 'inferior' : ARRIBA.includes(e.muscle) ? 'superior' : null)
+    const clasificados = entrenables.filter(([, e]) => delMotor(e))
+    expect(clasificados.length).toBeGreaterThan(70)
+    expect(clasificados.filter(([, e, m]) => m.region !== delMotor(e)).map(([id]) => id)).toEqual([])
+    const resto = entrenables.filter(([, e]) => !delMotor(e))
+    expect(resto.filter(([, , m]) => m.region !== 'core').map(([id]) => id)).toEqual(['cor_05'])
+  })
+
+  it.each(filas)('%s: porLado coherente con lado', (_, e, m) => {
+    expect(typeof m.porLado).toBe('boolean')
+    if (['unilateral', 'asimetrico', 'variable'].includes(m.lado)) expect(m.porLado).toBe(true)
+    if (m.lado === 'bilateral') expect(m.porLado).toBe(false)
+    if (m.lado === 'alternado' || m.movilidad) expect(m.porLado).toBe(e.unilateral)
+    if (e.unilateral) expect(m.porLado).toBe(true)
+    if (/por lado/.test(e.name)) expect(m.porLado).toBe(true)
+  })
+
+  it.each(filas)('%s: progresion válida y coherente con unit y equipo', (_, e, m) => {
+    const { vias, carga, base } = m.progresion
+    expect(vias.length).toBeGreaterThan(0)
+    expect(new Set(vias).size).toBe(vias.length)
+    for (const v of vias) expect(VIAS_PROGRESION).toContain(v)
+    expect(CARGAS).toContain(carga)
+    expect(base).toBe('heuristica')
+    if (e.unit === 'secs') {
+      expect(vias[0]).toBe('tiempo')
+      expect(vias).not.toContain('repeticiones')
+    } else {
+      expect(vias).toContain('repeticiones')
+      expect(vias).not.toContain('tiempo')
+    }
+    const ELEMENTOS = {
+      barra: ['barra_discos', 'barra_z', 'landmine'], mancuerna: ['mancuernas'], kettlebell: ['kettlebell'],
+      maquina_polea: ['maquina', 'polea'], banda: ['banda'], tobillera: ['tobilleras'],
+    }
+    if (ELEMENTOS[carga]) {
+      expect(vias).toContain('carga')
+      expect(m.equipo.flat().some(x => ELEMENTOS[carga].includes(x))).toBe(true)
+    }
+    if (carga === 'sin_carga') expect(vias).not.toContain('carga')
+    if (e.tipo !== 'fuerza') expect(carga).toBe('sin_carga')
+    if (m.porLado) expect(vias.includes('unilateral') && m.lado !== 'asimetrico').toBe(false)
+  })
+
+  it.each(filas)('%s: alternativas del catálogo, distintas, del mismo tipo, con un principal en común y patrón compatible', (id, e, m) => {
+    expect(new Set(m.alternativasIds).size).toBe(m.alternativasIds.length)
+    expect(m.alternativasIds.length).toBeLessThanOrEqual(3)
+    expect(m.alternativasIds.length === 0).toBe(SIN_ALTERNATIVA.includes(id))
+    for (const alt of m.alternativasIds) {
+      expect(EXERCISE_METADATA).toHaveProperty(alt)
+      expect([alt, problemasAlternativa(id, alt)]).toEqual([alt, []])
+    }
+  })
+
+  it('los que no tienen alternativa es porque ningún ejercicio del catálogo cumple las condiciones', () => {
+    for (const id of SIN_ALTERNATIVA) {
+      expect([id, exercises.filter(e => e.id !== id && !problemasAlternativa(id, e.id).length).map(e => e.id)]).toEqual([id, []])
+    }
+  })
+
+  it('problemasAlternativa dice por qué no sirve', () => {
+    expect(problemasAlternativa('pec_01', 'pec_01')).toEqual(['mismo'])
+    expect(problemasAlternativa('pli_01', 'gem_01')).toEqual(['tipo'])
+    expect(problemasAlternativa('cor_05', 'cor_01')).toEqual(['musculo'])
+    expect(problemasAlternativa('pec_01', 'cua_01')).toEqual(['musculo', 'patron'])
+    expect(patronesCompatibles('traccion_horizontal', 'traccion_vertical')).toBe(true)
+    expect(patronesCompatibles('sentadilla', 'bisagra_cadera')).toBe(false)
+  })
+
+  it('alternativasDe indica el cambio de equipo y de estabilidad', () => {
+    expect(alternativasDe({ id: 'isq_06' })[0]).toEqual({ id: 'isq_04', cambiaEquipo: true, equipo: 'sin_maquina', estabilidad: 'mas' })
+    expect(alternativasDe({ id: 'pec_01' }).map(a => a.equipo)).toEqual(['sin_equipo', 'sin_barra', 'sin_barra'])
+    expect(alternativasDe({ id: 'cua_01' })[1]).toEqual({ id: 'cua_09', cambiaEquipo: true, equipo: 'sin_barra', estabilidad: 'menos' })
+    expect(alternativasDe({ id: 'cua_04' })[0]).toEqual({ id: 'glut_06', cambiaEquipo: false, equipo: 'igual', estabilidad: 'igual' })
+    expect(alternativasDe({ id: 'mov_01' })[0].estabilidad).toBeNull()
+    expect(alternativasDe({ id: 'gem_06' })).toEqual([])
+    expect(alternativasDe({ id: 'custom_1', muscle: 'Pecho' })).toEqual([])
+  })
+})
+
 describe('clasificarEjercicio', () => {
   it('distingue completo, parcial y desconocido', () => {
     expect(clasificarEjercicio({ id: 'pec_01' })).toMatchObject({ estado: 'completo', muscle: 'Pecho', faltantes: [] })
-    expect(clasificarEjercicio({ id: 'obl_02' })).toMatchObject({ estado: 'parcial', faltantes: ['decision'] })
     expect(clasificarEjercicio({ id: 'glut_08' })).toMatchObject({ estado: 'completo', datos: { ejecucion: 'variable' } })
     expect(clasificarEjercicio({ id: 'custom_9', name: 'Algo' }).estado).toBe('desconocido')
     expect(clasificarEjercicio(null).estado).toBe('desconocido')
@@ -165,7 +261,8 @@ describe('clasificarEjercicio', () => {
 
   it('un ejercicio con una decisión abierta nunca figura como completo', () => {
     for (const [id, , m] of filas) if (m.decision) expect(clasificarEjercicio({ id }).estado).toBe('parcial')
-    expect(filas.filter(([, , m]) => m.decision).map(([id]) => id)).toEqual(['obl_02'])
+    expect(filas.filter(([, , m]) => m.decision).map(([id]) => id)).toEqual([])
+    expect(faltantesDe({ lado: 'bilateral', apoyo: 'de_pie', confianza: 'alto', decision: 'Algo por definir.' })).toEqual(['decision'])
   })
 
   it('los ejercicios resueltos ya no figuran como pendientes', () => {

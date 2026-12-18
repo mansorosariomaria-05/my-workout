@@ -1262,7 +1262,7 @@ H6 exige tracción en al menos dos de tres días y tantas series de tracción co
 
 Evaluar primero jueves y sábado como días de tracción, evitando espalda el viernes cuando sea viable. Comparar esa distribución con limitar la excepción H2 a dos días seguidos y ajustar H6 y la cobertura a la disponibilidad efectiva o a una ventana móvil de siete días. Acordar qué regla prevalece en conflictos y cuándo una sesión real divergente debe disparar una propuesta de revisión. Ningún cambio de H2, H6 ni replanificación automática se implementó aquí.
 
-## 35. Biblioteca: modelo de clasificación (Fase 2, cerrada)
+## 35. Biblioteca: modelo de clasificación (Fases 2 y 2b, cerradas)
 
 Los metadatos anatómicos y biomecánicos de los 110 ejercicios. **Ninguna regla ni pantalla de la app los usa todavía**: el generador, el plan y la progresión siguen leyendo solo `data/exercises.js`.
 
@@ -1279,22 +1279,36 @@ Los metadatos anatómicos y biomecánicos de los 110 ejercicios. **Ninguna regla
 - `ejecucion: 'variable'` + `opciones`: el ejercicio admite más de una forma (8 casos). Si cambia la posición, `apoyo` es `'variable'`. Estabilidad y columna son las de la forma más exigente, y la nota lo dice.
 - `decision`: pregunta abierta sobre la clasificación. `aplazado`: cambio del catálogo ya acordado para después; no afecta el estado.
 
+**Atributos para las fases siguientes (Fase 2b).** Son datos listos; hoy no cambian ningún cálculo.
+
+| Atributo | Qué es | Lo va a usar |
+|---|---|---|
+| `region` | `inferior`, `superior`, `core`, `cuerpo_completo` o `movilidad`. Coincide con `ABAJO` y `ARRIBA` de `weekPlan/musculos.js`. `cor_05` es `cuerpo_completo`; el motor lo trata como core | Fase 3 |
+| `porLado` | `true` si cada serie se hace una vez por lado. Unilaterales, asimétricos y variables, siempre; alternados y movilidad, según `unilateral` del catálogo. La duración de la sesión se sigue calculando como antes | Fase 5 |
+| `progresion` | `{ vias, carga, base }`. `vias` va en orden de preferencia; en los de segundos la primera es `tiempo` y no hay `repeticiones`. `carga` es qué se incrementa. `base` es siempre `'heuristica'`. No es la escalera de `utils/progression.js` | Fase 7 |
+| `alternativasIds` | Hasta 3 ids, del más cercano al menos. Mismo tipo, un principal en común y patrón compatible. `[]` si el catálogo no tiene uno. No reemplaza al `alt` del catálogo | Fase 5 y registro |
+
+- `alternativasDe(entrada)` devuelve `[{ id, cambiaEquipo, equipo, estabilidad }]`. `equipo`: `igual`, `sin_equipo`, `sin_maquina`, `sin_barra` u `otro`. `estabilidad`: `mas`, `menos` o `igual` (`null` en movilidad). Se calculan de los metadatos; no se guardan.
+- `problemasAlternativa(id, altId)` dice por qué una no sirve: `mismo`, `tipo`, `musculo` o `patron`. `patronesCompatibles` tiene los grupos de patrones, que son heurísticos. Para comparar músculos, la porción clavicular cuenta como pectoral mayor y el aductor mayor como aductores.
+- Sin alternativa coherente: `gem_01`, `gem_06`, `cor_03`, `cor_05`, `mov_07`, `mov_10` y `mov_11`. Un test comprueba que ningún ejercicio del catálogo cumple las condiciones; si se agrega uno que sí, el test falla y hay que completarlo.
+- Los `alt` del catálogo que no existen o no son coherentes están en el inventario, "Alternativas propuestas".
+
 **Qué es heurística (criterio del motor, no un dato medido)**
 
-- `tecnica`, `estabilidad` y `exigencia`, siempre. `columna`, salvo con `base: 'evidencia'`.
+- `tecnica`, `estabilidad`, `exigencia`, `progresion` y las alternativas, siempre. `columna`, salvo con `base: 'evidencia'`.
 - `confianza: 'heuristica'`: toda la clasificación se aceptó sin fuente directa (`cor_04`, `mov_01`). Las otras confianzas son `alto` (al menos una fuente del mismo ejercicio), `medio` (variantes cercanas, o solo un extracto de ACE) y `pendiente` (hoy ninguno).
 - La intensidad prescrita no se guarda: depende de series, reps, peso y esfuerzo.
 
 **Estados**
 
 - `completo`.
-- `parcial`: lado, apoyo, validación o una lista sin definir; una `decision` abierta; o un ejercicio del que solo se conoce el músculo. Hoy el único del catálogo es `obl_02`.
+- `parcial`: lado, apoyo, validación o una lista sin definir; una `decision` abierta; o un ejercicio del que solo se conoce el músculo. Hoy no hay ninguno en el catálogo.
 - `desconocido`: ni el músculo.
 - Un id viejo usa los datos del actual (`EXERCISE_ALIASES`). Una alternativa `alt-…` se reconoce solo por nombre exacto, actual o anterior. Un ejercicio propio nunca se asocia por el nombre ni recibe músculos inventados.
 
 **Listas vacías:** `[]` = se revisó y no hay ninguno relevante; `'sin_definir'` en lugar de la lista = no se sabe (hoy no hay ninguna). `clasificarEjercicio(...).listas` lo devuelve por papel: `'definido'`, `'ninguno'` o `'desconocido'` (`null` en movilidad). Una lista desconocida deja el ejercicio en `parcial`.
 
-**Vocabularios oficiales** (`utils/exerciseModel.js`): `PATRONES_ANATOMICOS`, `ACCIONES`, `APOYOS`, `LADOS`, `FAMILIAS`, `ELEMENTOS_EQUIPO` y `CONFIANZAS`; los músculos, en `MUSCULOS`. Un valor nuevo se agrega primero ahí: los tests fallan ante uno fuera de lista.
+**Vocabularios oficiales** (`utils/exerciseModel.js`): `PATRONES_ANATOMICOS`, `ACCIONES`, `APOYOS`, `LADOS`, `FAMILIAS`, `ELEMENTOS_EQUIPO`, `CONFIANZAS`, `REGIONES`, `VIAS_PROGRESION` (carga, repeticiones, tiempo, rango, tempo, unilateral, palanca, inestabilidad, altura) y `CARGAS` (barra, mancuerna, kettlebell, maquina_polea, banda, tobillera, peso_corporal, sin_carga); los músculos, en `MUSCULOS`. Un valor nuevo se agrega primero ahí: los tests fallan ante uno fuera de lista.
 
 **Nombres anteriores** (`EXERCISE_NOMBRES_ANTERIORES`, `data/exercises.js`). Diez ejercicios cambiaron de nombre con el mismo id:
 
@@ -1322,6 +1336,7 @@ Los metadatos anatómicos y biomecánicos de los 110 ejercicios. **Ninguna regla
 
 **Pasa a la Fase 3**
 
+- Por decidir: reemplazar los `alt` incoherentes o inexistentes por las alternativas propuestas (cambia pantallas).
 - Cambiar `muscle` de `gem_06`, `adu_04` y `abd_02`.
 - Marcas de espalda que faltan (`glut_03`, `esp_02`, `cor_05`, `cor_06`, `abi_02`) y rediseño de "Evitar peso en la espalda", que hoy no cambia el plan semanal.
 - Recién entonces, conectar los metadatos al volumen, la recuperación y la redundancia por `familia`.

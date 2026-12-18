@@ -100,7 +100,7 @@ src/
 
   data/
     exercises.js               # 110 ejercicios, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS, EXERCISE_ALIASES, canonicalExerciseId, EXERCISE_NOMBRES_ANTERIORES
-    exerciseMetadata.js        # Clasificación anatómica por id (Fase 2, cerrada; la app no la usa todavía)
+    exerciseMetadata.js        # Clasificación anatómica por id (Fases 2 y 2b, cerradas; la app no la usa todavía)
     exerciseSources.js         # Fuentes de esa clasificación
     routines.js                # 5 rutinas pre-armadas
     frases.js                  # FRASES_PRE / FRASES_POST
@@ -125,7 +125,7 @@ src/
     running.js                 # Running: carreras válidas, ritmo, récords, conclusión
     historyView.js             # Lista de sesiones, agrupación por mes, marca de PR
     cardio.js                  # Tiempo/ritmo/velocidad de cardio
-    exerciseModel.js           # clasificarEjercicio: catálogo + metadatos (Fase 2, sin conectar)
+    exerciseModel.js           # clasificarEjercicio y alternativasDe: catálogo + metadatos (Fases 2 y 2b, sin conectar)
     exerciseAliases.js         # Traducción de ids viejos a canónicos al leer
     exerciseUnit.js            # getExerciseUnit: 'reps' | 'secs'
     sessionDuration.js         # Duración real de la sesión de fuerza
@@ -367,7 +367,7 @@ Lo que se va a reutilizar en el plan semanal, sacado del motor de carrera y sin 
 - **"Movilidad" no es un músculo entrenado**: no va a `muscleGroups` del workout ni cuenta para recuperación, punto "entrenado recientemente", músculos de la semana o días sin entrenar (`isTrainedMuscle`).
 - **Biblioteca**: filtro por tipo Todos / Fuerza / Pliometría / Movilidad / Corredores (`matchesTipoFilter`).
 - **20 por tiempo** (`unit: 'secs'`): `cua_07`, `adu_01`, `obl_03`, `cor_01`, `cor_04`, `cor_05`, `cor_06`, `pli_01`, `pli_07` y los 11 de movilidad.
-- **Clasificación ampliada (Fase 2, cerrada)**: músculos principales, secundarios y estabilizadores, patrón anatómico, familia, columna, equipo y fuentes, en `data/exerciseMetadata.js`. No la usa ninguna regla ni pantalla. Informes en `docs/biblioteca/` (se generan con `node scripts/generar-biblioteca.mjs`). Detalle: LOGICA_TECNICA.md, sección 35.
+- **Clasificación ampliada (Fases 2 y 2b, cerradas)**: músculos principales, secundarios y estabilizadores, patrón anatómico, familia, columna, equipo, región, conteo por lado, vías de progresión, alternativas por id y fuentes, en `data/exerciseMetadata.js`. No la usa ninguna regla ni pantalla. Informes en `docs/biblioteca/` (se generan con `node scripts/generar-biblioteca.mjs`). Detalle: LOGICA_TECNICA.md, sección 35.
 - **Nombres anteriores** (`EXERCISE_NOMBRES_ANTERIORES`): 10 ejercicios renombrados con el mismo id. El nombre viejo se reconoce en el historial, en los `alt` y en los buscadores; Firestore no se reescribe. Tabla en LOGICA_TECNICA.md, sección 35.
 - **Alias** (`EXERCISE_ALIASES`): `glut_11`→`glut_02`, `glut_12`→`glut_05`, `hom_07`→`hom_03`, `bic_05`→`bic_02`, `isq_07`→`isq_06`, `hom_04`→`esp_07`. El historial guarda el id viejo; se traduce al leer (`utils/exerciseAliases.js` en WorkoutsContext, db.js y WorkoutDraftContext).
 - **Decisiones de producto (no marcar como deuda ni como duplicados)**:

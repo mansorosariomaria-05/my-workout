@@ -3,7 +3,9 @@ import { writeFileSync } from 'node:fs'
 import { exercises, EXERCISE_ALIASES, EXERCISE_NOMBRES_ANTERIORES, indicePorNombre, nombreActual } from '../src/data/exercises.js'
 import { EXERCISE_METADATA, MUSCULOS } from '../src/data/exerciseMetadata.js'
 import { EXERCISE_SOURCES } from '../src/data/exerciseSources.js'
-import { clasificarEjercicio, ELEMENTOS_EQUIPO } from '../src/utils/exerciseModel.js'
+import {
+  alternativasDe, CARGAS, clasificarEjercicio, ELEMENTOS_EQUIPO, problemasAlternativa, REGIONES, VIAS_PROGRESION,
+} from '../src/utils/exerciseModel.js'
 import { isBasicEquip } from '../src/utils/routineGenerator.js'
 
 const META = EXERCISE_METADATA
@@ -45,6 +47,30 @@ const porConfianza = (c) => exercises.filter(e => META[e.id].confianza === c).ma
 const conDecision = exercises.filter(e => META[e.id].decision).map(e => e.id)
 const aplazados = exercises.filter(e => META[e.id].aplazado).map(e => e.id)
 const variables = exercises.filter(e => META[e.id].ejecucion === 'variable').map(e => e.id)
+const porRegion = (r) => exercises.filter(e => META[e.id].region === r).map(e => e.id)
+const porLado = exercises.filter(e => META[e.id].porLado).map(e => e.id)
+const sinAlternativa = exercises.filter(e => !META[e.id].alternativasIds.length).map(e => e.id)
+const contar = (valores) => Object.entries(valores.reduce((n, v) => ({ ...n, [v]: (n[v] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1])
+const cuenta = (valores) => contar(valores).map(([v, n]) => `${texto(v)} ${n}`).join(' · ')
+
+// Alternativas nuevas, con lo que cambia respecto del original.
+const EQUIPO_ALT = { igual: 'mismo equipo', sin_equipo: 'sin equipo', sin_maquina: 'sin máquina', sin_barra: 'sin barra', otro: 'otro equipo' }
+const ESTABILIDAD_ALT = { mas: 'exige más estabilidad', menos: 'exige menos estabilidad', igual: 'misma estabilidad' }
+const alternativas = (id) => alternativasDe({ id })
+  .map(a => `${ref(a.id)} (${[EQUIPO_ALT[a.equipo], ESTABILIDAD_ALT[a.estabilidad]].filter(Boolean).join(', ')})`)
+
+// Problema del `alt` actual del catálogo, o null si es coherente. revisar: hay que reemplazarlo.
+const MOTIVO = { mismo: 'es el mismo ejercicio', tipo: 'es de otro tipo', musculo: 'no comparte ningún principal', patron: 'el patrón no es compatible' }
+const problemaAlt = (e) => {
+  const a = porNombreLaxo.get(e.alt.toLowerCase())
+  if (!a) return { grupo: 'fuera', detalle: 'No existe en el catálogo' }
+  const motivos = problemasAlternativa(e.id, a.id).map(p => MOTIVO[p])
+  const otra = a.muscle !== e.muscle ? `Otra categoría en pantalla (${a.muscle})` : ''
+  if (motivos.length) return { grupo: 'incoherente', detalle: [otra, motivos.join(' y ')].filter(Boolean).join('; ').replace(/^./, c => c.toUpperCase()) }
+  return otra ? { grupo: 'categoria', detalle: `${otra}, pero comparte un principal y el patrón es compatible: puede quedar` } : null
+}
+const propuestas = exercises.map(e => ({ e, p: problemaAlt(e) })).filter(x => x.p)
+const delGrupo = (g) => propuestas.filter(x => x.p.grupo === g)
 const familias = {}
 for (const e of exercises) (familias[META[e.id].familia] ??= []).push(e.id)
 const estados = (s) => exercises.filter(e => clasificarEjercicio(e).estado === s).length
@@ -70,6 +96,9 @@ const ficha = (e) => {
       `- **Lado y apoyo:** ${texto(m.lado)} · ${texto(m.apoyo).toLowerCase()}`)
   }
   l.push(`- **Equipo:** ${equipo(m)} (catálogo: "${e.equip}")`, `- **Familia:** ${texto(m.familia)} · **alternativa actual:** ${nombreActual(e.alt)}`,
+    `- **Alternativas por id:** ${alternativas(e.id).join(' · ') || 'ninguna coherente en el catálogo'}`,
+    `- **Región:** ${texto(m.region).toLowerCase()} · **se cuenta por lado:** ${m.porLado ? 'sí' : 'no'}`,
+    `- **Progresión (heurística):** ${m.progresion.vias.map(v => texto(v).toLowerCase()).join(' → ')} · **carga:** ${texto(m.progresion.carga).toLowerCase()}`,
     `- **Confianza:** ${m.confianza} · **fuentes:** ${m.evidencia.map(([f, r]) => `${f} (${r})`).join(', ')}`)
   if (EXERCISE_NOMBRES_ANTERIORES[e.id]) l.push(`- **Nombre anterior:** ${EXERCISE_NOMBRES_ANTERIORES[e.id].join(', ')}`)
   if (m.opciones) l.push(`- **Ejecución variable:** ${m.opciones.join(' o ')}`)
@@ -101,6 +130,9 @@ const inventario = `# Inventario de la biblioteca de ejercicios
 | Con una decisión abierta | ${conDecision.length} |
 | De ejecución variable | ${variables.length} |
 | Con un cambio de catálogo para después | ${aplazados.length} |
+${REGIONES.map(r => `| Región: ${texto(r).toLowerCase()} | ${porRegion(r).length} |`).join('\n')}
+| Se cuentan por lado | ${porLado.length} |
+| Sin una alternativa coherente en el catálogo | ${sinAlternativa.length} |
 | Familias (las de movilidad incluidas) | ${Object.keys(familias).length} |
 
 - **Alto:** al menos una fuente de este mismo ejercicio, más la anatomía. Un extracto de ACE solo no alcanza.
@@ -134,7 +166,21 @@ Siguen igual en el catálogo: corregirlas cambia pantallas, historial o rutinas.
 | Carga externa alta en la columna sin \`cargaLumbar\` | ${lista(inc.lumbar)} |
 | Demanda lumbar sostenida media o alta sin \`cargaEspaldaBaja\` | ${lista(inc.sostenida)} |
 
-Otras, vistas al leer el código:
+### Alternativas propuestas
+
+Reemplazos para el \`alt\` del catálogo cuando no existe o no es coherente. **El catálogo no cambió.** Van de la más cercana a la menos, con lo que cambia de equipo y de estabilidad.
+
+- **No existe en el catálogo:** ${delGrupo('fuera').length}
+- **Existe, pero es incoherente:** ${delGrupo('incoherente').length}
+- **Otra categoría en pantalla, pero coherente:** ${delGrupo('categoria').length}
+
+| Ejercicio | \`alt\` actual | Problema | Alternativas por id |
+|---|---|---|---|
+${propuestas.map(({ e, p }) => `| ${ref(e.id)} | ${nombreActual(e.alt)} | ${p.detalle} | ${alternativas(e.id).join(' · ') || 'Ninguna coherente en el catálogo'} |`).join('\n')}
+
+**Sin una alternativa coherente** (ningún otro ejercicio del catálogo comparte un principal, el tipo y el patrón): ${lista(sinAlternativa)}.
+
+### Vistas al leer el código
 
 - **Antirrotación y estabilización lateral figuran como \`core_rotacion\`:** ${lista(['cor_02', 'plancha-arrastre-mancuerna', 'obl_02', 'obl_03'])}. El motor puede creer que varía cuando repite un giro, o al revés.
 - **\`cor_03\` Bird Dog figura como antiextensión** y trabaja sobre todo extensores y glúteo.
@@ -150,6 +196,7 @@ Otras, vistas al leer el código:
 - **Músculos:** ${entrenables.length} ejercicios con principales, secundarios y estabilizadores separados; ${exercises.length - entrenables.length} de movilidad con lo que estiran.
 - **Patrón anatómico** en los ${exercises.length}, separado del patrón del motor.
 - **Equipo** como alternativas o combinaciones, **columna** en tres ejes y **familia** de movimiento.
+- **Región, conteo por lado, vías de progresión y alternativas por id** (Fase 2b) en los ${exercises.length}.
 - **Correcciones al catálogo:** solo 10 nombres. El resto de los campos no cambió.
 
 ### Renombres
@@ -195,6 +242,10 @@ Están en \`exerciseMetadata.js\` y se leen con \`clasificarEjercicio\` (\`utils
 | \`columna\` | \`cargaExterna\`, \`demandaLumbar\`, \`tronco\` y \`base\` (evidencia o heurística) |
 | \`equipo\` | Alternativas; dentro de cada una, lo que hace falta a la vez |
 | \`ejecucion\`, \`opciones\` | Admite más de una forma; estabilidad y columna son las de la más exigente |
+| \`region\` | ${REGIONES.map(r => `\`${r}\``).join(', ')} |
+| \`porLado\` | Cada serie se hace una vez por lado y lleva más tiempo. Hoy no cambia la duración calculada |
+| \`progresion\` | \`vias\` en orden de preferencia, \`carga\` (qué se incrementa) y \`base\` (siempre heurística) |
+| \`alternativasIds\` | Hasta 3 ids, del más cercano al menos; \`[]\` si no hay uno coherente. \`alternativasDe\` agrega el cambio de equipo y de estabilidad |
 | \`evidencia\`, \`confianza\`, \`nota\` | Respaldo e incertidumbre |
 | \`decision\` | Pregunta abierta; impide que quede completo |
 | \`aplazado\` | Cambio del catálogo acordado para después |
@@ -202,6 +253,16 @@ Están en \`exerciseMetadata.js\` y se leen con \`clasificarEjercicio\` (\`utils
 **Listas vacías:** \`[]\` es "se revisó y no hay ninguno relevante"; \`'sin_definir'\` es "no se sabe" (hoy no hay ninguna).
 
 **Ejercicios propios y fuera del catálogo:** \`completo\` (todo definido), \`parcial\` (falta algo, o solo se conoce el músculo) o \`desconocido\`. No se asocian por el nombre ni se les inventan músculos.
+
+### Región, lado y progresión
+
+- **Fuera de la región que da el motor:** ${ref('cor_05')} es de cuerpo completo. El motor lo trata como core.
+- **Se cuentan por lado y el catálogo dice \`unilateral: false\`:** ${lista(porLado.filter(id => !exercises.find(e => e.id === id).unilateral))}.
+- **Alternan y no se cuentan por lado:** ${lista(exercises.filter(e => META[e.id].lado === 'alternado' && !META[e.id].porLado).map(e => e.id))}. Las repeticiones de los dos lados van en la misma serie.
+- **Vías de progresión (cuántos ejercicios las tienen):** ${cuenta(exercises.flatMap(e => META[e.id].progresion.vias))}.
+- **Primera vía:** ${cuenta(exercises.map(e => META[e.id].progresion.vias[0]))}.
+- **Carga:** ${cuenta(exercises.map(e => META[e.id].progresion.carga))}.
+- **Sin uso todavía:** ${[...VIAS_PROGRESION, ...CARGAS].filter(v => !exercises.some(e => META[e.id].progresion.vias.includes(v) || META[e.id].progresion.carga === v)).map(texto).join(', ') || 'ninguno'}.
 
 ### Familias
 
@@ -247,6 +308,7 @@ const referencias = `# Referencias de la biblioteca de ejercicios
 - **Límites de acceso:** NSCA rechazó la lectura automática y ACE puso un control contra bots después de las primeras páginas. No se esquivó ninguno de los dos.
 - **Relación con el ejercicio:** \`directa\`, \`variante\` (un ejercicio cercano: el resultado no se traslada en magnitud) o \`anatomia\` (la acción del músculo).
 - **Confianza \`heuristica\`:** no se encontró una fuente directa y la clasificación se aceptó como inferencia.
+- **Sin fuente propia:** la región sale de los músculos principales; las vías de progresión y las alternativas son criterio del motor (heurística).
 - **Electromiografía:** compara actividad eléctrica. No dice cuánto se fatiga, cuánta fuerza hace ni cuánto crece un músculo (vigotsky2017). Por eso no hay porcentajes de participación.
 - **Tres tipos de afirmación:** la acción de un músculo es un hecho anatómico; asignarlo a un ejercicio sin medición es una inferencia biomecánica; técnica, estabilidad, exigencia y niveles de columna sin evidencia son decisiones del motor.
 - **Muestras:** muchas son chicas, de gente joven y entrenada, y a menudo solo de hombres.
@@ -277,4 +339,4 @@ ${deTipo('profesional').map(fuente).join('\n\n')}
 const carpeta = new URL('../docs/biblioteca/', import.meta.url)
 writeFileSync(new URL('INVENTARIO.md', carpeta), inventario)
 writeFileSync(new URL('REFERENCIAS.md', carpeta), referencias)
-console.log(JSON.stringify({ alto: porConfianza('alto').length, medio: porConfianza('medio').length, pendiente: porConfianza('pendiente').length, completo: estados('completo'), parcial: estados('parcial'), decisiones: conDecision.length, familias: Object.keys(familias).length, fuentes: Object.keys(EXERCISE_SOURCES).length }))
+console.log(JSON.stringify({ regiones: Object.fromEntries(REGIONES.map(r => [r, porRegion(r).length])), porLado: porLado.length, propuestas: propuestas.length, alto: porConfianza('alto').length, medio: porConfianza('medio').length, pendiente: porConfianza('pendiente').length, completo: estados('completo'), parcial: estados('parcial'), decisiones: conDecision.length, familias: Object.keys(familias).length, fuentes: Object.keys(EXERCISE_SOURCES).length }))

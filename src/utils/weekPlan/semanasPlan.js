@@ -3,8 +3,11 @@
 // Funciones PURAS (la escritura está en services/planSync.js). Ver LOGICA_TECNICA.md, sección "Mi semana".
 import { exercises as CATALOG } from '../../data/exercises.js'
 import { normalizeRespuestas } from '../planAnswers.js'
-import { armarSemana, PLANTILLAS_FUERTES } from './semana.js'
-import { armarRutinaPlan, PLANTILLAS_PLAN } from './rutinas.js'
+import { armarSemana } from './semana.js'
+import { asignarFocos, FOCOS } from './focos.js'
+import { elegirEjerciciosSemana, semanaDelPlan, parPlanOk } from './ejerciciosFoco.js'
+import { weekNumber } from '../weekRotation.js'
+import { ZONAS, MAYORES, tipoArriba } from './musculos.js'
 import { DIAS_SEMANA } from './propuesta.js'
 import { addDays, mondayOf } from '../weeks.js'
 import { dateToLocal } from '../dates.js'
@@ -13,9 +16,10 @@ import { REAL_WORKOUT_TYPES } from '../streak.js'
 export const SEMANAS_GUARDADAS = 8
 export const ORIGEN_NUEVA = 'nueva'
 export const ORIGEN_EDITADA = 'editada'
-// Versión de las reglas de armado (2: fuertes desde hoy, suaves según el día de al lado, sin repetir ejercicios;
-// 3: días anteriores al inicio del plan fuera del plan).
-export const REGLAS_SEMANA = 3
+// Versión de las reglas de armado (2: sin repetir ejercicios; 3: días anteriores al inicio del plan fuera del plan;
+// 4: focos de la semana y ejercicios por bloque, sin plantillas fijas). Una semana guardada con reglas viejas se rearma
+// desde hoy al abrir la app (actualizarReglas), sin tocar los días entrenados.
+export const REGLAS_SEMANA = 4
 
 export const TIPOS_DIA = [
   { key: 'gimnasio', label: 'Gimnasio' },
@@ -71,117 +75,126 @@ export function podarSemanas(semanas, max = SEMANAS_GUARDADAS) {
 // Tipo efectivo de un día: la edición de esta semana o el del plan.
 export const tipoDelDia = (semana, dia) => semana?.ediciones?.[dia] ?? semana?.dias?.find(d => d.dia === dia)?.tipo ?? 'descanso'
 
-const rutinaGuardable = (r, maq) => ({
-  ids: r.ids, principales: r.principales, plantilla: r.plantilla, nombre: r.nombre, huecos: r.huecos,
-  maquinas: maq ? { ids: maq.ids, huecos: maq.huecos } : null,
-})
-
-// Última rutina guardada con esa plantilla, para no repetir accesorios (`semanaAnterior` de armarRutinaPlan).
-function rutinaAnterior(plantilla, propias, semanaPrevia) {
-  const deEstaSemana = Object.values(propias).filter(r => r.plantilla === plantilla).pop()
-  if (deEstaSemana) return deEstaSemana
-  return Object.values(semanaPrevia?.rutinas ?? {}).filter(r => r?.plantilla === plantilla).pop() ?? null
-}
-
-// Rutina (básica y con máquinas) de una plantilla. Devuelve { rutina, bloque }. evitarIds / prohibidosIds /
-// evitarPrincipales: ver armarRutinaPlan (no repetir ejercicios en la semana).
-export function rutinaDelDia({
-  plantilla, saltos, semanaConRunning, respuestas, lunes, neverIds, workouts, bloque, anterior,
-  evitarIds = null, prohibidosIds = null, evitarPrincipales = null,
-}) {
-  const r = normalizeRespuestas(respuestas)
-  const base = {
-    plantilla, saltos, semanaConRunning, minutos: r.minutos ?? undefined, evitarEspalda: r.evitar.espalda,
-    neverIds, workouts, lunes, bloque, semanaAnterior: anterior, evitarIds, prohibidosIds, evitarPrincipales,
+// Versión corta de una rutina nueva: los dos primeros pares (y los saltos si van primero), pero sin perder las zonas
+// prioritarias que la rutina tiene: si una no quedó, un accesorio del segundo par se cambia por el ejercicio de esa zona
+// (misma región, sin sacar tracción, otra prioridad ni el único ejercicio de un músculo mayor, y con un par que sigue
+// siendo compatible). Si no se puede cambiar ninguno, el ejercicio de la zona se suma al final, suelto.
+// → { corta: ids, paresCorta: [[id, id]] }.
+export function armarCorta(rutina, prioridades = []) {
+  const ids = rutina?.ids ?? []
+  const corta = idsCortos(ids)
+  const pares = (rutina?.pares ?? []).map(p => [...p])
+  const musc = (id) => CATALOG.find(e => e.id === id)?.muscle
+  const region = (id) => (tipoArriba(CATALOG.find(e => e.id === id)) ? 'arriba' : 'abajo')
+  const traccion = (id) => !!tipoArriba(CATALOG.find(e => e.id === id))?.startsWith('traccion')
+  const grupos = (prioridades ?? []).filter(z => ZONAS[z]).map(z => ZONAS[z].grupos)
+  const tiene = (lista, g) => lista.some(id => g.includes(musc(id)))
+  const principales = new Set(rutina?.principales ?? [])
+  for (const g of grupos) {
+    if (tiene(corta, g) || !tiene(ids, g)) continue
+    const candidatos = ids.filter(id => !corta.includes(id) && g.includes(musc(id)))
+    let hecho = false
+    for (const c of candidatos) {
+      for (const sale of [...corta].reverse()) {
+        if (principales.has(sale) || esSalto(sale) || region(sale) !== region(c)) continue
+        if (traccion(sale) && !traccion(c)) continue
+        const sin = corta.filter(x => x !== sale)
+        if (grupos.some(o => o !== g && tiene(corta, o) && !tiene([...sin, c], o))) continue
+        if (MAYORES.includes(musc(sale)) && musc(c) !== musc(sale) && !sin.some(x => musc(x) === musc(sale))) continue
+        const par = pares.find(p => p.includes(sale))
+        const compa = par?.find(x => x !== sale)
+        if (compa && !parPlanOk(CATALOG.find(e => e.id === c), CATALOG.find(e => e.id === compa))) continue
+        corta[corta.indexOf(sale)] = c
+        if (par) par[par.indexOf(sale)] = c
+        hecho = true
+        break
+      }
+      if (hecho) break
+    }
+    // Sin cambio posible: el de la zona va al final, suelto.
+    if (!hecho && candidatos.length) corta.push(candidatos[0])
   }
-  const basica = armarRutinaPlan(base)
-  if (!basica) return { rutina: null, bloque }
-  const maq = armarRutinaPlan({ ...base, conMaquinas: true })
-  return { rutina: rutinaGuardable(basica, maq), bloque: basica.bloque }
+  const enCorta = new Set(corta)
+  return { corta, paresCorta: pares.filter(p => p.every(x => enCorta.has(x))) }
 }
+
+// Rutina guardada de un día de gimnasio: { foco, principal, nombre, ids, series, huecos, principales, pares, corta,
+// paresCorta, maquinas: { ids, series, huecos, pares } }. Las viejas (plantilla, sin series ni pares) se siguen leyendo.
+const rutinaGuardable = (s, maq, prioridades) => ({
+  foco: s.foco, principal: s.principal ?? null, nombre: s.nombre, ids: s.ids, series: s.series, huecos: s.huecos,
+  principales: s.principales, pares: s.pares, ...armarCorta(s, prioridades),
+  maquinas: maq ? { ids: maq.ids, series: maq.series, huecos: maq.huecos, pares: maq.pares } : null,
+})
 
 // ¿Hay algún entrenamiento registrado esa fecha?
 const hayEntrenamiento = (workouts, fecha) => (workouts ?? []).some(w => w.date === fecha)
 
-// Orden de prioridad de los principales: las fuertes primero.
-const PRIORIDAD = Object.keys(PLANTILLAS_PLAN)
-const idsDeRutina = (r) => [...(r?.ids ?? []), ...(r?.maquinas?.ids ?? [])]
+// Línea simple de Mi semana cuando asignarFocos sugirió descanso o cambió un foco por uno más liviano.
+export function avisoSemana({ descansos = 0, reemplazo = false, sesiones = 0 }) {
+  if (descansos > 0) return `Esta semana: ${sesiones} ${sesiones === 1 ? 'sesión' : 'sesiones'} para que tus piernas descansen`
+  if (reemplazo) return 'Esta semana: una sesión más liviana para que tus piernas descansen'
+  return null
+}
 
 // Arma (o rearma) la semana. Sin `guardada`, entera. Con `guardada`, los días que quedan como estaban (tipo, rutina y
 // edición) son los anteriores a `hoy` y los que tienen entrenamientos registrados (o un gimnasio hecho con planDia);
 // el resto se rehace con las respuestas y `ediciones` (tipos de "solo esta semana" que siguen).
-//   1. Plantillas (asignarPlantillas): fuertes desde hoy (y desde `inicio`, si el plan lo tiene), contando las ya
-//      hechas; suaves según el foco del día de al lado.
-//   2. Principales de cada plantilla de la semana, por prioridad (fuertes primero), sin repetir los de otra.
-//   3. Rutinas en orden de día: un accesorio no repite un ejercicio de otra sesión de la semana (salvo que el hueco no
-//      tenga otro candidato) y nunca uno de los días de al lado.
-// Devuelve { semana: { dias, rutinas, ediciones, origen, reglas }, bloque } o null sin respuestas.
+//   1. Focos (asignarFocos): los días de gimnasio que faltan (desde hoy y desde el inicio del plan), con las sesiones
+//      de fuerza ya hechas esta semana y el domingo anterior; FA/FB alternan por la semana del plan.
+//   2. Ejercicios (elegirEjerciciosSemana): la versión básica y la de máquinas (con los mismos principales), auditadas,
+//      con el bloque de 6 semanas contado desde el inicio del plan.
+// Devuelve { semana: { dias, rutinas, ediciones, origen, reglas, aviso }, bloque } o null sin respuestas.
 export function construirSemana({
   respuestas, lunes, hoy = null, inicio = null, guardada = null, ediciones = {}, neverIds = [], workouts = [],
-  bloque = null, semanaPrevia = null, origen = ORIGEN_NUEVA,
+  bloque = null, origen = ORIGEN_NUEVA,
 }) {
-  if (!armarSemana(respuestas, lunes)) return null
+  const s = armarSemana(respuestas, lunes, { inicio })
+  if (!s) return null
+  const r = normalizeRespuestas(respuestas)
   const fechas = DIAS_SEMANA.map((_, i) => addDays(lunes, i))
+  const hechoGym = (i) => diaHecho('gimnasio', fechas[i], workouts, { lunes, dia: DIAS_SEMANA[i] })
   const queda = DIAS_SEMANA.map((dia, i) => !!guardada && (
-    (hoy && fechas[i] < hoy) || hayEntrenamiento(workouts, fechas[i]) ||
-    (tipoDelDia(guardada, dia) === 'gimnasio' && diaHecho('gimnasio', fechas[i], workouts, { lunes, dia }))
+    (hoy && fechas[i] < hoy) || hayEntrenamiento(workouts, fechas[i]) || (tipoDelDia(guardada, dia) === 'gimnasio' && hechoGym(i))
   ))
-  const fijos = {}
-  DIAS_SEMANA.forEach((dia, i) => {
-    const pasado = hoy && fechas[i] < hoy
-    const entrenado = hayEntrenamiento(workouts, fechas[i])
-    if (!queda[i] && !pasado && !entrenado) return
-    const tipo = guardada ? tipoDelDia(guardada, dia) : undefined
-    const plantilla = guardada?.rutinas?.[dia]?.plantilla ?? guardada?.dias?.find(d => d.dia === dia)?.sesion?.plantilla
-    const hecho = tipo === 'gimnasio' ? diaHecho('gimnasio', fechas[i], workouts, { lunes, dia }) : entrenado
-    fijos[i] = { ...(tipo ? { tipo } : {}), plantilla, hecho: !!hecho && queda[i] }
-  })
   const edic = Object.fromEntries(Object.entries(ediciones ?? {}).filter(([dia]) => !queda[DIAS_SEMANA.indexOf(dia)]))
-  const s = armarSemana(respuestas, lunes, { hoy, inicio, fijos, ediciones: edic })
+  const tipoEf = DIAS_SEMANA.map((dia, i) => (s.dias[i].antesDelPlan ? null : queda[i] ? tipoDelDia(guardada, dia) : (edic[dia] ?? s.dias[i].tipo)))
+  const desde = [hoy, inicio].filter(Boolean).sort().pop() ?? null
+
+  // 1. Focos.
+  const fuerzaEn = (fecha) => (workouts ?? []).filter(w => w.type === 'fuerza' && w.date === fecha)
+  const hechos = fechas.filter(f => !antesDelInicio(f, inicio)).flatMap(f => (fuerzaEn(f).length ? [{ fecha: f, sesiones: fuerzaEn(f) }] : []))
+  const domingo = addDays(lunes, -1)
+  const diaAnterior = fuerzaEn(domingo).length && !antesDelInicio(domingo, inicio) ? { fecha: domingo, sesiones: fuerzaEn(domingo) } : null
+  const diasFocos = fechas.map((fecha, i) => ({
+    fecha, tipo: tipoEf[i] ?? 'descanso',
+    pendiente: !queda[i] && (!desde || fecha >= desde) && !(tipoEf[i] === 'gimnasio' && hechoGym(i)),
+  }))
+  const semanaNumero = semanaDelPlan(lunes, inicio) ?? weekNumber(lunes)
+  const { asignacion, avisos } = asignarFocos({ dias: diasFocos, hechos, diaAnterior, prioridades: r.prioridades ?? [], semanaNumero })
+
+  // 2. Ejercicios: básica y con máquinas (mismos principales).
+  const comun = {
+    asignacion, dias: diasFocos, hechos, diaAnterior, prioridades: r.prioridades ?? [], minutos: r.minutos ?? 60,
+    evitarEspalda: !!r.evitar?.espalda, neverIds, workouts, lunes, inicio,
+  }
+  const basica = elegirEjerciciosSemana({ ...comun, bloque })
+  const principalesPorFecha = Object.fromEntries(basica.sesiones.map(x => [x.fecha,
+    Object.fromEntries(Object.entries(x.huecos).filter(([, id]) => x.principales.includes(id)))]))
+  const maq = elegirEjerciciosSemana({ ...comun, conMaquinas: true, bloque: basica.bloque, principalesPorFecha })
 
   const rutinas = {}
   DIAS_SEMANA.forEach((dia, i) => { if (queda[i] && guardada.rutinas?.[dia]) rutinas[dia] = guardada.rutinas[dia] })
-  const aArmar = DIAS_SEMANA.map((dia, i) => ({ dia, i, ses: s.sesiones[dia] })).filter(x => x.ses && !queda[x.i])
-  const hayRunning = DIAS_SEMANA.some((dia, i) => esRunning(queda[i] ? tipoDelDia(guardada, dia) : (edic[dia] ?? s.dias[i].tipo)))
-  let b = bloque
-
-  // 2. Principales por plantilla (prioridad), sin repetir los de otra plantilla de la semana.
-  const principalesDe = {}
-  const tomados = new Set(Object.values(rutinas).flatMap(r => r.principales ?? []))
-  for (const plantilla of PRIORIDAD) {
-    const x = aArmar.find(d => d.ses.plantilla === plantilla)
-    if (!x) continue
-    const res = rutinaDelDia({
-      plantilla, saltos: x.ses.saltos, semanaConRunning: hayRunning, respuestas, lunes, neverIds, workouts, bloque: b,
-      anterior: null, evitarPrincipales: tomados,
-    })
-    b = res.bloque
-    principalesDe[plantilla] = res.rutina?.principales ?? []
-    principalesDe[plantilla].forEach(id => tomados.add(id))
+  const sugeridos = new Set(asignacion.filter(a => a.descansoSugerido).map(a => a.fecha))
+  for (const x of basica.sesiones) {
+    const i = fechas.indexOf(x.fecha)
+    rutinas[DIAS_SEMANA[i]] = rutinaGuardable(x, maq.sesiones.find(m => m.fecha === x.fecha), r.prioridades ?? [])
   }
 
-  // 3. Rutinas en orden de día.
-  const idsDelDia = (i) => {
-    const dia = DIAS_SEMANA[i]
-    if (!dia) return []
-    if (rutinas[dia]) return idsDeRutina(rutinas[dia])
-    const x = aArmar.find(d => d.i === i)
-    return x ? principalesDe[x.ses.plantilla] ?? [] : []
-  }
-  for (const { dia, i, ses } of aArmar) {
-    const propios = new Set(principalesDe[ses.plantilla] ?? [])
-    const evitar = new Set([...tomados, ...Object.entries(rutinas).flatMap(([d, r]) => (d === dia ? [] : idsDeRutina(r)))])
-    const prohibidos = new Set([...idsDelDia(i - 1), ...idsDelDia(i + 1)])
-    propios.forEach(id => { evitar.delete(id); prohibidos.delete(id) })
-    const res = rutinaDelDia({
-      plantilla: ses.plantilla, saltos: ses.saltos, semanaConRunning: hayRunning, respuestas, lunes, neverIds, workouts,
-      bloque: b, anterior: rutinaAnterior(ses.plantilla, rutinas, semanaPrevia), evitarIds: evitar, prohibidosIds: prohibidos,
-    })
-    if (res.rutina) rutinas[dia] = res.rutina
-    b = res.bloque
-  }
-
-  const dias = s.dias.map((d, i) => (queda[i] ? (guardada.dias.find(x => x.dia === d.dia) ?? d) : d))
+  const dias = s.dias.map((d, i) => {
+    if (queda[i]) return guardada.dias.find(x => x.dia === d.dia) ?? d
+    const { sesion, ...resto } = d // eslint-disable-line no-unused-vars
+    return sugeridos.has(d.fecha) ? { ...resto, descansoSugerido: true } : resto
+  })
   const edicionesFinales = {}
   DIAS_SEMANA.forEach((dia, i) => {
     const e = queda[i] ? guardada.ediciones?.[dia] : edic[dia]
@@ -190,29 +203,34 @@ export function construirSemana({
   // Días anteriores al inicio del plan: fuera del plan, sin rutina ni edición.
   dias.forEach((d, i) => {
     if (!antesDelInicio(d.fecha, inicio)) return
-    const { sesion, caminata, claseTipo, ...resto } = d // eslint-disable-line no-unused-vars
+    const { sesion, caminata, claseTipo, descansoSugerido, ...resto } = d // eslint-disable-line no-unused-vars
     dias[i] = { ...resto, antesDelPlan: true }
     delete rutinas[d.dia]
     delete edicionesFinales[d.dia]
   })
+  const sesionesSemana = hechos.length + basica.sesiones.length
+  const aviso = avisoSemana({ descansos: sugeridos.size, reemplazo: avisos.length > 0 && !sugeridos.size, sesiones: sesionesSemana })
   const ordenadas = Object.fromEntries(DIAS_SEMANA.filter(d => rutinas[d]).map(d => [d, rutinas[d]]))
-  return { semana: { dias, rutinas: ordenadas, ediciones: edicionesFinales, origen, reglas: REGLAS_SEMANA }, bloque: b }
+  return {
+    semana: { dias, rutinas: ordenadas, ediciones: edicionesFinales, origen, reglas: REGLAS_SEMANA, aviso },
+    bloque: maq.bloque,
+  }
 }
 
 // Semana nueva desde las respuestas (armado automático). hoy: los días anteriores sin entrenar no se toman en cuenta
-// para las fuertes. semanaPrevia: la guardada de la semana anterior (si existe).
-export function armarSemanaPlan({ respuestas, lunes, hoy = null, inicio = null, neverIds = [], workouts = [], bloque = null, semanaPrevia = null, origen = ORIGEN_NUEVA }) {
-  return construirSemana({ respuestas, lunes, hoy, inicio, neverIds, workouts, bloque, semanaPrevia, origen })
+// para los focos.
+export function armarSemanaPlan({ respuestas, lunes, hoy = null, inicio = null, neverIds = [], workouts = [], bloque = null, origen = ORIGEN_NUEVA }) {
+  return construirSemana({ respuestas, lunes, hoy, inicio, neverIds, workouts, bloque, origen })
 }
 
 // Al guardar el cuestionario ("Editar mi plan"): la semana se rehace para hoy y los días que faltan, sin las ediciones
 // de esos días. Sin semana guardada, entera.
-export function rehacerDesdeHoy({ guardada, respuestas, lunes, hoy, inicio = null, neverIds = [], workouts = [], bloque = null, semanaPrevia = null }) {
-  return construirSemana({ respuestas, lunes, hoy, inicio, guardada, ediciones: {}, neverIds, workouts, bloque, semanaPrevia, origen: ORIGEN_EDITADA })
+export function rehacerDesdeHoy({ guardada, respuestas, lunes, hoy, inicio = null, neverIds = [], workouts = [], bloque = null }) {
+  return construirSemana({ respuestas, lunes, hoy, inicio, guardada, ediciones: {}, neverIds, workouts, bloque, origen: ORIGEN_EDITADA })
 }
 
 // "Cambiar este día": otro tipo solo para esta semana (ediciones; volver al tipo del plan la borra). Hoy y los días que
-// faltan se rearman con las reglas (fuertes, suaves, sin repetir); los anteriores y los entrenados no cambian. El plan
+// faltan se rearman con los focos (sin repetir ejercicios); los anteriores y los entrenados no cambian. El plan
 // base (respuestas, tipos de `dias`) no cambia. Devuelve { semana, bloque }.
 export function editarDia({ semana, dia, tipo, respuestas, lunes, hoy = null, inicio = null, neverIds = [], workouts = [], bloque = null }) {
   // Un día anterior al inicio del plan no se puede cambiar.
@@ -227,10 +245,10 @@ export function editarDia({ semana, dia, tipo, respuestas, lunes, hoy = null, in
 
 // Semana guardada con reglas viejas (sin `reglas` o menor que REGLAS_SEMANA): se rearma desde hoy con las nuevas,
 // conservando las ediciones de "solo esta semana". null si ya está al día.
-export function actualizarReglas({ guardada, respuestas, lunes, hoy, inicio = null, neverIds = [], workouts = [], bloque = null, semanaPrevia = null }) {
+export function actualizarReglas({ guardada, respuestas, lunes, hoy, inicio = null, neverIds = [], workouts = [], bloque = null }) {
   if (!guardada || (guardada.reglas ?? 1) >= REGLAS_SEMANA) return null
   return construirSemana({
-    respuestas, lunes, hoy, inicio, guardada, ediciones: guardada.ediciones ?? {}, neverIds, workouts, bloque, semanaPrevia,
+    respuestas, lunes, hoy, inicio, guardada, ediciones: guardada.ediciones ?? {}, neverIds, workouts, bloque,
     origen: guardada.origen ?? ORIGEN_NUEVA,
   })
 }
@@ -288,7 +306,17 @@ export function rangoSemana(lunes) {
   return a.m === b.m ? `lun ${a.d} – dom ${b.d} ${b.m}` : `lun ${a.d} ${a.m} – dom ${b.d} ${b.m}`
 }
 
-export const piernasDe =(plantilla) => (PLANTILLAS_FUERTES.includes(plantilla) ? 'fuertes' : 'suaves')
+// Qué trabajan las piernas en la sesión (tarjeta del día): Cadera, Rodilla, Liviano o Solo tren superior. Rutinas
+// viejas guardadas (con plantilla): cadera_traccion → Cadera, rodilla_empuje → Rodilla, las suaves → Liviano.
+const ETIQUETA_FOCO = { A: 'Cadera', C: 'Cadera', FA: 'Cadera', B: 'Rodilla', FB: 'Rodilla', D: 'Liviano', S1: 'Solo tren superior', S2: 'Solo tren superior' }
+const ETIQUETA_PLANTILLA_VIEJA = { cadera_traccion: 'Cadera', rodilla_empuje: 'Rodilla' }
+export function etiquetaFoco(rutina) {
+  if (!rutina) return null
+  if (rutina.foco) return ETIQUETA_FOCO[rutina.foco] ?? null
+  if (rutina.plantilla) return ETIQUETA_PLANTILLA_VIEJA[rutina.plantilla] ?? 'Liviano'
+  return null
+}
+export const focoValido = (f) => !!FOCOS[f]
 
 // ─── Sesión del plan en el registro ──────────────────────────────────────────────────────────────────────────────
 const esSalto = (id) => CATALOG.find(e => e.id === id)?.pattern === 'salto'
@@ -299,8 +327,11 @@ export function idsCortos(ids) {
   return lista.slice(0, esSalto(lista[0]) ? 5 : 4)
 }
 
-// Ids que carga una sesión del plan.
-export const idsDeSesion = (rutina, { corta = false } = {}) => (corta ? idsCortos(rutina?.ids) : [...(rutina?.ids ?? [])])
+// Ids que carga una sesión del plan. Corta: la guardada (rutinas nuevas, armarCorta) o los dos primeros pares.
+export const idsDeSesion = (rutina, { corta = false } = {}) => (corta ? [...(rutina?.corta ?? idsCortos(rutina?.ids))] : [...(rutina?.ids ?? [])])
+
+// Series de un ejercicio en la rutina (4 en los principales a 75/90 min); null en rutinas viejas (sin series).
+export const seriesDeRutina = (rutina, id) => rutina?.series?.[id] ?? rutina?.maquinas?.series?.[id] ?? null
 
 // Interruptor "Con máquinas": reemplaza cada accesorio de la lista por el del mismo hueco de la otra versión (básica ↔
 // con máquinas). No toca principales, saltos, ejercicios que no son de la rutina, ni los que tienen series cargadas en
@@ -324,7 +355,7 @@ export function aplicarMaquinas(entries, rutina, conMaquinas, crear) {
   })
 }
 
-// Interruptor "Versión corta": rearma la lista en el orden de la rutina con los dos primeros pares (corta) o completa.
+// Interruptor "Versión corta": rearma la lista con la versión corta (idsDeSesion) o la rutina completa, en su orden.
 // Cada posición de la rutina usa la entrada que ya está (el ejercicio, su par con máquinas o el que lo reemplazó con
 // "Cambiar"); las que faltan se crean (con la versión con máquinas si el interruptor está prendido). Al acortar, las
 // posiciones que sobran se quitan salvo que tengan series cargadas en esta sesión (tocado). Los ejercicios agregados
@@ -340,15 +371,16 @@ export function aplicarCorta(entries, rutina, { corta, conMaquinas = false }, cr
     })
   }
   const fijos = new Set(rutina.principales ?? [])
-  const corte = corta ? idsCortos(ids).length : ids.length
+  const orden = idsDeSesion(rutina, { corta })
+  const enOrden = new Set(orden)
   const usadas = new Set()
   const salida = []
-  ids.forEach((id, p) => {
+  ;[...orden, ...ids.filter(id => !enOrden.has(id))].forEach((id) => {
     const alt = otra.get(id)
     const e = entries.find(x => !usadas.has(x) &&
       [x.exerciseId, x.originalExerciseId].some(v => v && (v === id || v === alt)))
     if (e) usadas.add(e)
-    if (p < corte) {
+    if (enOrden.has(id)) {
       if (e) { salida.push(e); return }
       const usarMaq = conMaquinas && alt && !fijos.has(id) && !esSalto(id)
       const nueva = (usarMaq ? crear(alt) : null) ?? crear(id)
@@ -361,8 +393,9 @@ export function aplicarCorta(entries, rutina, { corta, conMaquinas = false }, cr
   return salida
 }
 
-// Campo planDia del entrenamiento guardado (solo sesiones del plan): { planDia: { lunes, dia } } o {}. El "Gimnasio corto"
-// de un día Extra (planSesion.extra) usa la rutina de otro día pero no lo marca hecho.
+// Campo planDia del entrenamiento guardado (solo sesiones del plan): { planDia: { lunes, dia, nombre? } } o {}. nombre:
+// el de la sesión del plan (focos.js), que es el título del entrenamiento (tituloFuerza). El "Gimnasio corto" de un
+// día Extra (planSesion.extra) usa la rutina de otro día pero no lo marca hecho.
 export const planDiaDe = (detail) => (detail?.planSesion?.lunes && detail?.planSesion?.dia && !detail.planSesion.extra
-  ? { planDia: { lunes: detail.planSesion.lunes, dia: detail.planSesion.dia } }
+  ? { planDia: { lunes: detail.planSesion.lunes, dia: detail.planSesion.dia, ...(detail.planSesion.nombre ? { nombre: detail.planSesion.nombre } : {}) } }
   : {})

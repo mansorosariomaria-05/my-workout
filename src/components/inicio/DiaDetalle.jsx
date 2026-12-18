@@ -4,7 +4,7 @@ import { formatDuration, formatPace, computeSpeedKmh, getEffectiveDurationSecond
 import { readRunType, readRpe, runTypeLabel } from '../../utils/optionalFields'
 import { formatNumber, formatPercent, formatKm } from '../../utils/format'
 import { getExerciseUnit, formatSetText } from '../../utils/exerciseUnit'
-import { nombreSesion } from '../../utils/sessionName'
+import { tituloFuerza } from '../../utils/sessionName'
 import { isTrainedMuscle, workoutMuscleGroups } from '../../utils/exerciseTipo'
 
 
@@ -22,7 +22,7 @@ export const musculosDe = (w) => [...new Set((w.muscleGroups?.length ? w.muscleG
 // Detalle de un entrenamiento (solo lectura) — mismo estilo compacto para los 4 tipos.
 export function WorkoutDetailBlock({ workout }) {
   const meta = TYPE_META[workout.type] ?? { label: workout.type, emoji: '📋', dot: 'bg-app-purple', text: 'text-app-purple-light' }
-  const label = workout.type === 'fuerza' ? nombreSesion(workout.exercises) : meta.label
+  const label = workout.type === 'fuerza' ? tituloFuerza(workout) : meta.label
 
   return (
     <div className="bg-app-bg rounded-xl p-3 space-y-2">

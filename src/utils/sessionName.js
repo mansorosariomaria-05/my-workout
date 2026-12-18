@@ -12,6 +12,10 @@ export const CORE_MUSCLES  = ['Abdominales', 'Core & Estabilidad']
 
 const setsOf = (e) => (Array.isArray(e?.sets) && e.sets.length > 0 ? e.sets.length : 1)
 
+// Título de un entrenamiento de fuerza: el nombre de la sesión del plan si se hizo desde el plan (planDia.nombre);
+// si no, nombreSesion de sus ejercicios.
+export const tituloFuerza = (w) => w?.planDia?.nombre || nombreSesion(w?.exercises)
+
 export function nombreSesion(exercises) {
   const series = new Map()
   const primero = new Map() // músculo → posición de su primer ejercicio

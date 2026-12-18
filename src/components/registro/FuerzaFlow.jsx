@@ -3,10 +3,10 @@ import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS } from '../../data/exe
 import { isTrainedMuscle, getExerciseTipo } from '../../utils/exerciseTipo'
 import { builtinRoutines } from '../../data/routines'
 import { getProgressionAdvice, esfuerzoUltimaFuerza, TEXTO_FRENO } from '../../utils/progression'
-import { armarGrupos, descansoPorDefecto, TEXTO_PAR } from '../../utils/superseries'
+import { armarGruposPlan, descansoPorDefecto, TEXTO_PAR } from '../../utils/superseries'
 import { normalizeRespuestas } from '../../utils/planAnswers'
 import { usePlan } from '../../hooks/usePlan'
-import { semanaGuardada, idsDeSesion, aplicarMaquinas, aplicarCorta } from '../../utils/weekPlan/semanasPlan'
+import { semanaGuardada, idsDeSesion, aplicarMaquinas, aplicarCorta, seriesDeRutina } from '../../utils/weekPlan/semanasPlan'
 import { progressOptionsForSet, selectPreloadSets, addCommonSet } from '../../utils/progressSet'
 import {
   generateRoutineDetailed, routineNotices, suggestNextExercise, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock,
@@ -465,8 +465,9 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   const evitarEspalda = normalizeRespuestas(plan?.respuestas).evitar.espalda
 
   const exerciseList = data.exercises ?? []
-  // Pares (superseries.js): se recalculan con cada cambio de la lista (agregar, quitar, cambiar o reordenar).
-  const grupos = armarGrupos(exerciseList)
+  // Pares (superseries.js): se recalculan con cada cambio de la lista (agregar, quitar, cambiar o reordenar). En una
+  // sesión del plan armada con focos, los pares son los de la rutina (armarGruposPlan); si no, por posición.
+  const grupos = armarGruposPlan(exerciseList, rutinaPlan)
 
   // Recently trained muscles (48h)
   const recentMuscles = new Set()
@@ -513,20 +514,22 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   // Precarga = última sesión real tal cual (mismas series, reps y pesos) — sin reducciones
   // automáticas de ningún tipo (deload, modo regreso). Las sugerencias de progresión son opcionales:
   // ExerciseCard marca en verde la serie que indica el consejo y se aplican a mano, nunca acá.
-  const buildEntryBase = (ex) => {
+  // series: cantidad de series de la rutina del plan (sesión del plan); recorta o repite la última serie precargada.
+  const buildEntryBase = (ex, series = null) => {
     const history = getLastWeightsForExercise(ex.id)
     const unit = getExerciseUnit(ex)
     // En 'secs' la precarga es el valor de la última sesión si existe; si no, 30 seg. En 'reps', como siempre.
     const defaultReps = unit === 'secs' ? DEFAULT_SECS : (['A', 'B'].includes(ex.level) ? 10 : 12)
 
     if (!history.length || !history[0]?.sets?.length) {
-      const setsArr = Array.from({ length: 3 }, () => ({ reps: defaultReps, weight: '' }))
+      const setsArr = Array.from({ length: series ?? 3 }, () => ({ reps: defaultReps, weight: '' }))
       return { exerciseId: ex.id, name: ex.name, muscle: ex.muscle, originalMuscle: ex.muscle, unit, sets: setsArr }
     }
 
     // Todas las series de la última sesión; la marca isExtra de sesiones viejas se ignora (ver utils/progressSet.js)
     const lastSets = selectPreloadSets(history[0].sets)
-    const setsArr  = lastSets.map(s => ({ reps: unit === 'secs' && !Number(s.reps) ? DEFAULT_SECS : (s.reps ?? ''), weight: s.weight ?? '' }))
+    let setsArr  = lastSets.map(s => ({ reps: unit === 'secs' && !Number(s.reps) ? DEFAULT_SECS : (s.reps ?? ''), weight: s.weight ?? '' }))
+    if (series && setsArr.length) setsArr = Array.from({ length: series }, (_, i) => ({ ...setsArr[Math.min(i, setsArr.length - 1)] }))
 
     return { exerciseId: ex.id, name: ex.name, muscle: ex.muscle, originalMuscle: ex.muscle, unit, sets: setsArr.length ? setsArr : [{ reps: defaultReps, weight: '' }] }
   }
@@ -538,8 +541,8 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   const baja = bajaPorParate({ workouts, today: todayStr(), profile })
   // Freno: si la última sesión de fuerza tuvo esfuerzo 9 o 10, ningún ejercicio ofrece '+ peso' (getProgressionAdvice).
   const ultimoEsfuerzo = esfuerzoUltimaFuerza(workouts, todayStr())
-  const buildEntry = (ex) => {
-    const entry = buildEntryBase(ex)
+  const buildEntry = (ex, series = null) => {
+    const entry = buildEntryBase(ex, series)
     if (!baja) return entry
     return { ...entry, sets: entry.sets.map(s => ({ ...s, weight: reduceWeight(s.weight, baja.pct, getLearnedWeights(entry.exerciseId)) })) }
   }
@@ -664,7 +667,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     if (!rutina) return
     planCargado.current = true
     const exs = idsDeSesion(rutina, { corta: !!initialPlan.corta })
-      .map(id => exercises.find(e => e.id === id)).filter(Boolean).map(buildEntry)
+      .map(id => exercises.find(e => e.id === id)).filter(Boolean).map(ex => buildEntry(ex, seriesDeRutina(rutina, ex.id)))
     setMode('prearmada')
     onChange({
       ...data, exercises: exs, mode: 'prearmada', selectedRoutine: '',
@@ -677,7 +680,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   const toggleMaquinas = () => {
     if (!planSesion || !rutinaPlan) return
     const next = !planSesion.conMaquinas
-    const crear = (id) => { const ex = exercises.find(e => e.id === id); return ex ? buildEntry(ex) : null }
+    const crear = (id) => { const ex = exercises.find(e => e.id === id); return ex ? buildEntry(ex, seriesDeRutina(rutinaPlan, id)) : null }
     onChange({ ...data, exercises: aplicarMaquinas(exerciseList, rutinaPlan, next, crear), planSesion: { ...planSesion, conMaquinas: next } })
   }
 
@@ -686,7 +689,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   const toggleCorta = () => {
     if (!planSesion || !rutinaPlan) return
     const next = !planSesion.corta
-    const crear = (id) => { const ex = exercises.find(e => e.id === id); return ex ? buildEntry(ex) : null }
+    const crear = (id) => { const ex = exercises.find(e => e.id === id); return ex ? buildEntry(ex, seriesDeRutina(rutinaPlan, id)) : null }
     onChange({ ...data, exercises: aplicarCorta(exerciseList, rutinaPlan, { corta: next, conMaquinas: !!planSesion.conMaquinas }, crear), planSesion: { ...planSesion, corta: next } })
   }
 

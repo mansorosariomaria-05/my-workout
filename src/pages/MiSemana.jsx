@@ -10,7 +10,7 @@ import { exercises } from '../data/exercises'
 import { listosParaSubir } from '../utils/listosParaSubir'
 import { formatKg } from '../utils/format'
 import {
-  semanaGuardada, diasDeLaSemana, TIPOS_DIA, tipoLabel, piernasDe, idsDeSesion, rangoSemana, inicioDelPlan,
+  semanaGuardada, diasDeLaSemana, TIPOS_DIA, tipoLabel, etiquetaFoco, idsDeSesion, seriesDeRutina, rangoSemana, inicioDelPlan,
 } from '../utils/weekPlan/semanasPlan'
 
 const nombreEjercicio = (id) => exercises.find(e => e.id === id)?.name ?? id
@@ -18,6 +18,12 @@ const nombreEjercicio = (id) => exercises.find(e => e.id === id)?.name ?? id
 // Texto del tipo del día ("Clase · Strong").
 export const textoTipo = (d) => (d.antesDelPlan ? 'Antes de empezar tu plan'
   : d.tipo === 'clase' && d.claseTipo ? `Clase · ${d.claseTipo}` : tipoLabel(d.tipo))
+
+// Aviso de la semana (construirSemana: descanso sugerido o sesión más liviana para las piernas), en una línea.
+export function AvisoSemana({ aviso }) {
+  if (!aviso) return null
+  return <p className="text-app-muted text-xs mb-3 rounded-lg border border-white/10 px-3 py-2 break-words" data-aviso-semana>{aviso}</p>
+}
 
 // Lista de los 7 días (sin hooks: la renderizan los tests). onEmpezar(dia, corta), onCambiar(dia, tipo).
 // subir: { [exerciseId]: kg } de los ejercicios listos para subir (listosParaSubir) → "Podés subir a X kg".
@@ -44,8 +50,7 @@ export function SemanaLista({ dias, hoy, abierto, onAbrir, cambiando, onCambiand
                     <>
                       <p className="text-app-purple-light text-sm font-medium mt-1 break-words">{r.nombre}</p>
                       <p className="text-app-muted text-[11px] break-words">
-                        {piernasDe(r.plantilla) === 'fuertes' ? 'Piernas fuertes' : 'Piernas suaves'}
-                        {d.caminata && !d.editado ? ' · + Caminata' : ''}
+                        {[etiquetaFoco(r), d.caminata && !d.editado ? '+ Caminata' : null].filter(Boolean).join(' · ')}
                       </p>
                     </>
                   )}
@@ -62,6 +67,7 @@ export function SemanaLista({ dias, hoy, abierto, onAbrir, cambiando, onCambiand
                       {idsDeSesion(r).map(id => (
                         <li key={id}>
                           {nombreEjercicio(id)}
+                          {seriesDeRutina(r, id) != null && <span className="text-app-muted"> · {seriesDeRutina(r, id)} series</span>}
                           {subir[id] != null && !d.hecho && <span className="text-app-green-light"> · Podés subir a {formatKg(subir[id])}</span>}
                         </li>
                       ))}
@@ -133,8 +139,11 @@ export default function MiSemana() {
       {!semana ? (
         <p className="text-app-muted text-sm animate-pulse-slow">Armando tu semana…</p>
       ) : (
+        <>
+        <AvisoSemana aviso={semana.aviso} />
         <SemanaLista dias={dias} hoy={todayStr()} abierto={abierto} onAbrir={(d) => { setAbierto(d); setCambiando(null) }}
           cambiando={cambiando} onCambiando={setCambiando} onEmpezar={empezar} onCambiar={cambiar} guardando={guardando} subir={subir} />
+        </>
       )}
       {error && <p className="text-app-coral text-xs mt-3">{error}</p>}
       <button type="button" onClick={() => navigate('/plan/cuestionario', { state: { from: '/plan' } })}

@@ -1,15 +1,16 @@
 // Ejercicios de cada foco del plan (focos.js) dentro de un bloque de 6 semanas: elegirEjerciciosFoco arma una sesión
 // (huecos de abajo, de arriba, complemento y saltos), elegirEjerciciosSemana arma todas las de una semana y las audita.
-// Funciones puras. TODAVÍA NO SE USA en la app (el plan sigue con armarRutinaPlan). Ver LOGICA_TECNICA.md, sección
+// Funciones puras. Lo usa construirSemana (semanasPlan.js), básica y con máquinas. Ver LOGICA_TECNICA.md, sección
 // "Ejercicios del bloque".
 import { exercises as CATALOG } from '../../data/exercises.js'
 import { isStrengthExercise } from '../exerciseTipo.js'
 import { isBasicEquip, excludedIds, historyScore } from '../routineGenerator.js'
 import { parCompatible } from '../superseries.js'
 import { nombreSesion } from '../sessionName.js'
-import { addDays, daysBetween } from '../weeks.js'
+import { addDays, daysBetween, mondayOf } from '../weeks.js'
 import { sinMejora, SEMANAS_BLOQUE } from './rutinas.js'
-import { FOCOS, composicionFoco } from './focos.js'
+import { EJERCICIOS_POR_MINUTOS } from '../correr/textos.js'
+import { FOCOS, nombreFoco, composicionFoco } from './focos.js'
 import { auditarSemana } from './auditor.js'
 import {
   ZONAS, MAYORES, MENORES, ARRIBA, grupoDe, patronPiernas, tipoArriba, pesado, resumirSesion, SERIES_PLAN,
@@ -23,14 +24,13 @@ const NIVEL_ACCESORIO = { B: 0, C: 1, A: 2, D: 3 }
 
 // Cantidad de ejercicios por minutos (con los saltos): 30 → 4 · 45 → 5 · 60 → 6 · 75 → 6 · 90 → 7. Con 75 y 90, 4
 // series en el principal de abajo y en los ejercicios de zonas prioritarias (SERIES_LARGA); el resto, 3.
-export const EJERCICIOS_FOCO = { 30: 4, 45: 5, 60: 6, 75: 6, 90: 7 }
 export const SERIES_BASE = SERIES_PLAN
 export const SERIES_LARGA = 4
 export const MINUTOS_SERIES_LARGA = 75
 export function cantidadFoco(minutos) {
   const m = Number(minutos) || 60
-  const claves = Object.keys(EJERCICIOS_FOCO).map(Number)
-  return EJERCICIOS_FOCO[claves.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a))]
+  const claves = Object.keys(EJERCICIOS_POR_MINUTOS).map(Number)
+  return EJERCICIOS_POR_MINUTOS[claves.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a))]
 }
 
 // ─── Huecos de cada foco ────────────────────────────────────────────────────────────────────────────────────────
@@ -182,15 +182,29 @@ export function parPlanOk(a, b) {
 
 // ─── Bloque de 6 semanas ──────────────────────────────────────────────────────────────────────────────────────
 // bloque = { numero, inicio (lunes), ejercicios: { [clave]: { ids, huecos, series, principales, desde } },
-// anterior: ejercicios del bloque anterior }. Cada 6 semanas desde `inicio`, uno nuevo (semana 7 del plan).
-export function bloqueDeLaSemana(bloque, lunes) {
-  if (!bloque?.inicio) return { numero: 1, inicio: lunes, ejercicios: {}, anterior: null }
-  if (daysBetween(bloque.inicio, lunes) < SEMANAS_BLOQUE * 7) return bloque
-  const saltos = Math.floor(daysBetween(bloque.inicio, lunes) / (SEMANAS_BLOQUE * 7))
-  return { numero: (bloque.numero ?? 1) + saltos, inicio: addDays(bloque.inicio, saltos * SEMANAS_BLOQUE * 7), ejercicios: {}, anterior: bloque.ejercicios ?? {} }
+// anterior: ejercicios del bloque anterior, heredados?: principales del bloque viejo (por plantilla) }.
+// Semana del plan: desde el lunes de `inicioPlan` (data/plan.inicio; sin él, desde el inicio del bloque guardado o
+// esta semana). Semanas 1-6 = bloque 1, 7-12 = bloque 2… El bloque viejo (principales por plantilla, sin
+// `ejercicios`) se convierte: bloque nuevo con sus principales como `heredados` (se reusan si encajan en un foco).
+export const semanaDelPlan = (lunes, inicioPlan) => (inicioPlan ? Math.max(0, Math.floor(daysBetween(mondayOf(inicioPlan), lunes) / 7)) + 1 : null)
+export function bloqueDeLaSemana(bloque, lunes, inicioPlan = null) {
+  const nuevoFormato = !!bloque?.ejercicios
+  const base = inicioPlan ? mondayOf(inicioPlan) : (nuevoFormato ? bloque.inicio : null) ?? lunes
+  const semanas = Math.max(0, Math.floor(daysBetween(base, lunes) / 7))
+  const numero = Math.floor(semanas / SEMANAS_BLOQUE) + 1
+  const inicio = addDays(base, (numero - 1) * SEMANAS_BLOQUE * 7)
+  if (!nuevoFormato) {
+    const heredados = [...new Set(Object.values(bloque?.principales ?? {}).flat().filter(Boolean))]
+    return { numero, inicio, ejercicios: {}, anterior: null, ...(heredados.length ? { heredados } : {}) }
+  }
+  if ((bloque.numero ?? 1) >= numero) return bloque.inicio === inicio || inicioPlan == null ? bloque : { ...bloque, numero, inicio }
+  return { numero, inicio, ejercicios: {}, anterior: bloque.ejercicios ?? {} }
 }
 // Clave del foco en el bloque: foco + principal ('A·A', 'C·B'); el que se repite en la semana (D, S1), con #2.
-export const claveFoco = (foco, principal = null, variante = 0) => `${foco}${principal ? '·' + principal : ''}${variante > 0 ? '#' + (variante + 1) : ''}`
+// La versión con máquinas se guarda aparte (·M).
+export const claveFoco = (foco, principal = null, variante = 0, maquinas = false) => `${foco}${principal ? '·' + principal : ''}${variante > 0 ? '#' + (variante + 1) : ''}${maquinas ? '·M' : ''}`
+const focoDeClave = (k) => k.split('·')[0].split('#')[0]
+const esMaquinas = (k) => k.endsWith('·M')
 
 // ─── elegirEjerciciosFoco ─────────────────────────────────────────────────────────────────────────────────────
 // → { foco, clave, ids, series: { [id]: n }, principales, nombre, pares: [[id, id]], huecos: { [clave]: id },
@@ -198,7 +212,7 @@ export const claveFoco = (foco, principal = null, variante = 0) => `${foco}${pri
 export function elegirEjerciciosFoco({
   foco, extras = [], extrasIds = [], principal = null, variante = 0, minutos = 60, prioridades = [], evitarEspalda = false,
   neverIds = null, conMaquinas = false, semanaConRunning = false, workouts = [], bloque = null, lunes = null,
-  usadosEnLaSemana = [], intento = 0, preferir = [], proteger = [],
+  usadosEnLaSemana = [], intento = 0, preferir = [], proteger = [], principalesFijos = null,
 } = {}) {
   const huecos = huecosSesion(foco, { minutos, semanaConRunning })
   if (!huecos) return null
@@ -206,7 +220,7 @@ export function elegirEjerciciosFoco({
   const excluidos = excludedIds(neverIds, evitarEspalda) ?? new Set()
   const usados = new Set(usadosEnLaSemana)
   const ref = lunes ? addDays(lunes, -1) : null
-  const clave = claveFoco(foco, principal, variante)
+  const clave = claveFoco(foco, principal, variante, conMaquinas)
   const avisos = []
 
   // ¿Puede ir en esta sesión? (sin mirar el hueco)
@@ -245,9 +259,10 @@ export function elegirEjerciciosFoco({
     (NIVEL_ACCESORIO[a.level] - NIVEL_ACCESORIO[b.level]) || (a.id < b.id ? -1 : 1)
 
   // Ejercicios anteriores (del bloque anterior, para no repetir accesorios) y guardados (este bloque).
+  const mismo = (k) => focoDeClave(k) === foco && esMaquinas(k) === !!conMaquinas
   const guardado = bloque?.ejercicios?.[clave] ?? Object.entries(bloque?.ejercicios ?? {})
-    .find(([k, v]) => k.split('·')[0].split('#')[0] === foco && !v.ids.some(id => usados.has(id)))?.[1] ?? null
-  const anterior = bloque?.anterior?.[clave] ?? Object.entries(bloque?.anterior ?? {}).find(([k]) => k.split('·')[0].split('#')[0] === foco)?.[1] ?? null
+    .find(([k, v]) => mismo(k) && !v.ids.some(id => usados.has(id)))?.[1] ?? null
+  const anterior = bloque?.anterior?.[clave] ?? Object.entries(bloque?.anterior ?? {}).find(([k]) => mismo(k))?.[1] ?? null
   const accesoriosAnteriores = new Set(Object.values(bloque?.anterior ?? {}).flatMap(v => Object.entries(v.huecos ?? {})
     .filter(([c]) => !(v.principalesHuecos ?? []).includes(c)).map(([, id]) => id)))
 
@@ -324,6 +339,13 @@ export function elegirEjerciciosFoco({
       return rotar(lista, intento)[0] ?? null
     }
     if (!hueco.principal) { const g = byId(guardado?.huecos?.[hueco.clave]); if (reusable(g)) return g }
+    // Principal fijado (versión con máquinas: los mismos principales que la básica).
+    if (hueco.principal && principalesFijos?.[hueco.clave]) { const f = byId(principalesFijos[hueco.clave]); if (f && !excluidos.has(f.id) && !sesionIds().has(f.id)) return f }
+    // Bloque viejo convertido: un principal heredado que encaja en el hueco.
+    if (hueco.principal && !guardado && !anterior && bloque?.heredados?.length) {
+      const h0 = bloque.heredados.map(byId).find(e => e && esDelHueco(e, hueco) && admitido(e) && libre(e) && !estancado(e.id, null))
+      if (h0) return h0
+    }
     const previoId = guardado?.huecos?.[hueco.clave] ?? (hueco.principal ? anterior?.huecos?.[hueco.clave] : null)
     const previo = previoId ? byId(previoId) : null
     const desde = guardado?.desde?.[previoId] ?? (guardado ? bloque?.inicio : anterior ? bloque?.anterior?.inicio ?? null : null)
@@ -447,7 +469,8 @@ export function elegirEjerciciosFoco({
   const entrada = { ids, huecos: huecosIds, series, principales, principalesHuecos, desde }
   const nuevoBloque = bloque ? { ...bloque, ejercicios: { ...(bloque.ejercicios ?? {}), [clave]: entrada } } : null
 
-  const nombre = FOCOS[foco]?.nombre ?? nombreSesion(ids.map(id => ({ muscle: byId(id)?.muscle, sets: Array(series[id]).fill({}) })))
+  // Nombre: el de focos.js (nombreFoco); FA y FB, de su composición.
+  const nombre = nombreFoco(foco, variante) ?? nombreSesion(ids.map(id => ({ muscle: byId(id)?.muscle, sets: Array(series[id]).fill({}) })))
   return { foco, clave, ids, series, principales, nombre, pares, huecos: huecosIds, bloque: nuevoBloque, avisos }
 }
 
@@ -458,22 +481,28 @@ export function elegirEjerciciosFoco({
 // → { sesiones: [{ fecha, foco, principal, ...elegirEjerciciosFoco }], bloque, auditoria, avisos }
 export function elegirEjerciciosSemana({
   asignacion = [], dias = [], hechos = [], diaAnterior = null, prioridades = [], minutos = 60, evitarEspalda = false,
-  neverIds = null, conMaquinas = false, workouts = [], bloque = null, lunes = null, intentosMax = 6,
+  neverIds = null, conMaquinas = false, workouts = [], bloque = null, lunes = null, inicio = null, principalesPorFecha = null,
+  intentosMax = 6,
 } = {}) {
   const semanaConRunning = dias.some(d => d.tipo === 'running' || d.tipo === 'running_largo')
   const plan = asignacion.filter(a => a.foco).sort((a, b) => (a.fecha < b.fecha ? -1 : 1))
-  const bloqueSemana = lunes ? bloqueDeLaSemana(bloque, lunes) : bloque
+  const bloqueSemana = lunes ? bloqueDeLaSemana(bloque, lunes, inicio) : bloque
+  // Ejercicios ya hechos esta semana (sesiones de fuerza de hechos): no se repiten en los días que faltan.
+  const idsHechos = (hechos ?? []).flatMap(h => (Array.isArray(h?.sesiones) ? h.sesiones : [h]))
+    .flatMap(w => (w?.exercises ?? []).map(e => e.exerciseId).filter(Boolean))
+  const claveDe = (a) => claveFoco(a.foco, a.principal, a.variante, conMaquinas)
 
   const armar = (intentos, preferir = [], proteger = []) => {
     let b = bloqueSemana
-    const reservados = new Set(plan.flatMap(a => b?.ejercicios?.[claveFoco(a.foco, a.principal, a.variante)]?.ids ?? []))
-    const usados = []
+    const reservados = new Set(plan.flatMap(a => b?.ejercicios?.[claveDe(a)]?.ids ?? []))
+    const usados = [...idsHechos]
     const sesiones = plan.map((a, i) => {
-      const propio = new Set(b?.ejercicios?.[claveFoco(a.foco, a.principal, a.variante)]?.ids ?? [])
+      const propio = new Set(b?.ejercicios?.[claveDe(a)]?.ids ?? [])
       const r = elegirEjerciciosFoco({
         foco: a.foco, extras: a.extras ?? [], extrasIds: a.extrasIds ?? [], principal: a.principal, variante: a.variante ?? 0,
         minutos, prioridades, evitarEspalda, neverIds, conMaquinas, semanaConRunning, workouts, bloque: b, lunes,
         usadosEnLaSemana: [...usados, ...[...reservados].filter(id => !propio.has(id))], intento: intentos[i] ?? 0, preferir, proteger,
+        principalesFijos: principalesPorFecha?.[a.fecha] ?? null,
       })
       usados.push(...r.ids)
       b = r.bloque ?? b

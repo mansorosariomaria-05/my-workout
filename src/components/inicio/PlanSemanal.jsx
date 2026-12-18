@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { exercises } from '../../data/exercises'
 import { diaNombre } from '../../utils/planAnswers'
-import { TIPOS_DIA, tipoLabel, piernasDe, idsDeSesion } from '../../utils/weekPlan/semanasPlan'
-import { armarGrupos } from '../../utils/superseries'
+import { TIPOS_DIA, tipoLabel, etiquetaFoco, idsDeSesion, seriesDeRutina } from '../../utils/weekPlan/semanasPlan'
+import { armarGruposPlan } from '../../utils/superseries'
 import { WorkoutDetailBlock, entrenamientosDelDia } from './DiaDetalle'
 
 // Ícono chico del tipo planificado de cada día.
@@ -26,7 +26,7 @@ const conCaminata = (p) => !!p?.caminata && !p?.editado
 // Qué queda abierto debajo de la tira: null, 'semana' o la fecha de un día. Una sola cosa a la vez; tocar lo mismo cierra.
 export const alternar = (abierto, clave) => (abierto === clave ? null : clave)
 
-// Lo planificado de un día (gimnasio: rutina, piernas, caminata y ejercicios en pares con 3 series).
+// Lo planificado de un día (gimnasio: rutina, foco de las piernas, caminata y ejercicios en pares con sus series).
 export function Planificado({ p, apagado = false }) {
   if (!p) return null
   const r = p.tipo === 'gimnasio' ? p.rutina : null
@@ -36,17 +36,17 @@ export function Planificado({ p, apagado = false }) {
       {r ? (
         <>
           <p className="text-app-muted text-[11px] min-w-0 truncate">
-            {piernasDe(r.plantilla) === 'fuertes' ? 'Piernas fuertes' : 'Piernas suaves'}{conCaminata(p) ? ' · + Caminata' : ''}
+            {[etiquetaFoco(r), conCaminata(p) ? '+ Caminata' : null].filter(Boolean).join(' · ')}
           </p>
           <div className="mt-2 space-y-1.5">
-            {armarGrupos(idsDeSesion(r).map(id => ({ exerciseId: id }))).map((g, k) => {
+            {armarGruposPlan(idsDeSesion(r).map(id => ({ exerciseId: id })), r).map((g, k) => {
               const ids = idsDeSesion(r)
               return (
                 <div key={k} className={`min-w-0 ${g.tipo === 'par' ? 'border-l-2 border-app-purple/50 pl-2' : ''}`} data-grupo={g.tipo}>
                   {g.tipo === 'par' && <p className="text-app-purple-light text-[10px] font-semibold">Par {g.numero}</p>}
                   {g.indices.map(i => (
                     <p key={i} className="text-app-text text-xs min-w-0 truncate">
-                      {nombreEjercicio(ids[i])} <span className="text-app-muted">· 3 series</span>
+                      {nombreEjercicio(ids[i])} <span className="text-app-muted">· {seriesDeRutina(r, ids[i]) ?? 3} series</span>
                     </p>
                   ))}
                 </div>

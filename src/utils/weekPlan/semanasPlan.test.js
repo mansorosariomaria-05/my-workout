@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   armarSemanaPlan, podarSemanas, semanasValidas, rehacerDesdeHoy, editarDia, tipoDelDia, diaHecho, diasDeLaSemana,
-  idsCortos, idsDeSesion, aplicarMaquinas, rangoSemana, planDiaDe, piernasDe, actualizarReglas, REGLAS_SEMANA,
+  idsCortos, idsDeSesion, aplicarMaquinas, aplicarCorta, rangoSemana, planDiaDe, etiquetaFoco, actualizarReglas, REGLAS_SEMANA,
 } from './semanasPlan.js'
 import { exercises } from '../../data/exercises.js'
 import { addDays } from '../weeks.js'
@@ -24,12 +24,13 @@ describe('armado de la semana', () => {
     expect(semana.ediciones).toEqual({})
     expect(semana.origen).toBe('nueva')
     const lun = semana.rutinas.lun
-    expect(lun.plantilla).toBe(semana.dias[0].sesion.plantilla)
-    expect(lun.ids).toHaveLength(6)
-    expect(lun.principales).toHaveLength(2)
+    expect(lun.foco).toBeTruthy()
+    expect(semana.dias[0].sesion).toBeUndefined()
+    expect(lun.ids.length).toBeGreaterThanOrEqual(6)
+    expect(lun.principales.length).toBeGreaterThan(0)
     expect(lun.nombre).toBeTruthy()
-    expect(lun.maquinas.ids).toHaveLength(6)
-    expect(bloque.principales[lun.plantilla]).toEqual(lun.principales)
+    expect(lun.maquinas.ids).toHaveLength(lun.ids.length)
+    expect(Object.values(bloque.ejercicios).some(e => e.ids.join() === lun.ids.join())).toBe(true)
   })
 
   it('evitar.espalda y never llegan a las rutinas', () => {
@@ -39,14 +40,12 @@ describe('armado de la semana', () => {
     }
   })
 
-  it('accesorios distintos a la semana anterior guardada', () => {
-    const previa = armar().semana
-    const lunes = addDays(LUNES, 7)
-    const { semana } = armarSemanaPlan({ respuestas: RESPUESTAS, lunes, semanaPrevia: previa })
-    const r0 = previa.rutinas.lun
-    const r1 = semana.rutinas.lun
-    expect(r1.principales).toEqual(r0.principales)
-    expect(r1.ids).not.toEqual(r0.ids)
+  it('dentro del bloque, la semana siguiente repite los mismos ejercicios del mismo foco', () => {
+    const { semana: previa, bloque } = armar()
+    const { semana } = armarSemanaPlan({ respuestas: RESPUESTAS, lunes: addDays(LUNES, 7), bloque })
+    for (const d of ['lun', 'mie', 'vie']) {
+      if (semana.rutinas[d].foco === previa.rutinas[d].foco) expect(semana.rutinas[d].ids).toEqual(previa.rutinas[d].ids)
+    }
   })
 
   it('sin respuestas → null', () => {
@@ -99,16 +98,16 @@ describe('rehacer desde hoy', () => {
     expect(rehacer({ guardada: null, hoy: LUNES }).dias).toEqual(armarSemanaPlan({ respuestas: otras, lunes: LUNES, hoy: LUNES }).semana.dias)
   })
 
-  it('una fuerte ya hecha cuenta: se elige solo una más entre los días que faltan', () => {
+  it('la sesión de fuerza ya hecha cuenta para los focos de los días que faltan', () => {
     const G4 = { ...RESPUESTAS, semana: { lun: 'gimnasio', mar: 'running', mie: 'gimnasio', jue: 'gimnasio', vie: 'descanso', sab: 'gimnasio', dom: 'descanso' } }
     const base = armarSemanaPlan({ respuestas: G4, lunes: LUNES }).semana
-    expect(piernasDe(base.rutinas.lun.plantilla)).toBe('fuertes')
-    const workouts = [{ type: 'fuerza', date: LUNES }]
+    const lun = base.rutinas.lun
+    const workouts = [{ type: 'fuerza', date: LUNES, exercises: lun.ids.map(id => ({ exerciseId: id, sets: [1, 2, 3].map(() => ({ reps: 10, weight: 10 })) })) }]
     const r = rehacerDesdeHoy({ guardada: base, respuestas: G4, lunes: LUNES, hoy: addDays(LUNES, 2), workouts }).semana
-    expect(r.rutinas.lun).toEqual(base.rutinas.lun)
-    const fuertes = ['mie', 'jue', 'sab'].filter(d => piernasDe(r.rutinas[d].plantilla) === 'fuertes')
-    expect(fuertes).toEqual(['jue'])
-    expect(r.rutinas.jue.plantilla).not.toBe(base.rutinas.lun.plantilla)
+    expect(r.rutinas.lun).toEqual(lun)
+    const todos = ['mie', 'jue', 'sab'].flatMap(d => r.rutinas[d].ids)
+    expect(todos.filter(id => lun.ids.includes(id))).toEqual([]) // sin repetir lo hecho
+    expect(new Set(['lun', 'mie', 'jue', 'sab'].map(d => r.rutinas[d].foco)).size).toBeGreaterThan(1)
   })
 })
 
@@ -128,21 +127,21 @@ describe('reglas nuevas en una semana vieja', () => {
 describe('cambiar un día (solo esta semana)', () => {
   const { semana, bloque } = armar()
 
-  it('a otro tipo: queda en ediciones; el plan base no cambia; las fuertes se rearman', () => {
+  it('a otro tipo: queda en ediciones; el plan base no cambia; los focos se rearman', () => {
     const r = editarDia({ semana, dia: 'lun', tipo: 'descanso', respuestas: RESPUESTAS, lunes: LUNES, bloque })
     expect(r.semana.ediciones).toEqual({ lun: 'descanso' })
     expect(r.semana.dias.map(d => d.tipo)).toEqual(semana.dias.map(d => d.tipo))
     expect(tipoDelDia(r.semana, 'lun')).toBe('descanso')
     expect(diasDeLaSemana(r.semana, LUNES, [])[0].rutina).toBeNull()
-    expect(['mie', 'vie'].map(d => piernasDe(r.semana.rutinas[d].plantilla))).toEqual(['fuertes', 'fuertes'])
+    expect(['mie', 'vie'].every(d => r.semana.rutinas[d].foco)).toBe(true)
+    expect(r.semana.rutinas.lun).toBeUndefined()
   })
 
-  it('a Gimnasio: arma su rutina y reparte fuertes y suaves con las reglas', () => {
+  it('a Gimnasio: arma su rutina y reparte los focos', () => {
     const r = editarDia({ semana, dia: 'jue', tipo: 'gimnasio', respuestas: RESPUESTAS, lunes: LUNES, bloque })
     expect(r.semana.ediciones).toEqual({ jue: 'gimnasio' })
     expect(r.semana.rutinas.jue.ids.length).toBeGreaterThan(0)
-    const p = ['lun', 'mie', 'jue', 'vie'].map(d => r.semana.rutinas[d].plantilla)
-    expect(p.filter(x => piernasDe(x) === 'fuertes')).toHaveLength(2)
+    expect(['lun', 'mie', 'jue', 'vie'].every(d => r.semana.rutinas[d].foco)).toBe(true)
   })
 
   it('con hoy: los días anteriores no cambian', () => {
@@ -193,12 +192,13 @@ describe('sesión del plan', () => {
 
   it('planDia al guardar: solo en sesiones del plan', () => {
     expect(planDiaDe({ planSesion: { lunes: LUNES, dia: 'mie', corta: true } })).toEqual({ planDia: { lunes: LUNES, dia: 'mie' } })
+    expect(planDiaDe({ planSesion: { lunes: LUNES, dia: 'mie', nombre: 'X', extra: true } })).toEqual({})
     expect(planDiaDe({ exercises: [] })).toEqual({})
   })
 
   describe('interruptor "Con máquinas"', () => {
-    // Rutina de rodilla con saltos (salto + 2 principales + accesorios).
-    const rutina = armar({ respuestas: { ...RESPUESTAS, minutos: 90 } }).semana.rutinas.vie // vie = rodilla_empuje
+    // Rutina con saltos (rodilla: salto + principales + accesorios).
+    const rutina = Object.values(armar({ respuestas: { ...RESPUESTAS, minutos: 90 } }).semana.rutinas).find(r => r.huecos.salto)
     const crear = (id) => ({ exerciseId: id, sets: [{ reps: 10, weight: '' }] })
     const entradas = rutina.ids.map(crear)
     const accesorios = Object.entries(rutina.huecos).filter(([, id]) => !rutina.principales.includes(id) && ex(id).pattern !== 'salto')
@@ -231,6 +231,12 @@ describe('sesión del plan', () => {
       expect(rutina.maquinas.huecos[n]).not.toBe(id)
     })
 
+    it('versión corta: la guardada (corta) y de vuelta a la completa', () => {
+      const corta = aplicarCorta(entradas, rutina, { corta: true }, crear)
+      expect(corta.map(e => e.exerciseId)).toEqual(rutina.corta)
+      expect(aplicarCorta(corta, rutina, { corta: false }, crear).map(e => e.exerciseId)).toEqual(rutina.ids)
+    })
+
     it('sin rutina de máquinas no cambia nada', () => {
       expect(aplicarMaquinas(entradas, { ...rutina, maquinas: null }, true, crear)).toBe(entradas)
     })
@@ -242,8 +248,12 @@ describe('textos', () => {
     expect(rangoSemana('2026-12-14')).toBe('lun 14 – dom 20 dic')
     expect(rangoSemana('2026-12-28')).toBe('lun 28 dic – dom 3 ene')
   })
-  it('piernas', () => {
-    expect(piernasDe('cadera_traccion')).toBe('fuertes')
-    expect(piernasDe('suave_pecho_brazos')).toBe('suaves')
+  it('foco de las piernas en la tarjeta', () => {
+    expect(['A', 'C', 'FA'].map(f => etiquetaFoco({ foco: f }))).toEqual(['Cadera', 'Cadera', 'Cadera'])
+    expect(['B', 'FB'].map(f => etiquetaFoco({ foco: f }))).toEqual(['Rodilla', 'Rodilla'])
+    expect(etiquetaFoco({ foco: 'D' })).toBe('Liviano')
+    expect(['S1', 'S2'].map(f => etiquetaFoco({ foco: f }))).toEqual(['Solo tren superior', 'Solo tren superior'])
+    expect(etiquetaFoco({ plantilla: 'cadera_traccion' })).toBe('Cadera')
+    expect(etiquetaFoco(null)).toBeNull()
   })
 })

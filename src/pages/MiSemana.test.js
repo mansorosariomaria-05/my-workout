@@ -6,8 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 vi.mock('../services/db', () => ({ getPlan: vi.fn(), getNeverList: vi.fn(), savePlanAnswers: vi.fn(), savePlanSemanas: vi.fn() }))
 vi.mock('../context/AuthContext', () => ({ useAuthContext: () => ({ user: { uid: 'u1' } }) }))
 
-const { SemanaLista, textoTipo } = await import('./MiSemana.jsx')
-const { armarSemanaPlan, diasDeLaSemana, idsDeSesion } = await import('../utils/weekPlan/semanasPlan.js')
+const { SemanaLista, textoTipo, AvisoSemana } = await import('./MiSemana.jsx')
+const { armarSemanaPlan, diasDeLaSemana, idsDeSesion, etiquetaFoco } = await import('../utils/weekPlan/semanasPlan.js')
 const { TERMINOS_PROHIBIDOS } = await import('../utils/correr/textos.js')
 const { exercises } = await import('../data/exercises.js')
 
@@ -34,11 +34,12 @@ describe('Mi semana', () => {
     expect(html).toContain('Miércoles · Hoy')
   })
 
-  it('días de gimnasio: nombre de la rutina, piernas fuertes o suaves y caminata', () => {
+  it('días de gimnasio: nombre de la rutina, foco de las piernas y caminata; sin "Piernas fuertes/suaves"', () => {
     const html = lista()
     expect(html).toContain(semana.rutinas.lun.nombre)
-    expect(html).toContain('Piernas fuertes')
-    expect(html).toContain('Piernas suaves')
+    for (const d of ['lun', 'mie', 'vie']) expect(html).toContain(etiquetaFoco(semana.rutinas[d]))
+    expect(html).not.toContain('Piernas fuertes')
+    expect(html).not.toContain('Piernas suaves')
     expect(html).toContain('+ Caminata')
     expect(html).not.toContain('Empezar')
   })
@@ -81,5 +82,12 @@ describe('Mi semana: listos para subir', () => {
     expect((html.match(/Podés subir/g) ?? []).length).toBe(1)
     const lun = idsDeSesion(semana.rutinas.lun)[0]
     expect(lista({ abierto: 'lun', subir: { [lun]: 25 } })).not.toContain('Podés subir') // el lunes ya está hecho
+  })
+})
+describe('Mi semana: aviso de la semana', () => {
+  it('una línea simple si hay aviso; nada si no', () => {
+    const html = renderToStaticMarkup(h(AvisoSemana, { aviso: 'Esta semana: 3 sesiones para que tus piernas descansen' }))
+    expect(html).toContain('Esta semana: 3 sesiones para que tus piernas descansen')
+    expect(renderToStaticMarkup(h(AvisoSemana, { aviso: null }))).toBe('')
   })
 })

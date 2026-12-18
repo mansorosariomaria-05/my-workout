@@ -4,4 +4,4 @@
 export const TERMINOS_PROHIBIDOS = ['base', 'construcción', 'pico', 'taper', 'fase', 'descarga', 'tempo', 'intervalos', 'zona', 'calidad', 'factibilidad', 'referencia']
 
 // Ejercicios por sesión de gimnasio según respuestas.minutos.
-export const EJERCICIOS_POR_MINUTOS = { 30: 4, 45: 5, 60: 6, 75: 7, 90: 8 }
+export const EJERCICIOS_POR_MINUTOS = { 30: 4, 45: 5, 60: 6, 75: 6, 90: 7 }

@@ -7,7 +7,7 @@ import { formatKg, formatDeltaKg, formatNumber, formatKm } from '../../utils/for
 import { finiteFatigue } from '../../utils/progressStats'
 import { readRunType, readRpe, runTypeLabel } from '../../utils/optionalFields'
 import { formatDuration, formatPace, computeSpeedKmh, getEffectiveDurationSeconds, getEffectivePaceSecondsPerKm } from '../../utils/cardio'
-import { nombreSesion } from '../../utils/sessionName'
+import { tituloFuerza } from '../../utils/sessionName'
 
 const CONFETTI_COLORS = ['#7C5CBF', '#40916C', '#4A9EDB', '#F59E0B', '#E57373', '#9B7FD4']
 
@@ -137,7 +137,7 @@ export default function WorkoutSummary({ workout, onDone, workouts = [], pending
         <div className="bg-app-surface rounded-2xl p-4 mb-3 text-left space-y-2">
           {workout.type === 'fuerza' && (
             <>
-              <p className="text-app-text font-semibold text-sm truncate min-w-0">{nombreSesion(workout.exercises)}</p>
+              <p className="text-app-text font-semibold text-sm truncate min-w-0">{tituloFuerza(workout)}</p>
               <div className="flex justify-between gap-3">
                 <span className="text-app-muted text-sm shrink-0">Ejercicios</span>
                 <span className="text-app-text font-semibold text-right min-w-0 break-words">{workout.exercises?.length ?? 0}</span>

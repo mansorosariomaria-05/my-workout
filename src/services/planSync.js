@@ -2,7 +2,6 @@ import { savePlanAnswers, savePlanSemanas, savePlanInicio } from './db'
 import { withTimeout } from '../utils/withTimeout'
 import { planDoc, hasSavedAnswers } from '../utils/planAnswers'
 import { publicarPlan } from '../hooks/usePlan'
-import { addDays } from '../utils/weeks'
 import { getTodayLocal } from '../utils/dates'
 import {
   semanasValidas, semanaGuardada, podarSemanas, armarSemanaPlan, rehacerDesdeHoy, editarDia, actualizarReglas, inicioDelPlan,
@@ -44,12 +43,11 @@ async function escribirSemanas(uid, plan) {
 }
 
 // Armado automático (al abrir la app): con respuestas y sin la semana de este lunes, la arma y la guarda. Si ya existe,
-// no la rehace. hoy: los días anteriores sin entrenar no cuentan para las fuertes. Devuelve el plan nuevo, o null.
+// no la rehace. hoy: los días anteriores sin entrenar no cuentan para los focos. Devuelve el plan nuevo, o null.
 export function semanaNueva({ plan, lunes, hoy = null, neverIds = [], workouts = [] }) {
   if (!hasSavedAnswers(plan) || semanaGuardada(plan, lunes)) return null
   const res = armarSemanaPlan({
     respuestas: plan.respuestas, lunes, hoy, inicio: inicioDelPlan(plan), neverIds, workouts, bloque: plan.bloque ?? null,
-    semanaPrevia: semanaGuardada(plan, addDays(lunes, -7)),
   })
   return res ? conSemana(plan, lunes, res.semana, res.bloque) : null
 }
@@ -64,7 +62,7 @@ export function semanaConReglas({ plan, lunes, hoy, neverIds = [], workouts = []
   if (!hasSavedAnswers(plan)) return null
   const res = actualizarReglas({
     guardada: semanaGuardada(plan, lunes), respuestas: plan.respuestas, lunes, hoy, inicio: inicioDelPlan(plan),
-    neverIds, workouts, bloque: plan.bloque ?? null, semanaPrevia: semanaGuardada(plan, addDays(lunes, -7)),
+    neverIds, workouts, bloque: plan.bloque ?? null,
   })
   return res ? conSemana(plan, lunes, res.semana, res.bloque) : null
 }
@@ -80,7 +78,7 @@ export function semanaRehecha({ plan, lunes, hoy, neverIds = [], workouts = [] }
   if (!hasSavedAnswers(plan)) return null
   const res = rehacerDesdeHoy({
     guardada: semanaGuardada(plan, lunes), respuestas: plan.respuestas, lunes, hoy, inicio: inicioDelPlan(plan),
-    neverIds, workouts, bloque: plan.bloque ?? null, semanaPrevia: semanaGuardada(plan, addDays(lunes, -7)),
+    neverIds, workouts, bloque: plan.bloque ?? null,
   })
   return res ? conSemana(plan, lunes, res.semana, res.bloque) : null
 }

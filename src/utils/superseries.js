@@ -51,6 +51,39 @@ export function armarGrupos(entradas, buscar = delCatalogo) {
   return grupos
 }
 
+// Grupos de una sesión del plan armada con focos (rutina.pares): los pares son los que eligió el motor
+// (elegirEjerciciosFoco), no por posición, así los saltos del principio no corren los pares. Cada ejercicio se ubica
+// por su hueco (de la versión básica o con máquinas; si se cambió con "Cambiar", por el original), y dos seguidos de
+// la lista forman par si sus huecos son un par de la rutina y siguen siendo compatibles. Rutinas viejas (sin pares):
+// armarGrupos, por posición.
+export function armarGruposPlan(entradas, rutina, buscar = delCatalogo) {
+  if (!rutina?.pares || !rutina?.huecos) return armarGrupos(entradas, buscar)
+  const lista = entradas ?? []
+  const huecoDe = new Map()
+  for (const v of [rutina.maquinas, rutina]) Object.entries(v?.huecos ?? {}).forEach(([h, id]) => huecoDe.set(id, h))
+  const paresHuecos = new Set()
+  for (const v of [rutina, rutina.maquinas]) {
+    const inv = new Map(Object.entries(v?.huecos ?? {}).map(([h, id]) => [id, h]))
+    for (const [a, b] of [...(v?.pares ?? []), ...(v?.paresCorta ?? [])]) {
+      const ha = inv.get(a); const hb = inv.get(b)
+      if (ha && hb) { paresHuecos.add(ha + '|' + hb); paresHuecos.add(hb + '|' + ha) }
+    }
+  }
+  const hueco = (x) => huecoDe.get(x?.exerciseId) ?? huecoDe.get(x?.originalExerciseId) ?? null
+  const grupos = []
+  let numero = 0
+  for (let i = 0; i < lista.length; i++) {
+    const ha = hueco(lista[i]); const hb = i + 1 < lista.length ? hueco(lista[i + 1]) : null
+    if (ha && hb && paresHuecos.has(ha + '|' + hb) && parCompatible(buscar(lista[i]), buscar(lista[i + 1]))) {
+      grupos.push({ tipo: 'par', numero: ++numero, indices: [i, i + 1] })
+      i++
+    } else {
+      grupos.push({ tipo: 'suelto', indices: [i] })
+    }
+  }
+  return grupos
+}
+
 const pesado = (e) => e?.level === 'A' || e?.level === 'B'
 
 // Descanso por defecto (segundos) del ejercicio en la posición `index`, o null si no lleva timer (primero de un par:

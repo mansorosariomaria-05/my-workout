@@ -5,7 +5,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import PlanSemanal, { EditarSemana, DiaTarjeta, SemanaDesplegada, alternar } from './PlanSemanal.jsx'
 import { tiraSemana } from '../../utils/weekPlan/inicioPlan.js'
-import { armarSemanaPlan, idsDeSesion } from '../../utils/weekPlan/semanasPlan.js'
+import { armarSemanaPlan, idsDeSesion, etiquetaFoco } from '../../utils/weekPlan/semanasPlan.js'
 import { addDays } from '../../utils/weeks.js'
 
 const LUNES = '2026-12-14'
@@ -99,14 +99,16 @@ describe('Plan semanal (render)', () => {
 
 describe('tarjeta del día', () => {
   const dia = (i, hoyI, workouts = []) => renderToStaticMarkup(h(DiaTarjeta, { d: tira(hoyI, workouts)[i], workouts }))
-  it('día futuro de gimnasio: rutina, piernas, caminata y ejercicios en pares con 3 series; sin botones', () => {
+  it('día futuro de gimnasio: rutina, foco de las piernas, caminata y ejercicios en pares con sus series; sin botones', () => {
     const html = dia(2, 0)
     const t = texto(html)
     expect(t).toContain(semana.rutinas.mie.nombre)
-    expect(t).toMatch(/Piernas (fuertes|suaves)/)
+    expect(t).toContain(etiquetaFoco(semana.rutinas.mie))
+    expect(t).not.toMatch(/Piernas (fuertes|suaves)/)
     expect(t).toContain('+ Caminata')
     expect(t).toContain('Par 1')
-    expect(t.match(/· 3 series/g)).toHaveLength(idsDeSesion(semana.rutinas.mie).length)
+    expect(t.match(/· \d series/g)).toHaveLength(idsDeSesion(semana.rutinas.mie).length)
+    for (const id of semana.rutinas.mie.ids) expect(t).toContain(`· ${semana.rutinas.mie.series[id]} series`)
     expect(html).not.toContain('<button')
   })
   it('hoy sin entrenamiento: lo planificado; running, clase y extra con su línea', () => {

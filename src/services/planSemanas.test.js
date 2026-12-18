@@ -36,7 +36,8 @@ describe('armado automático', () => {
     expect(p.respuestas).toEqual(RESPUESTAS)
     expect(Object.keys(p.semanas)).toEqual([LUNES])
     expect(Object.keys(p.semanas[LUNES].rutinas)).toEqual(['lun', 'mie', 'vie'])
-    expect(p.bloque.principales.cadera_traccion).toHaveLength(2)
+    expect(p.bloque.numero).toBe(1)
+    expect(Object.keys(p.bloque.ejercicios).length).toBeGreaterThan(0)
   })
 
   it('si la semana ya existe no la rehace (recargar no cambia nada)', () => {
@@ -44,12 +45,14 @@ describe('armado automático', () => {
     expect(semanaNueva({ plan: p, lunes: LUNES })).toBeNull()
   })
 
-  it('usa la semana anterior guardada y el bloque (principales iguales, accesorios distintos)', () => {
+  it('usa el bloque: la semana siguiente repite los ejercicios del mismo foco', () => {
     const p1 = semanaNueva({ plan: PLAN, lunes: LUNES })
     const lunes2 = addDays(LUNES, 7)
     const p2 = semanaNueva({ plan: p1, lunes: lunes2 })
-    expect(p2.semanas[lunes2].rutinas.lun.principales).toEqual(p1.semanas[LUNES].rutinas.lun.principales)
-    expect(p2.semanas[lunes2].rutinas.lun.ids).not.toEqual(p1.semanas[LUNES].rutinas.lun.ids)
+    for (const d of ['lun', 'mie', 'vie']) {
+      const a = p1.semanas[LUNES].rutinas[d]; const b = p2.semanas[lunes2].rutinas[d]
+      if (a.foco === b.foco) expect(b.ids).toEqual(a.ids)
+    }
   })
 
   it('se guardan solo las últimas 8 semanas', () => {
@@ -120,7 +123,7 @@ describe('semana guardada con reglas viejas', () => {
     const workouts = [{ type: 'fuerza', date: LUNES }]
     const hoy = addDays(LUNES, 1)
     const p2 = semanaConReglas({ plan: vieja, lunes: LUNES, hoy, workouts })
-    expect(p2.semanas[LUNES].reglas).toBe(3)
+    expect(p2.semanas[LUNES].reglas).toBe(4)
     expect(p2.semanas[LUNES].rutinas.lun).toEqual(p1.semanas[LUNES].rutinas.lun)
     expect(semanaConReglas({ plan: p2, lunes: LUNES, hoy, workouts })).toBeNull()
     await asegurarReglas({ uid: 'u1', plan: vieja, lunes: LUNES, hoy, workouts })
@@ -128,10 +131,11 @@ describe('semana guardada con reglas viejas', () => {
     expect(await asegurarReglas({ uid: 'u1', plan: p2, lunes: LUNES, hoy, workouts })).toBeNull()
   })
 
-  it('el armado automático cuenta las fuertes desde hoy', () => {
+  it('el armado automático asigna los focos desde hoy (el lunes que pasó sin entrenar no cuenta)', () => {
     const p = semanaNueva({ plan: PLAN, lunes: LUNES, hoy: addDays(LUNES, 2) }) // miércoles: el lunes ya pasó
     const r = p.semanas[LUNES].rutinas
-    expect(['mie', 'vie'].map(d => r[d].plantilla)).toEqual(['cadera_traccion', 'rodilla_empuje'])
+    expect(Object.keys(r)).toEqual(['mie', 'vie'])
+    expect(new Set(['mie', 'vie'].map(d => r[d].foco)).size).toBe(2)
   })
 })
 

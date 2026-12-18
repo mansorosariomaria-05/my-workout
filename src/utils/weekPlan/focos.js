@@ -1,6 +1,6 @@
 // Focos de la semana: qué trabaja cada día de gimnasio (A, B, C, D, S1, S2, FA, FB) y asignarFocos, que los ubica en los
-// días de gimnasio que faltan sin romper ninguna regla dura del auditor (auditor.js). Funciones puras. TODAVÍA NO SE USA
-// en la app: el armado del plan sigue siendo armarSemana + armarRutinaPlan. Ver LOGICA_TECNICA.md, "Focos de la semana".
+// días de gimnasio que faltan sin romper ninguna regla dura del auditor (auditor.js). Funciones puras. Lo usa
+// construirSemana (semanasPlan.js) para armar la semana del plan. Ver LOGICA_TECNICA.md, "Focos de la semana".
 import { addDays } from '../weeks.js'
 import { nombreSesion } from '../sessionName.js'
 import { auditarSemana, conflictosPar, conResumen } from './auditor.js'

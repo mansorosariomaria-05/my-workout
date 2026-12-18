@@ -27,7 +27,7 @@ import HeroPortada from '../components/inicio/HeroPortada'
 import Modal from '../components/ui/Modal'
 import AnilloSemana from '../components/inicio/AnilloSemana'
 import { isTrainedMuscle } from '../utils/exerciseTipo'
-import { nombreSesion } from '../utils/sessionName'
+import { nombreSesion, tituloFuerza } from '../utils/sessionName'
 import { readEsfuerzo } from '../utils/optionalFields'
 
 const WEEKLY_SUMMARY_KEY = 'weekly_summary_'
@@ -302,7 +302,7 @@ function FraseDiariaCard({ workouts }) {
 // ─── Último entrenamiento ─────────────────────────────────────────────────────
 function formatLastWorkout(w) {
   if (!w) return null
-  if (w.type === 'fuerza') return nombreSesion(w.exercises)
+  if (w.type === 'fuerza') return tituloFuerza(w)
   if (w.type === 'cardio') {
     const parts = [w.activity].filter(Boolean)
     if (w.distancia) parts.push(w.distancia + 'km')

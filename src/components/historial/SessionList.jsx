@@ -7,7 +7,7 @@ import { TYPE_COLORS } from '../../utils/workoutTypes'
 import { getFatigueLevel } from '../../utils/progressView'
 import { finiteFatigue } from '../../utils/progressStats'
 import { formatNumber } from '../../utils/format'
-import { nombreSesion } from '../../utils/sessionName'
+import { nombreSesion, tituloFuerza } from '../../utils/sessionName'
 
 // 'tabata' se conserva solo como tipo de lectura: los workouts históricos de ese tipo se siguen viendo.
 const TYPE_LABEL = { fuerza: 'Fuerza', cardio: 'Cardio', clase: 'Clase', tabata: 'Tabata' }
@@ -25,7 +25,7 @@ export function SessionCard({ workout: w, hasPR }) {
   const fat       = FATIGUE_BADGE[getFatigueLevel(finiteFatigue(w))] ?? null // sin marcar: sin etiqueta
 
   // Fuerza se titula con sus músculos (nombreSesion); los otros tipos, con el tipo.
-  const title = w.type === 'fuerza' ? nombreSesion(w.exercises) : (TYPE_LABEL[w.type] ?? w.type)
+  const title = w.type === 'fuerza' ? tituloFuerza(w) : (TYPE_LABEL[w.type] ?? w.type)
 
   let subtitle = null
   if (w.type === 'fuerza' && w.muscleGroups?.length) subtitle = w.muscleGroups.join(' · ')

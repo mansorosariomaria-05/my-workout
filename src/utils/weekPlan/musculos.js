@@ -4,6 +4,7 @@
 import { exercises } from '../../data/exercises.js'
 import { EXERCISE_METADATA } from '../../data/exerciseMetadata.js'
 import { trabajaSuCategoria } from '../exerciseTipo.js'
+import { gruposDeEjercicio, PESO_PRINCIPAL, PESO_SECUNDARIO } from '../exerciseModel.js'
 
 // Zonas de la pregunta "¿Querés enfocarte en alguna parte del cuerpo?" (respuestas.prioridades: hasta 2 claves;
 // [] = todo el cuerpo por igual). grupos: los grupos musculares del catálogo (MUSCLE_GROUPS) de cada zona.
@@ -79,7 +80,9 @@ export function normalizarSesion(s) {
 }
 
 // Resumen de una o varias sesiones (un día):
-//   musculos      { músculo del catálogo: series } solo los principales (2+ series; los secundarios no cuentan)
+//   musculos      { grupo: series directas } (el grupo es principal del ejercicio, exerciseModel.js), desde 2 series
+//   exposicion    { grupo: series directas + 0,5 por cada serie en que es secundario }
+//   categorias    { músculo del catálogo: series }, desde 2 series: la categoría de pantalla, para H2 de la parte de arriba
 //   piernasPesado ['cadera'] / ['rodilla'] / los dos / []: un ejercicio pesado de ese patrón con 2+ series
 //   bisagra, traccion, empuje (series), espaldaBaja (algo con cargaEspaldaBaja), remoEspaldaBaja (remo con
 //   cargaEspaldaBaja), tiposEspalda (tracción horizontal/vertical de los ejercicios de Espalda), idsEspalda,
@@ -87,10 +90,11 @@ export function normalizarSesion(s) {
 export function resumirSesion(sesiones, { catalogo = null } = {}) {
   const lista = (Array.isArray(sesiones) && sesiones.length && typeof sesiones[0] !== 'string' ? sesiones : [sesiones]).map(normalizarSesion)
   const r = {
-    musculos: {}, piernasPesado: [], bisagra: false, traccion: 0, empuje: 0, espaldaBaja: false, remoEspaldaBaja: false,
+    musculos: {}, exposicion: {}, categorias: {}, trabajo: [], piernasPesado: [], bisagra: false, traccion: 0, empuje: 0, espaldaBaja: false, remoEspaldaBaja: false,
     tiposEspalda: [], idsEspalda: [], abajo: false, arriba: false, ids: [], fuerza: false,
   }
   const series = {}
+  const categorias = {}
   const pesadas = new Set()
   const tipos = new Set()
   for (const ses of lista) {
@@ -100,7 +104,12 @@ export function resumirSesion(sesiones, { catalogo = null } = {}) {
       r.fuerza = true
       r.ids.push(id)
       if (!trabajaSuCategoria(ex)) continue
-      series[ex.muscle] = (series[ex.muscle] ?? 0) + n
+      const { directos, indirectos } = gruposDeEjercicio(id)
+      r.trabajo.push({ id, series: n, directos, indirectos })
+      categorias[ex.muscle] = (categorias[ex.muscle] ?? 0) + n
+      for (const g of directos) series[g] = (series[g] ?? 0) + n
+      for (const g of directos) r.exposicion[g] = (r.exposicion[g] ?? 0) + n * PESO_PRINCIPAL
+      for (const g of indirectos) r.exposicion[g] = (r.exposicion[g] ?? 0) + n * PESO_SECUNDARIO
       const patron = patronPiernas(ex)
       if (patron && patron !== 'liviano' && pesado(ex) && n >= SERIES_PRINCIPAL) pesadas.add(patron)
       const tipo = tipoArriba(ex)
@@ -117,6 +126,7 @@ export function resumirSesion(sesiones, { catalogo = null } = {}) {
     }
   }
   for (const [m, n] of Object.entries(series)) if (n >= SERIES_PRINCIPAL) r.musculos[m] = n
+  for (const [m, n] of Object.entries(categorias)) if (n >= SERIES_PRINCIPAL) r.categorias[m] = n
   r.piernasPesado = ['cadera', 'rodilla'].filter(p => pesadas.has(p))
   r.tiposEspalda = [...tipos].sort()
   return r
@@ -126,5 +136,11 @@ export function resumirSesion(sesiones, { catalogo = null } = {}) {
 export const gruposPrincipales = (resumen) => new Set(Object.keys(resumen?.musculos ?? {}).map(grupoDe))
 // ¿La zona está en el resumen (algún grupo de la zona como principal)?
 export const zonaEn = (zona, resumen) => (ZONAS[zona]?.grupos ?? []).some(g => resumen?.musculos?.[g] != null)
-// Series de una zona en un resumen (solo músculos principales).
-export const seriesZona = (zona, resumen) => (ZONAS[zona]?.grupos ?? []).reduce((acc, g) => acc + (resumen?.musculos?.[g] ?? 0), 0)
+// Series directas de una zona en un resumen. Un ejercicio que trabaja dos grupos de la zona suma una vez.
+const tocaZona = (grupos, zona) => grupos.some(g => (ZONAS[zona]?.grupos ?? []).includes(g))
+export const seriesZona = (zona, resumen) => (resumen?.trabajo ?? []).reduce((acc, t) => acc + (tocaZona(t.directos, zona) ? t.series : 0), 0)
+// Exposición de una zona: cada ejercicio suma 1 por serie si la zona es principal, 0,5 si es solo secundaria.
+export const exposicionZona = (zona, resumen) => (resumen?.trabajo ?? []).reduce((acc, t) =>
+  acc + t.series * (tocaZona(t.directos, zona) ? PESO_PRINCIPAL : tocaZona(t.indirectos, zona) ? PESO_SECUNDARIO : 0), 0)
+// ¿El ejercicio trabaja el grupo como principal?
+export const esDirecto = (ex, grupo) => gruposDeEjercicio(ex?.id).directos.some(g => g === grupo || grupoDe(g) === grupo)

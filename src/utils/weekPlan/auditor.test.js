@@ -2,9 +2,11 @@
 import { describe, it, expect } from 'vitest'
 import {
   ZONAS, MAYORES, MENORES, ABAJO, ARRIBA, patronPiernas, tipoArriba, pesado, resumirSesion, normalizarSesion, ejercicio,
-  PATRON_PIERNAS,
+  PATRON_PIERNAS, seriesZona, exposicionZona,
 } from './musculos.js'
 import { auditarSemana } from './auditor.js'
+import { GRUPO_DE_MUSCULO } from '../exerciseModel.js'
+import { MUSCULOS } from '../../data/exerciseMetadata.js'
 import { exercises, MUSCLE_GROUPS } from '../../data/exercises.js'
 import { addDays } from '../weeks.js'
 
@@ -81,13 +83,25 @@ describe('modelo muscular', () => {
     const r = auditar({ ...BIEN, mar: ['cua_01', 'esp_06'], mie: ['isq_02', 'abd_04', 'esp_04', 'hom_01', 'bic_02', 'tri_02'] })
     expect(r.duras.find(x => x.codigo === 'H7')).toMatchObject({ dias: [fecha('mar'), fecha('mie')], ejercicios: ['cua_01', 'isq_02'] })
   })
+  it('dos capas: series directas (principal) y exposición (secundario, la mitad)', () => {
+    const r = resumirSesion({ ids: ['glut_04', 'esp_05', 'cor_01'] }) // búlgara, remo con mancuerna, plancha
+    expect(r.musculos).toEqual({ Glúteos: 3, Cuádriceps: 3, Espalda: 3, Abdominales: 3 })
+    expect(r.exposicion).toEqual({ Glúteos: 3, Cuádriceps: 3, Isquios: 1.5, Aductores: 1.5, Espalda: 3, Bíceps: 1.5, Hombros: 1.5, Abdominales: 3 })
+    // Un ejercicio que trabaja dos grupos de la zona suma una vez; los propios no cuentan.
+    expect([seriesZona('piernas', r), exposicionZona('piernas', r), seriesZona('gluteos', r)]).toEqual([3, 3, 3])
+    expect(resumirSesion(hecho([['propio-1', 3]])).exposicion).toEqual({})
+  })
+  it('cada músculo del modelo tiene grupo o está documentado sin grupo, y todo grupo existe en la app', () => {
+    expect(Object.keys(GRUPO_DE_MUSCULO).sort()).toEqual(Object.keys(MUSCULOS).sort())
+    for (const g of Object.values(GRUPO_DE_MUSCULO).filter(Boolean)) expect(MUSCLE_GROUPS).toContain(g)
+  })
   it('resumen: planificada con 3 series; hecha con series reales; un músculo cuenta con 2+ series', () => {
     const plan = resumirSesion({ ids: ['glut_01', 'esp_04', 'pec_01'] })
     expect(plan.musculos).toEqual({ Glúteos: 3, Espalda: 3, Pecho: 3 })
     expect(plan.piernasPesado).toEqual(['cadera'])
     expect([plan.traccion, plan.empuje, plan.abajo, plan.arriba]).toEqual([3, 3, true, true])
     const suelta = resumirSesion(hecho([['pec_01', 1], ['cua_03', 1], ['isq_01', 4]]))
-    expect(suelta.musculos).toEqual({ Isquios: 4 })
+    expect(suelta.musculos).toEqual({ Isquios: 4, Glúteos: 4 }) // el peso muerto tiene los dos como principales
     expect(suelta.piernasPesado).toEqual(['cadera']) // la sentadilla de 1 serie no es pesada
     expect(suelta.espaldaBaja).toBe(true)
     expect(normalizarSesion(hecho([['pec_01', 2]])).planificada).toBe(false)
@@ -167,11 +181,26 @@ describe('auditor: reglas blandas (no bloquean)', () => {
     const sinRunning = auditar({ ...BIEN, mar: null, sab: null, vie: VIE.filter(id => id !== 'gem_03') })
     expect(sinRunning.blandas.filter(x => x.codigo === 'S2')).toEqual([])
   })
-  it('S3: volumen de la prioridad fuera de 9 a 12', () => {
+  it('S3: exposición de la prioridad fuera del rango de su zona', () => {
     const r = auditar(BIEN, ['espalda'])
     expect(r.blandas.find(x => x.codigo === 'S3')).toBeUndefined() // espalda: 9 series
     const poco = auditar(BIEN, ['pecho'])
-    expect(poco.blandas.find(x => x.codigo === 'S3')?.detalle).toContain('Pecho (prioridad): 6 series')
+    expect(poco.blandas.find(x => x.codigo === 'S3')?.detalle).toContain('Pecho (prioridad): exposición de 7,5 en la semana, 6 series directas (entre 10 y 14)')
+  })
+  it('S3: glúteos con running tiene tope; un mayor con un ejercicio llega al mínimo', () => {
+    const mas = { ...BIEN, mie: [...MIE, 'glut_04', 'glut_05', 'isq_05'] }
+    expect(auditar(mas, []).blandas.find(x => x.codigo === 'S3')?.detalle).toContain('Glúteos: exposición de')
+    expect(auditar({ ...mas, mar: null, sab: null }, []).blandas.filter(x => x.codigo === 'S3')).toEqual([])
+    expect(auditar({ lun: ['cua_03', 'esp_03'] }, []).blandas.filter(x => x.codigo === 'S3').map(x => x.detalle.split(':')[0])).toEqual(['Glúteos', 'Cuádriceps', 'Isquios', 'Espalda', 'Pecho', 'Hombros'])
+  })
+  it('S5: el mismo mayor con exposición alta dos días seguidos, también glúteos entre rodilla y cadera', () => {
+    const glut = { mar: ['cua_04', 'glut_07', 'hom_01', 'esp_03'], mie: ['glut_01', 'isq_05', 'pec_01', 'esp_04'] }
+    const r = auditar(glut, [])
+    expect(r.duras.filter(x => ['H1', 'H2'].includes(x.codigo))).toEqual([])
+    expect(r.blandas.find(x => x.codigo === 'S5')).toMatchObject({ gravedad: 'blanda', dias: [fecha('mar'), fecha('mie')], ejercicios: ['cua_04', 'glut_07', 'glut_01', 'isq_05'] })
+    expect(auditar({ mar: glut.mar, jue: glut.mie }, []).blandas.filter(x => x.codigo === 'S5')).toEqual([])
+    // Con un día por debajo del umbral, no.
+    expect(auditar({ ...glut, mar: ['cua_03', 'hom_01', 'esp_03'] }, []).blandas.filter(x => x.codigo === 'S5')).toEqual([])
   })
   it('S4: con 3+ días, cada mayor en 2 días', () => {
     const r = auditar({ ...BIEN, vie: VIE.filter(id => id !== 'pec_02'), mie: [...MIE, 'pec_04'] })

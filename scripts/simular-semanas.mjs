@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { armarSemanaPlan, rehacerDesdeHoy } from '../src/utils/weekPlan/semanasPlan.js'
 import { semanaParaAuditarReal } from '../src/utils/weekPlan/ejerciciosFoco.js'
 import { auditarSemana, conResumen } from '../src/utils/weekPlan/auditor.js'
-import { MAYORES, ZONAS, zonaEn, seriesZona } from '../src/utils/weekPlan/musculos.js'
+import { MAYORES, ZONAS, zonaEn, exposicionZona, seriesZona } from '../src/utils/weekPlan/musculos.js'
 import { DIAS_SEMANA } from '../src/utils/weekPlan/propuesta.js'
 import { exercises } from '../src/data/exercises.js'
 import { addDays } from '../src/utils/weeks.js'
@@ -97,6 +97,7 @@ export function medir({ semana, workouts = [] }, { gym, prioridades = [] }) {
     duras: audit.duras.map(x => `${x.codigo} ${x.detalle}`),
     blandas: audit.blandas.map(x => `${x.codigo} ${x.detalle}`),
     series: Object.fromEntries([...MAYORES.map(m => [m, seriesDe(m)]), ...prioridades.map(z => [`zona ${ZONAS[z].label}`, fuerza.reduce((a, d) => a + seriesZona(z, d.resumen), 0)])]),
+    exposicion: Object.fromEntries([...MAYORES.map(m => [m, fuerza.reduce((a, d) => a + (d.resumen.exposicion[m] ?? 0), 0)]), ...prioridades.map(z => [`zona ${ZONAS[z].label}`, fuerza.reduce((a, d) => a + exposicionZona(z, d.resumen), 0)])]),
   }
 }
 
@@ -128,6 +129,7 @@ export function resumenBarrido(barrido) {
     'menos tracción que empuje': contar(s, x => x.traccion < x.empuje),
     'con duras': contar(s, x => x.duras.length),
     blandas: s.reduce((a, x) => a + x.blandas.length, 0),
+    ...Object.fromEntries(['S1', 'S2', 'S3', 'S4', 'S5', 'S6'].map(c => [`blandas ${c}`, s.reduce((a, x) => a + contar(x.blandas, t => t.startsWith(c)), 0)])),
   }
 }
 
@@ -136,7 +138,7 @@ const linea = (m) => [
   `focos ${Object.entries(m.focos).map(([d, f]) => `${d}:${f}`).join(' ')}`,
   `perdidos ${m.perdidos} · sin plan ${m.sinPlan} · espalda racha ${m.espalda.racha}, pares ${m.espalda.pares} · tracción/empuje ${m.traccion}/${m.empuje}`,
   `H4 ${m.h4 == null ? 'no aplica' : m.h4.length ? 'falta ' + m.h4.join(', ') : 'ok'} · H5 ${Object.entries(m.h5).map(([z, v]) => `${z}: ${v == null ? 'no aplica' : v ? 'ok' : 'falta'}`).join(', ') || '–'} · duras ${m.duras.length}`,
-  `series ${Object.entries(m.series).map(([k, n]) => `${k} ${n}`).join(' · ')}`,
+  `series directas/exposición ${Object.entries(m.series).map(([k, n]) => `${k} ${n}/${m.exposicion?.[k] ?? '?'}`).join(' · ')}`,
   `blandas: ${m.blandas.join(' | ') || '–'}`,
 ]
 

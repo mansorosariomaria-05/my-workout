@@ -179,7 +179,7 @@ export function admitidosFoco(foco, variante = 0) {
     pesados: r.piernasPesado,
     espaldaBaja: r.espaldaBaja,
     tipoTraccion: r.tiposEspalda[0] ?? null,
-    arriba: new Set(Object.keys(r.musculos).filter(m => ARRIBA.includes(m))),
+    arriba: new Set(Object.keys(r.categorias).filter(m => ARRIBA.includes(m))),
     traccion: r.traccion > 0,
     soloArriba: !!FOCOS[foco]?.soloArriba,
   }
@@ -495,7 +495,7 @@ export function elegirEjerciciosFoco({
   const nuevoBloque = bloque ? { ...bloque, ejercicios: { ...(bloque.ejercicios ?? {}), [clave]: entrada } } : null
 
   // Nombre: el de focos.js (nombreFoco); FA y FB, de su composición.
-  const nombre = nombreFoco(foco, variante) ?? nombreSesion(ids.map(id => ({ muscle: byId(id)?.muscle, sets: Array(series[id]).fill({}) })))
+  const nombre = nombreFoco(foco, variante) ?? nombreSesion(ids.map(id => ({ exerciseId: id, muscle: byId(id)?.muscle, sets: Array(series[id]).fill({}) })))
   return { foco, clave, ids, series, principales, nombre, pares, huecos: huecosIds, bloque: nuevoBloque, avisos }
 }
 

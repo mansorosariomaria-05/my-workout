@@ -92,7 +92,7 @@ export function nombreFoco(key, variante = 0) {
   const f = FOCOS[key]
   if (!f) return null
   if (f.nombre) return f.nombre
-  return nombreSesion(composicionFoco(key, variante).map(id => ({ muscle: ejercicio(id)?.muscle, sets: Array(SERIES_PLAN).fill({}) })))
+  return nombreSesion(composicionFoco(key, variante).map(id => ({ exerciseId: id, muscle: ejercicio(id)?.muscle, sets: Array(SERIES_PLAN).fill({}) })))
 }
 
 // Focos según la cantidad total de días de gimnasio de la semana (hechos + los que faltan).

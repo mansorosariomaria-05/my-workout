@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { exercises } from '../data/exercises.js'
 import { nombreSesion } from './sessionName.js'
 
 const sets = (n) => Array.from({ length: n }, () => ({ reps: 10, weight: 20 }))
@@ -58,5 +59,32 @@ describe('nombreSesion', () => {
     expect(nombreSesion([])).toBe('Fuerza')
     expect(nombreSesion(undefined)).toBe('Fuerza')
     expect(nombreSesion([ex('Movilidad', 3), { name: 'sin músculo' }])).toBe('Fuerza')
+  })
+})
+
+describe('nombreSesion: manda el ejercicio principal de cada bloque', () => {
+  const de = (id, n = 3, extra = {}) => ({ exerciseId: id, muscle: exercises.find(e => e.id === id)?.muscle, sets: sets(n), ...extra })
+  it('Hip Thrust a una pierna define abajo aunque la isométrica tenga más series, y el remo en prono define arriba', () => {
+    expect(nombreSesion([
+      de('glut_02'), de('esp_06'), de('cua_07', 4), de('hom_06'), de('gem_03'), de('isq_04'),
+      { exerciseId: 'propio-1', name: 'Uno propio', sets: sets(3) },
+    ])).toBe('Glúteos y Espalda')
+  })
+  it('con dos principales gana el de más series; en empate, el primero', () => {
+    expect(nombreSesion([de('cua_03', 3), de('glut_01', 4), de('pec_01', 3), de('esp_04', 3)])).toBe('Glúteos y Pecho')
+  })
+  it('un salto, un monoarticular o un nivel C no definen el nombre si hay un principal', () => {
+    expect(nombreSesion([de('pli_01', 5), de('cua_03', 3), de('hom_02', 5), de('esp_05', 2)])).toBe('Cuádriceps y Espalda')
+  })
+  it('sin principal: el músculo con más series directas según los metadatos', () => {
+    // Puente de glúteo y puente con pies elevados: Glúteos es principal en los dos, Isquios en uno.
+    expect(nombreSesion([de('isq_05', 4), de('glut_07', 3), de('bic_02')])).toBe('Glúteos y Bíceps')
+  })
+  it('un entrenamiento viejo con el músculo anterior del catálogo usa el actual; un reemplazo, el original', () => {
+    expect(nombreSesion([de('adu_04', 3, { muscle: 'Aductores', originalMuscle: 'Aductores' }), de('esp_05')])).toBe('Cuádriceps y Espalda')
+    expect(nombreSesion([de('cua_03', 3, { originalMuscle: 'Glúteos' }), de('esp_05')])).toBe('Glúteos y Espalda')
+  })
+  it('el tibial anterior no da nombre', () => {
+    expect(nombreSesion([de('gem_06', 5), de('pec_01')])).toBe('Pecho')
   })
 })

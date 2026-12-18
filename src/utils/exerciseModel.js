@@ -1,6 +1,6 @@
 // Lectura única de la clasificación de un ejercicio: une el catálogo (exercises.js) con sus metadatos
 // (exerciseMetadata.js). Funciones puras: no modifican el ejercicio ni lo que está guardado en Firestore.
-// Todavía no lo usa ninguna regla del motor. Ver LOGICA_TECNICA.md, "Biblioteca: modelo de clasificación".
+// Lo usan el conteo muscular del plan (weekPlan/musculos.js) y los nombres de las sesiones (sessionName.js). Ver LOGICA_TECNICA.md, "Biblioteca: modelo de clasificación".
 import { canonicalExerciseId, exercises, indicePorNombre } from '../data/exercises.js'
 import { EXERCISE_METADATA, MUSCULOS } from '../data/exerciseMetadata.js'
 import { EXERCISE_TIPOS, getExerciseTipo } from './exerciseTipo.js'
@@ -151,6 +151,42 @@ export function mismaFamilia(entrada) {
   const c = clasificarEjercicio(entrada)
   if (!c.datos) return []
   return exercises.filter(e => e.id !== c.id && EXERCISE_METADATA[e.id]?.familia === c.datos.familia).map(e => e.id)
+}
+
+// ─── Conteo muscular ──────────────────────────────────────────────────────────────────────────────────────
+// Músculo anatómico → grupo de MUSCLE_GROUPS en el que se cuenta: uno solo por músculo, para no sumar dos veces. null =
+// la app no tiene un grupo para él o sumarlo engañaría, y no se cuenta:
+//   psoas, rotadores externos de cadera, tibial anterior, peroneos, serrato y flexores del antebrazo: sin grupo propio;
+//   trapecio superior: lo trabajan los presses y los paseos, no los remos. En Espalda sumaría volumen que no es de espalda.
+export const GRUPO_DE_MUSCULO = {
+  gluteo_mayor: 'Glúteos',
+  gluteo_medio: 'Abductores', gluteo_menor: 'Abductores', tensor_fascia_lata: 'Abductores',
+  isquiosurales: 'Isquios', cuadriceps: 'Cuádriceps', aductores: 'Aductores', aductor_mayor: 'Aductores',
+  gastrocnemio: 'Gemelos', soleo: 'Gemelos',
+  dorsal_ancho: 'Espalda', trapecio_medio: 'Espalda', trapecio_inferior: 'Espalda', romboides: 'Espalda',
+  pectoral_mayor: 'Pecho', pectoral_mayor_clavicular: 'Pecho',
+  deltoides_anterior: 'Hombros', deltoides_medio: 'Hombros', deltoides_posterior: 'Hombros', manguito_rotador: 'Hombros',
+  triceps: 'Tríceps', biceps: 'Bíceps', braquial: 'Bíceps', braquiorradial: 'Bíceps',
+  recto_abdominal: 'Abdominales', oblicuos: 'Abdominales', transverso_abdominal: 'Abdominales',
+  erectores_espinales: 'Core & Estabilidad', multifidos: 'Core & Estabilidad', cuadrado_lumbar: 'Core & Estabilidad',
+  psoas_iliaco: null, rotadores_externos_cadera: null, tibial_anterior: null, peroneos: null, serrato_anterior: null,
+  flexores_antebrazo: null, trapecio_superior: null,
+}
+// Cuánto suma una serie según el papel del músculo (método fraccional, Pelland et al. 2024).
+export const PESO_PRINCIPAL = 1
+export const PESO_SECUNDARIO = 0.5
+
+const gruposCache = new Map()
+// Grupos que trabaja un ejercicio del catálogo: { directos, indirectos }. Un grupo con un músculo principal es directo
+// aunque otro de sus músculos sea secundario. Fuera del catálogo o en movilidad: ninguno (no se cuentan).
+export function gruposDeEjercicio(id) {
+  if (!gruposCache.has(id)) {
+    const m = EXERCISE_METADATA[id]
+    const de = (lista) => [...new Set((lista ?? []).map(x => GRUPO_DE_MUSCULO[x]).filter(Boolean))]
+    const directos = m && !m.movilidad ? de(m.principales) : []
+    gruposCache.set(id, { directos, indirectos: m && !m.movilidad ? de(m.secundarios).filter(g => !directos.includes(g)) : [] })
+  }
+  return gruposCache.get(id)
 }
 
 // ─── Alternativas ────────────────────────────────────────────────────────────────────────────────────────

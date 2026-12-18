@@ -15,16 +15,27 @@
 // informa como blanda.
 import { addDays } from '../weeks.js'
 import {
-  ZONAS, MAYORES, MENORES, normalizarSesion, resumirSesion, gruposPrincipales, zonaEn, seriesZona, ejercicio, zonaLabel,
-  grupoDe, patronPiernas, pesado, tipoArriba, cargaEspaldaBaja,
+  ZONAS, MAYORES, MENORES, normalizarSesion, resumirSesion, gruposPrincipales, zonaEn, seriesZona, exposicionZona, ejercicio, zonaLabel,
+  esDirecto, patronPiernas, pesado, tipoArriba, cargaEspaldaBaja,
 } from './musculos.js'
 
 const ARRIBA_SIN_SEGUIDOS = ['Pecho', 'Hombros', 'Bíceps', 'Tríceps']
 const PATRON_TEXTO = { cadera: 'cadera', rodilla: 'rodilla' }
-export const VOLUMEN_PRIORIDAD = { min: 9, max: 12 }
-export const GLUTEOS_MAX_CON_RUNNING = 14
-export const MAYOR_MIN_SERIES = 3
+// S3, en exposición semanal (directas + 0,5 por cada serie en que el grupo es secundario). Calibrado con
+// scripts/simular-semanas.mjs: 9 y 12 series directas (la especificación pide unas 10) por la relación mediana entre
+// exposición y directas de cada zona (glúteos 1,42; piernas 1,38; espalda 1; pecho 1,19; hombros 2; brazos 1,94; abdomen
+// 1,44). El mínimo se redondea hacia abajo. Cambia por zona porque hombros, brazos y piernas reciben mucho trabajo secundario y
+// espalda casi nada.
+export const EXPOSICION_PRIORIDAD = {
+  gluteos: { min: 12, max: 17 }, piernas: { min: 12, max: 17 }, espalda: { min: 9, max: 12 }, pecho: { min: 10, max: 14 },
+  hombros: { min: 18, max: 24 }, brazos: { min: 17, max: 23 }, abdomen: { min: 12, max: 17 },
+}
+export const GLUTEOS_MAX_CON_RUNNING = 15 // equivale a 12–14 directas
+export const MAYOR_MIN_EXPOSICION = 4.5 // equivale a 3 directas (un ejercicio) más algo de trabajo secundario
+// S5: exposición de un grupo mayor en una sesión que ya es alta (dos ejercicios completos de 3 series).
+export const EXPOSICION_ALTA = 6
 
+const num = (n) => String(n).replace('.', ',')
 const nombre = (id) => ejercicio(id)?.name ?? id
 // { dia, dias, ejercicios, detalle, sugerencia } → violación. dias: por defecto, la fecha principal si la hay.
 const violacion = (gravedad) => (codigo, { dia = null, dias = dia ? [dia] : [], ejercicios = [], detalle, sugerencia }) =>
@@ -45,7 +56,7 @@ export function conflictosPar(a, b, catalogo = null) {
       ids(e => pesado(e) && patronPiernas(e) === p), 'Separar las dos sesiones o dejar las piernas livianas en una de ellas.')
   }
   for (const m of ARRIBA_SIN_SEGUIDOS) {
-    if (a.resumen.musculos[m] && b.resumen.musculos[m]) {
+    if (a.resumen.categorias[m] && b.resumen.categorias[m]) {
       v('H2', `${m} como principal dos días seguidos (${a.fecha} y ${b.fecha})`, ids(e => e.muscle === m), `Cambiar el ejercicio de ${m} de uno de los dos días por otro músculo.`)
     }
   }
@@ -114,7 +125,7 @@ export function auditarSemana({ dias = [], respuestas = null, prioridades = null
       if (ok) continue
       const limitada = limitadas.includes(z)
       ;(limitada ? blandas : duras).push((limitada ? blanda : dura)('H5', {
-        dias: fechasDe(conZona), ejercicios: ids(conZona, e => ZONAS[z].grupos.includes(e.muscle)), detalle: `${zonaLabel(z)} (prioridad) no está en 2 días no seguidos`,
+        dias: fechasDe(conZona), ejercicios: ids(conZona, e => ZONAS[z].grupos.some(g => esDirecto(e, g))), detalle: `${zonaLabel(z)} (prioridad) no está en 2 días no seguidos`,
         sugerencia: limitada ? 'Esta semana no hay dos días separados con la recuperación que necesita: queda como está.' : `Sumar un ejercicio de ${zonaLabel(z)} en otro día que no sea el siguiente ni el anterior.`,
       }))
     }
@@ -175,31 +186,33 @@ export function auditarSemana({ dias = [], respuestas = null, prioridades = null
       const min = g === 'Gemelos' && conRunning ? 2 : 1
       if (veces(g) >= min) continue
       blandas.push(blanda('S2', {
-        dias: fechasDe(fuerza.filter(d => gruposPrincipales(d.resumen).has(g))), ejercicios: ids(fuerza, e => grupoDe(e.muscle) === g),
+        dias: fechasDe(fuerza.filter(d => gruposPrincipales(d.resumen).has(g))), ejercicios: ids(fuerza, e => esDirecto(e, g)),
         detalle: `${g}: ${veces(g)} ${veces(g) === 1 ? 'vez' : 'veces'} en la semana (mínimo ${min})`, sugerencia: `Sumar un ejercicio de ${g} como complemento.`,
       }))
     }
   }
 
-  // S3: volumen semanal (series de los músculos principales).
+  // S3: volumen semanal, en exposición.
   const volumen = (cumple, detalle, sugerencia) => {
     const con = lista.filter(d => ids(d, cumple).length)
     blandas.push(blanda('S3', { dias: fechasDe(con), ejercicios: ids(con, cumple), detalle, sugerencia }))
   }
   for (const z of zonas) {
-    const n = lista.reduce((acc, d) => acc + seriesZona(z, d.resumen), 0)
-    if (n < VOLUMEN_PRIORIDAD.min || n > VOLUMEN_PRIORIDAD.max) {
-      volumen(e => ZONAS[z].grupos.includes(e.muscle), `${zonaLabel(z)} (prioridad): ${n} series en la semana (entre ${VOLUMEN_PRIORIDAD.min} y ${VOLUMEN_PRIORIDAD.max})`,
-        n < VOLUMEN_PRIORIDAD.min ? 'Sumar series o un ejercicio de la zona.' : 'Sacar series de la zona.')
+    const n = lista.reduce((acc, d) => acc + exposicionZona(z, d.resumen), 0)
+    const directas = lista.reduce((acc, d) => acc + seriesZona(z, d.resumen), 0)
+    const { min, max } = EXPOSICION_PRIORIDAD[z]
+    if (n < min || n > max) {
+      volumen(e => ZONAS[z].grupos.some(g => esDirecto(e, g)), `${zonaLabel(z)} (prioridad): exposición de ${num(n)} en la semana, ${directas} series directas (entre ${min} y ${max})`,
+        n < min ? 'Sumar series o un ejercicio de la zona.' : 'Sacar series de la zona.')
     }
   }
-  const seriesDe = (m) => lista.reduce((acc, d) => acc + (d.resumen.musculos[m] ?? 0), 0)
-  if (conRunning && seriesDe('Glúteos') > GLUTEOS_MAX_CON_RUNNING) {
-    volumen(e => e.muscle === 'Glúteos', `Glúteos: ${seriesDe('Glúteos')} series con running en la semana (máximo ${GLUTEOS_MAX_CON_RUNNING})`, 'Sacar series de glúteos: el running también los carga.')
+  const exposicionDe = (m) => lista.reduce((acc, d) => acc + (d.resumen.exposicion[m] ?? 0), 0)
+  if (conRunning && exposicionDe('Glúteos') > GLUTEOS_MAX_CON_RUNNING) {
+    volumen(e => esDirecto(e, 'Glúteos'), `Glúteos: exposición de ${num(exposicionDe('Glúteos'))} con running en la semana (máximo ${GLUTEOS_MAX_CON_RUNNING})`, 'Sacar series de glúteos: el running también los carga.')
   }
   if (fuerza.length) {
     for (const m of MAYORES) {
-      if (seriesDe(m) < MAYOR_MIN_SERIES) volumen(e => e.muscle === m, `${m}: ${seriesDe(m)} series en la semana (mínimo ${MAYOR_MIN_SERIES})`, `Sumar un ejercicio de ${m}.`)
+      if (exposicionDe(m) < MAYOR_MIN_EXPOSICION) volumen(e => esDirecto(e, m), `${m}: exposición de ${num(exposicionDe(m))} en la semana (mínimo ${num(MAYOR_MIN_EXPOSICION)})`, `Sumar un ejercicio de ${m}.`)
     }
   }
 
@@ -208,7 +221,20 @@ export function auditarSemana({ dias = [], respuestas = null, prioridades = null
     for (const m of MAYORES) {
       const con = fuerza.filter(d => d.resumen.musculos[m])
       const n = con.length
-      if (n < 2) blandas.push(blanda('S4', { dias: fechasDe(con), ejercicios: ids(con, e => e.muscle === m), detalle: `${m} en ${n} ${n === 1 ? 'día' : 'días'} (mínimo 2)`, sugerencia: `Sumar un ejercicio de ${m} en otro día.` }))
+      if (n < 2) blandas.push(blanda('S4', { dias: fechasDe(con), ejercicios: ids(con, e => esDirecto(e, m)), detalle: `${m} en ${n} ${n === 1 ? 'día' : 'días'} (mínimo 2)`, sugerencia: `Sumar un ejercicio de ${m} en otro día.` }))
+    }
+  }
+
+  // S5: el mismo mayor con exposición alta en dos días seguidos, aunque cambie el patrón (glúteos entre un día de rodilla y
+  // uno de cadera).
+  for (const [a, b] of pares) {
+    for (const m of MAYORES) {
+      const [x, y] = [a, b].map(d => d.resumen.exposicion[m] ?? 0)
+      if (x < EXPOSICION_ALTA || y < EXPOSICION_ALTA) continue
+      blandas.push(blanda('S5', {
+        dia: b.fecha, dias: [a.fecha, b.fecha], ejercicios: ids([a, b], e => esDirecto(e, m)),
+        detalle: `${m} con mucha carga dos días seguidos (exposición de ${num(x)} y ${num(y)})`, sugerencia: `Separar los dos días o cambiar un ejercicio de ${m} por otro músculo.`,
+      }))
     }
   }
 

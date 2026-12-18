@@ -1,0 +1,188 @@
+// Modelo muscular (musculos.js) y auditor de reglas del entrenador (auditor.js), con semanas armadas a mano.
+import { describe, it, expect } from 'vitest'
+import {
+  ZONAS, MAYORES, MENORES, ABAJO, ARRIBA, patronPiernas, tipoArriba, pesado, resumirSesion, normalizarSesion, ejercicio,
+  PATRON_PIERNAS,
+} from './musculos.js'
+import { auditarSemana } from './auditor.js'
+import { exercises, MUSCLE_GROUPS } from '../../data/exercises.js'
+import { addDays } from '../weeks.js'
+
+const LUNES = '2026-12-14'
+const DIAS = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom']
+const fecha = (dia) => addDays(LUNES, DIAS.indexOf(dia))
+// semana({ lun: ['glut_01', ...] | { tipo, ids, hechas, soloArriba } }): el resto, descanso. Un array = gimnasio planificado.
+function semana(def) {
+  return DIAS.map(d => {
+    const x = def[d]
+    if (!x) return { fecha: fecha(d), tipo: 'descanso', sesiones: [] }
+    if (Array.isArray(x)) return { fecha: fecha(d), tipo: 'gimnasio', sesiones: [{ ids: x }] }
+    return {
+      fecha: fecha(d), tipo: x.tipo ?? 'gimnasio', soloArriba: x.soloArriba,
+      sesiones: [...(x.ids ? [{ ids: x.ids }] : []), ...(x.hechas ?? [])],
+    }
+  })
+}
+// Entrenamiento hecho: { exercises: [{ exerciseId, sets }] } con n series de 10 reps.
+const hecho = (pares) => ({ type: 'fuerza', exercises: pares.map(([exerciseId, n]) => ({ exerciseId, sets: Array.from({ length: n }, () => ({ reps: 10, weight: 20 })) })) })
+const codigos = (lista) => [...new Set(lista.map(x => x.codigo))].sort()
+
+// Semana que cumple todo: gimnasio lun, mie y vie (3 series por ejercicio), running el martes y running largo el sábado.
+const LUN = ['glut_01', 'cua_03', 'esp_03', 'pec_01', 'gem_02', 'abi_02']
+const MIE = ['isq_06', 'abd_02', 'esp_04', 'hom_01', 'bic_02', 'tri_02']
+const VIE = ['glut_07', 'cua_08', 'isq_04', 'esp_05', 'pec_02', 'hom_02', 'gem_03', 'adu_02']
+const BIEN = { lun: LUN, mar: { tipo: 'running' }, mie: MIE, vie: VIE, sab: { tipo: 'running_largo' } }
+const auditar = (def, prioridades = ['gluteos']) => auditarSemana({ dias: semana(def), prioridades })
+
+describe('modelo muscular', () => {
+  it('zonas: glúteos con abductores; piernas sin abductores; las claves no cambian', () => {
+    expect(Object.keys(ZONAS)).toEqual(['gluteos', 'piernas', 'espalda', 'pecho', 'hombros', 'brazos', 'abdomen'])
+    expect(ZONAS.gluteos.grupos).toEqual(['Glúteos', 'Abductores'])
+    expect(ZONAS.piernas.grupos).toEqual(['Cuádriceps', 'Isquios', 'Aductores', 'Gemelos'])
+    expect(ZONAS.brazos.grupos).toEqual(['Bíceps', 'Tríceps'])
+    expect(ZONAS.abdomen.grupos).toEqual(['Abdominales', 'Core & Estabilidad'])
+    const todos = Object.values(ZONAS).flatMap(z => z.grupos)
+    expect(new Set(todos).size).toBe(todos.length) // ningún grupo en dos zonas
+    for (const g of todos) expect(MUSCLE_GROUPS).toContain(g)
+  })
+  it('mayores, menores, abajo y arriba', () => {
+    expect(MAYORES).toEqual(['Glúteos', 'Cuádriceps', 'Isquios', 'Espalda', 'Pecho', 'Hombros'])
+    expect(MENORES).toEqual(['Gemelos', 'Abductores', 'Aductores', 'Bíceps', 'Tríceps', 'Core'])
+    expect(ABAJO).toHaveLength(6)
+    expect(ARRIBA).toHaveLength(5)
+  })
+  it('patrón de piernas: todos los patterns de piernas del catálogo están clasificados', () => {
+    expect(patronPiernas(ejercicio('glut_01'))).toBe('cadera')   // empuje de cadera
+    expect(patronPiernas(ejercicio('isq_01'))).toBe('cadera')    // bisagra
+    expect(patronPiernas(ejercicio('isq_06'))).toBe('cadera')    // curl femoral
+    expect(patronPiernas(ejercicio('glut_10'))).toBe('cadera')   // extensión de cadera
+    expect(patronPiernas(ejercicio('cua_02'))).toBe('rodilla')   // prensa (sentadilla)
+    expect(patronPiernas(ejercicio('cua_07'))).toBe('rodilla')   // isométrica de cuádriceps
+    expect(patronPiernas(ejercicio('glut_04'))).toBe('rodilla')  // búlgara (zancada)
+    expect(patronPiernas(ejercicio('cua_08'))).toBe('rodilla')   // extensión de rodilla
+    for (const id of ['abd_02', 'adu_02', 'gem_02']) expect(patronPiernas(ejercicio(id))).toBe('liviano')
+    expect(patronPiernas(ejercicio('pec_01'))).toBeNull()
+    const piernas = exercises.filter(e => ABAJO.includes(e.muscle) && e.tipo === 'fuerza').map(e => e.pattern)
+    for (const p of piernas) expect(Object.keys(PATRON_PIERNAS), p).toContain(p)
+  })
+  it('tipo de arriba y pesado', () => {
+    expect(tipoArriba(ejercicio('esp_04'))).toBe('traccion_horizontal')
+    expect(tipoArriba(ejercicio('esp_01'))).toBe('traccion_vertical')
+    for (const id of ['pec_01', 'hom_01', 'pec_03', 'pec_04', 'tri_01']) expect(tipoArriba(ejercicio(id)), id).toBe('empuje')
+    for (const id of ['tri_02', 'bic_01', 'hom_02', 'esp_07']) expect(tipoArriba(ejercicio(id)), id).toBeNull()
+    expect([pesado(ejercicio('glut_01')), pesado(ejercicio('cua_03')), pesado(ejercicio('cua_08'))]).toEqual([true, true, false])
+  })
+  it('resumen: planificada con 3 series; hecha con series reales; un músculo cuenta con 2+ series', () => {
+    const plan = resumirSesion({ ids: ['glut_01', 'esp_04', 'pec_01'] })
+    expect(plan.musculos).toEqual({ Glúteos: 3, Espalda: 3, Pecho: 3 })
+    expect(plan.piernasPesado).toEqual(['cadera'])
+    expect([plan.traccion, plan.empuje, plan.abajo, plan.arriba]).toEqual([3, 3, true, true])
+    const suelta = resumirSesion(hecho([['pec_01', 1], ['cua_03', 1], ['isq_01', 4]]))
+    expect(suelta.musculos).toEqual({ Isquios: 4 })
+    expect(suelta.piernasPesado).toEqual(['cadera']) // la sentadilla de 1 serie no es pesada
+    expect(suelta.espaldaBaja).toBe(true)
+    expect(normalizarSesion(hecho([['pec_01', 2]])).planificada).toBe(false)
+  })
+})
+
+describe('auditor: semana que cumple todo', () => {
+  it('sin violaciones duras ni blandas', () => {
+    expect(auditar(BIEN)).toEqual({ duras: [], blandas: [] })
+  })
+  it('lee las prioridades de las respuestas si no vienen aparte', () => {
+    expect(auditarSemana({ dias: semana(BIEN), respuestas: { prioridades: ['gluteos'] } })).toEqual({ duras: [], blandas: [] })
+  })
+})
+
+describe('auditor: cada regla dura', () => {
+  it('H1: cadera pesado dos días seguidos (también rodilla)', () => {
+    const r = auditar({ ...BIEN, mar: ['glut_02', 'esp_01', 'pec_03'] })
+    expect(r.duras.filter(x => x.codigo === 'H1').map(x => x.detalle)).toEqual([expect.stringContaining('cadera')])
+    const rod = auditar({ ...BIEN, mar: ['glut_04', 'esp_01'] })
+    expect(rod.duras.some(x => x.codigo === 'H1' && x.detalle.includes('rodilla'))).toBe(true)
+  })
+  it('H2: pecho como principal dos días seguidos', () => {
+    const r = auditar({ ...BIEN, mar: ['abd_03', 'pec_03', 'esp_01'] })
+    expect(r.duras.find(x => x.codigo === 'H2')).toMatchObject({ dia: fecha('mar'), detalle: expect.stringContaining('Pecho') })
+  })
+  it('H2: espalda en días seguidos solo alternando horizontal ↔ vertical y sin repetir ejercicio', () => {
+    // lun: jalón (vertical) → mar: remo (horizontal): permitido.
+    const lunMar = (def) => auditar(def).duras.filter(x => x.codigo === 'H2' && x.dia === fecha('mar'))
+    expect(lunMar({ ...BIEN, mar: ['abd_03', 'esp_06', 'gem_01'] })).toEqual([])
+    // ...y el miércoles (remo, horizontal) después de un martes horizontal sí choca.
+    expect(auditar({ ...BIEN, mar: ['abd_03', 'esp_06', 'gem_01'] }).duras.filter(x => x.codigo === 'H2' && x.dia === fecha('mie'))).toHaveLength(1)
+    // lun: jalón (vertical) → mar: dominadas (vertical): no.
+    expect(lunMar({ ...BIEN, mar: ['abd_03', 'esp_01'] })).toHaveLength(1)
+  })
+  it('H3: sesión planificada sin abajo o sin arriba (salvo soloArriba)', () => {
+    const r = auditar({ ...BIEN, vie: ['glut_07', 'cua_08', 'isq_04', 'gem_03', 'adu_02'] })
+    expect(r.duras.filter(x => x.codigo === 'H3')).toEqual([{ codigo: 'H3', dia: fecha('vie'), detalle: expect.stringContaining('arriba') }])
+    const solo = auditar({ ...BIEN, jue: { ids: ['bic_03', 'tri_03'], soloArriba: true } })
+    expect(solo.duras.filter(x => x.codigo === 'H3')).toEqual([])
+  })
+  it('H4: un mayor que no aparece en la semana', () => {
+    const r = auditar({ ...BIEN, mie: ['isq_06', 'abd_02', 'esp_04', 'bic_02', 'tri_02'], vie: VIE.filter(id => id !== 'hom_02') })
+    expect(r.duras.find(x => x.codigo === 'H4')?.detalle).toContain('Hombros')
+  })
+  it('H5: la prioridad no está en 2 días no seguidos', () => {
+    const r = auditar(BIEN, ['pecho', 'brazos'])
+    expect(r.duras.filter(x => x.codigo === 'H5').map(x => x.detalle)).toEqual([expect.stringContaining('Brazos')])
+  })
+  it('H6: menos tracción que empuje, y más de un día sin tracción', () => {
+    const r = auditar({ ...BIEN, lun: ['glut_01', 'cua_03', 'pec_01', 'pec_04', 'gem_02', 'abi_02'], mie: ['isq_06', 'abd_02', 'hom_01', 'bic_02', 'tri_02'] })
+    expect(r.duras.filter(x => x.codigo === 'H6')).toHaveLength(2)
+  })
+  it('H7: carga en la espalda baja dos días seguidos; bisagra + remo con carga el mismo día', () => {
+    const seg = auditar({ ...BIEN, mar: ['isq_02', 'esp_06'], mie: ['hiperextensiones', 'abd_02', 'esp_04', 'hom_01', 'bic_02', 'tri_02'] })
+    expect(seg.duras.some(x => x.codigo === 'H7' && x.detalle.includes('seguidos'))).toBe(true)
+    const mismo = auditar({ ...BIEN, mie: ['isq_01', 'abd_02', 'esp_02', 'hom_01', 'bic_02', 'tri_02'] })
+    expect(mismo.duras.some(x => x.codigo === 'H7' && x.detalle.includes('mismo día'))).toBe(true)
+  })
+  it('H8: ejercicio repetido entre sesiones planificadas (las hechas libres no cuentan)', () => {
+    const r = auditar({ ...BIEN, vie: [...VIE, 'pec_01'] })
+    expect(r.duras.find(x => x.codigo === 'H8')).toMatchObject({ dia: fecha('vie'), detalle: expect.stringContaining('Press de Banca') })
+    const libre = auditar({ ...BIEN, vie: { hechas: [hecho([...VIE.map(id => [id, 3]), ['pec_01', 3]])] } })
+    expect(libre.duras.filter(x => x.codigo === 'H8')).toEqual([])
+  })
+})
+
+describe('auditor: reglas blandas (no bloquean)', () => {
+  it('S1: piernas pesadas el día antes del running largo', () => {
+    const r = auditar({ ...BIEN, vie: VIE.map(id => (id === 'cua_08' ? 'cua_09' : id)) }) // Hack Squat: rodilla pesado
+    expect(r.blandas.find(x => x.codigo === 'S1')).toMatchObject({ dia: fecha('vie') })
+    expect(r.duras.filter(x => x.codigo === 'S1')).toEqual([])
+  })
+  it('S2: con 3+ días, cada menor al menos una vez; gemelos 2 veces con running', () => {
+    const r = auditar({ ...BIEN, vie: VIE.filter(id => id !== 'gem_03') })
+    expect(r.blandas.find(x => x.codigo === 'S2')?.detalle).toContain('Gemelos: 1 vez')
+    const sinRunning = auditar({ ...BIEN, mar: null, sab: null, vie: VIE.filter(id => id !== 'gem_03') })
+    expect(sinRunning.blandas.filter(x => x.codigo === 'S2')).toEqual([])
+  })
+  it('S3: volumen de la prioridad fuera de 9 a 12', () => {
+    const r = auditar(BIEN, ['espalda'])
+    expect(r.blandas.find(x => x.codigo === 'S3')).toBeUndefined() // espalda: 9 series
+    const poco = auditar(BIEN, ['pecho'])
+    expect(poco.blandas.find(x => x.codigo === 'S3')?.detalle).toContain('Pecho (prioridad): 6 series')
+  })
+  it('S4: con 3+ días, cada mayor en 2 días', () => {
+    const r = auditar({ ...BIEN, vie: VIE.filter(id => id !== 'pec_02'), mie: [...MIE, 'pec_04'] })
+    expect(r.blandas.filter(x => x.codigo === 'S4')).toEqual([])
+    const uno = auditar({ ...BIEN, vie: VIE.filter(id => id !== 'pec_02') })
+    expect(uno.blandas.find(x => x.codigo === 'S4')?.detalle).toContain('Pecho en 1 día')
+  })
+})
+
+describe('auditor: sesiones hechas', () => {
+  it('lo hecho cuenta: un entrenamiento libre de pecho el martes choca con el pecho del lunes', () => {
+    const r = auditar({ ...BIEN, mar: { tipo: 'running', hechas: [hecho([['pec_03', 3], ['esp_01', 3]])] } })
+    expect(codigos(r.duras)).toContain('H2')
+  })
+  it('una serie suelta no bloquea (un músculo cuenta con 2+ series)', () => {
+    const r = auditar({ ...BIEN, mar: { tipo: 'running', hechas: [hecho([['pec_03', 1]])] } })
+    expect(r.duras.filter(x => x.codigo === 'H2')).toEqual([])
+  })
+  it('un día hecho reemplaza al planificado en la cuenta', () => {
+    const r = auditar({ ...BIEN, vie: { hechas: [hecho(VIE.map(id => [id, 3]))] } })
+    expect(r).toEqual({ duras: [], blandas: [] })
+  })
+})

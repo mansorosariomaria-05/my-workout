@@ -1,5 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   EXERCISE_ALIASES, EXERCISE_NOMBRES_ANTERIORES, MUSCLE_GROUPS, coincideNombre, exercises, indicePorNombre, nombreActual,
@@ -24,8 +23,14 @@ const filas = exercises.map(e => [e.id, e, EXERCISE_METADATA[e.id]])
 const entrenables = filas.filter(([, e]) => e.tipo !== 'movilidad')
 const NIVELES = ['baja', 'media', 'alta']
 
-// Músculo en pantalla que no coincide con los principales del modelo. Los tres primeros se corrigen en la Fase 3.
-const DISCREPANCIAS_DE_GRUPO = ['abd_02', 'adu_04', 'gem_06', 'cor_05'].sort()
+// Músculo en pantalla que no coincide con los principales del modelo: el tibial no tiene un grupo (se muestra en Gemelos sin
+// contar) y en el paseo del granjero los principales son inferencia.
+const DISCREPANCIAS_DE_GRUPO = ['gem_06', 'cor_05'].sort()
+// Correcciones del catálogo de la Fase 3.
+const CORRECCIONES_FASE_3 = [
+  'abd_02 › muscle: Abductores → Aductores', 'abd_02 › group: Glúteo menor → Aductores', 'abd_02 › pattern: abduccion → aduccion',
+  'adu_04 › muscle: Aductores → Cuádriceps', 'adu_04 › group: Aductor mayor → Cuádriceps', 'gem_06 › pattern: gemelos → dorsiflexion',
+]
 
 // Renombres de la Fase 2: id → [nombre en la Fase 1, nombre actual].
 const RENOMBRES = {
@@ -369,41 +374,17 @@ describe('nombres anteriores', () => {
   })
 })
 
-describe('el motor de la Fase 1 no cambia', () => {
+// Las semanas y el generador cambian en la Fase 3 a propósito: las compara scripts/simular-semanas.mjs.
+describe('catálogo y progresión de la Fase 1', () => {
   const ahora = calcularFase1()
-  it('los 110 ejercicios conservan id, orden y todos sus campos; solo cambian los 10 nombres acordados', () => {
+  it('los 110 ejercicios conservan id, orden y todos sus campos; solo cambian los 10 nombres y las correcciones acordadas', () => {
     expect(Object.keys(ahora.catalogo)).toEqual(Object.keys(fase1.catalogo))
-    expect(diferencias(fase1.catalogo, ahora.catalogo).sort()).toEqual(
-      Object.entries(RENOMBRES).map(([id, [viejo, nuevo]]) => `${id} › name: ${viejo} → ${nuevo}`).sort(),
-    )
-  })
-  it('las semanas del plan son las mismas, día por día y ejercicio por ejercicio, en escenarios distintos', () => {
-    expect(diferencias(fase1.semanas, ahora.semanas)).toEqual([])
-    expect(new Set(Object.values(fase1.semanas).map(s => JSON.stringify(s))).size).toBe(Object.keys(fase1.semanas).length)
-  })
-  it('el generador elige lo mismo, y evitar peso en la espalda sigue sacando la sentadilla libre', () => {
-    expect(diferencias(fase1.rutinas, ahora.rutinas)).toEqual([])
-    expect(ahora.rutinas['piernas · Gym completo']).toContain('cua_01')
-    expect(ahora.rutinas['piernas · evita peso en la espalda']).not.toContain('cua_01')
+    expect(diferencias(fase1.catalogo, ahora.catalogo).sort()).toEqual([
+      ...Object.entries(RENOMBRES).map(([id, [viejo, nuevo]]) => `${id} › name: ${viejo} → ${nuevo}`), ...CORRECCIONES_FASE_3,
+    ].sort())
   })
   it('la progresión aconseja lo mismo para cada ejercicio', () => {
     expect(Object.keys(fase1.progresion)).toHaveLength(110)
     expect(diferencias(fase1.progresion, ahora.progresion)).toEqual([])
-  })
-
-  it('si algo cambia, dice qué semana, qué día y qué ejercicio', () => {
-    const otra = structuredClone(fase1.semanas)
-    const original = otra['2 días'].jue.rutina.ids[1]
-    otra['2 días'].jue.rutina.ids[1] = 'cua_01'
-    expect(diferencias(fase1.semanas, otra)).toEqual([`2 días › jue › rutina › ids › 1: ${original} → cua_01`])
-  })
-
-  it('ningún módulo de la app usa todavía los metadatos', () => {
-    const archivos = (dir) => readdirSync(dir).flatMap(n => {
-      const p = join(dir, n)
-      return statSync(p).isDirectory() ? archivos(p) : /\.jsx?$/.test(n) && !/\.test\.js$/.test(n) ? [p] : []
-    })
-    const usan = archivos('src').filter(p => /from '[^']*(exerciseMetadata|exerciseSources|exerciseModel)/.test(readFileSync(p, 'utf8')))
-    expect(usan.map(p => p.replace(/\\/g, '/'))).toEqual(['src/utils/exerciseModel.js'])
   })
 })

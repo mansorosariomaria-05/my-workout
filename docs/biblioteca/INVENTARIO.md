@@ -17,7 +17,7 @@
 | Clasificación completa / parcial | 110 / 0 |
 | Con una decisión abierta | 0 |
 | De ejecución variable | 8 |
-| Con un cambio de catálogo para después | 4 |
+| Con un cambio de catálogo para después | 1 |
 | Región: inferior | 52 |
 | Región: superior | 27 |
 | Región: core | 19 |
@@ -39,9 +39,7 @@
 
 | Ejercicio | En pantalla | Principales | Qué sigue |
 |---|---|---|---|
-| `abd_02` Apertura y cierre de piernas con tobilleras | Abductores | Aductores | Fase 3: cambiar el músculo en pantalla (hoy Abductores; trabaja los aductores). |
-| `adu_04` Sentadilla sumo con mancuerna | Aductores | Cuádriceps, Glúteo mayor | Fase 3: cambiar el músculo en pantalla (hoy Aductores; trabaja sobre todo cuádriceps y glúteo). |
-| `gem_06` Elevación de tibial anterior | Gemelos | Tibial anterior | Fase 3: cambiar el músculo en pantalla (hoy Gemelos; el tibial anterior es el antagonista y la app no tiene un grupo para él). |
+| `gem_06` Elevación de tibial anterior | Gemelos | Tibial anterior | Se conserva: es una tarea de tronco, y que agarre y trapecio sean los principales es inferencia |
 | `cor_05` Paseo del granjero | Core & Estabilidad | Flexores del antebrazo (agarre), Trapecio superior | Se conserva: es una tarea de tronco, y que agarre y trapecio sean los principales es inferencia |
 
 ### Otras
@@ -54,7 +52,7 @@ Siguen igual en el catálogo: corregirlas cambia pantallas, historial o rutinas.
 | Alterna lados y dice `unilateral: false` (puede ser a propósito) | `abd_01` Caminata lateral con banda · `abs_02` Plancha arriba-abajo · `abs_04` Bicycle Crunch · `abs_05` One arm toe touch · `abi_01` Mountain Climber · `abi_04` Tijeras (frontal o cruzada) · `obl_01` Giros rusos · `obl_02` Rolling Plank · `obl_04` Dead Bug · `cor_03` Bird Dog · `plancha-arrastre-mancuerna` Plancha con Arrastre de Mancuerna · `pli_06` Bounds (zancadas saltadas largas) · `pli_07` Skipping |
 | El secundario no es un músculo ("Cardio", "Tobillo", "Core") | `glut_03` Kettlebell swing · `isq_04` Curl femoral fitball · `isq_08` Nordic Curl · `cua_06` Sentadilla con talones sobre disco · `abd_03` Abducción en cuadrupedia · `glut_09` Clamshell · `adu_03` Aducción de pie con banda o polea · `gem_01` Salto a la soga · `gem_05` Elevación de talones a una pierna · `gem_06` Elevación de tibial anterior · `hom_06` Press de hombros unilateral · `abs_03` Crunch · `abi_01` Mountain Climber · `abi_03` Reverse Crunch · `obl_02` Rolling Plank · `obl_03` Plancha lateral · `obl_04` Dead Bug · `pli_01` Pogos (saltos de tobillo) |
 | El secundario repite al músculo principal | `gem_03` Elevación de talones sentada · `tri_02` Copa tríceps · `tri_03` Kick-back tríceps · `tri_04` Extensión de tríceps con banda hacia abajo · `tri_05` Press Francés · `tri_06` Extensión en Polea · `bic_04` Curl concentrado |
-| La alternativa trabaja otra categoría muscular | `glut_03` Kettlebell swing · `glut_04` Sentadillas búlgaras · `isq_03` Sentadilla con puntas sobre disco · `isq_05` Puente pies elevados · `adu_04` Sentadilla sumo con mancuerna · `abs_02` Plancha arriba-abajo · `cor_02` Press Pallof · `cor_06` Paseo de maleta |
+| La alternativa trabaja otra categoría muscular | `glut_03` Kettlebell swing · `glut_04` Sentadillas búlgaras · `isq_03` Sentadilla con puntas sobre disco · `isq_05` Puente pies elevados · `abs_02` Plancha arriba-abajo · `cor_02` Press Pallof · `cor_06` Paseo de maleta |
 | La alternativa no existe en el catálogo (sin unidad, tipo ni progresión propios) | `glut_02` Hip Thrust a una pierna · `glut_06` Zancadas atrás · `glut_07` Puente de Glúteo · `glut_10` Patada de glúteo · `glut_reverse_frog` Reverse frog en banco · `hiperextensiones` Hiperextensiones · `cua_03` Sentadilla goblet · `cua_04` Estocada en el lugar · `abd_01` Caminata lateral con banda · `abd_02` Apertura y cierre de piernas con tobilleras · `abd_03` Abducción en cuadrupedia · `abd_04` Hip Abduction de pie con banda · `glut_09` Clamshell · `glut_patada_lateral` Patada lateral con tobillera (de pie o de costado) · `gem_01` Salto a la soga · `gem_02` Elevación de talones de pie · `gem_03` Elevación de talones sentada · `gem_04` Prensa en punta de pies · `gem_06` Elevación de tibial anterior · `esp_05` Remo con Mancuerna · `esp_07` Face Pull · `cruces-polea` Cruces en Polea · `pec_02` Press inclinado mancuernas · `pec_03` Flexiones de brazos · `pec_04` Aperturas mancuernas · `hom_01` Press hombros · `hom_02` Elevaciones laterales · `hom_03` Vuelo posterior · `tri_01` Fondos de banco · `tri_02` Copa tríceps · `tri_03` Kick-back tríceps · `tri_04` Extensión de tríceps con banda hacia abajo · `bic_02` Curl mancuernas · `bic_03` Curl martillo · `bic_04` Curl concentrado · `abs_04` Bicycle Crunch · `abi_01` Mountain Climber · `abi_04` Tijeras (frontal o cruzada) · `obl_01` Giros rusos · `obl_02` Rolling Plank · `obl_03` Plancha lateral · `obl_04` Dead Bug · `cor_01` La Plancha · `cor_03` Bird Dog |
 | La alternativa está escrita distinto (mayúsculas) y no se reconoce por nombre | `cua_07` Sentadilla isométrica |
 | "Solo básico" no coincide con el equipo real | `isq_03` Sentadilla con puntas sobre disco · `isq_08` Nordic Curl |
@@ -67,7 +65,7 @@ Reemplazos para el `alt` del catálogo cuando no existe o no es coherente. **El 
 
 - **No existe en el catálogo:** 44
 - **Existe, pero es incoherente:** 5
-- **Otra categoría en pantalla, pero coherente:** 8
+- **Otra categoría en pantalla, pero coherente:** 7
 
 | Ejercicio | `alt` actual | Problema | Alternativas por id |
 |---|---|---|---|
@@ -90,7 +88,6 @@ Reemplazos para el `alt` del catálogo cuando no existe o no es coherente. **El 
 | `abd_04` Hip Abduction de pie con banda | Abducción lateral en suelo | No existe en el catálogo | `glut_patada_lateral` Patada lateral con tobillera (de pie o de costado) (otro equipo, misma estabilidad) · `abd_01` Caminata lateral con banda (mismo equipo, misma estabilidad) · `glut_09` Clamshell (mismo equipo, exige menos estabilidad) |
 | `glut_09` Clamshell | Clamshell sin banda | No existe en el catálogo | `glut_08` Abducción con banda (mismo equipo, exige más estabilidad) · `abd_03` Abducción en cuadrupedia (otro equipo, exige más estabilidad) · `glut_patada_lateral` Patada lateral con tobillera (de pie o de costado) (otro equipo, exige más estabilidad) |
 | `glut_patada_lateral` Patada lateral con tobillera (de pie o de costado) | Abducción en suelo con banda | No existe en el catálogo | `abd_04` Hip Abduction de pie con banda (otro equipo, misma estabilidad) · `abd_03` Abducción en cuadrupedia (mismo equipo, misma estabilidad) · `glut_09` Clamshell (otro equipo, exige menos estabilidad) |
-| `adu_04` Sentadilla sumo con mancuerna | Sentadilla goblet | Otra categoría en pantalla (Cuádriceps), pero comparte un principal y el patrón es compatible: puede quedar | `cua_03` Sentadilla goblet (mismo equipo, misma estabilidad) · `cua_06` Sentadilla con talones sobre disco (otro equipo, misma estabilidad) · `cua_01` Sentadilla Libre (otro equipo, exige más estabilidad) |
 | `gem_01` Salto a la soga | Salto en el lugar | No existe en el catálogo | Ninguna coherente en el catálogo |
 | `gem_02` Elevación de talones de pie | Elevación en suelo | No existe en el catálogo | `gem_05` Elevación de talones a una pierna (mismo equipo, exige más estabilidad) · `gem_04` Prensa en punta de pies (otro equipo, exige menos estabilidad) · `gem_03` Elevación de talones sentada (otro equipo, exige menos estabilidad) |
 | `gem_03` Elevación de talones sentada | Elevación en suelo | No existe en el catálogo | `gem_04` Prensa en punta de pies (otro equipo, misma estabilidad) · `gem_02` Elevación de talones de pie (otro equipo, exige más estabilidad) |
@@ -179,10 +176,7 @@ Ya está decidido y no depende de la clasificación. No se hizo ahora porque cam
 
 ### Cambios al catálogo
 
-- **`abd_02` Apertura y cierre de piernas con tobilleras:** Fase 3: cambiar el músculo en pantalla (hoy Abductores; trabaja los aductores).
-- **`adu_04` Sentadilla sumo con mancuerna:** Fase 3: cambiar el músculo en pantalla (hoy Aductores; trabaja sobre todo cuádriceps y glúteo).
 - **`gem_01` Salto a la soga:** Paso aparte: pasarlo de fuerza a pliometría, porque cambia las rutinas automáticas.
-- **`gem_06` Elevación de tibial anterior:** Fase 3: cambiar el músculo en pantalla (hoy Gemelos; el tibial anterior es el antagonista y la app no tiene un grupo para él).
 - **Ejercicio nuevo "Tijera cruzada":** paso aparte. Hoy las dos tijeras están en `abi_04` Tijeras (frontal o cruzada).
 
 ### Espalda (Fase 3)
@@ -279,14 +273,14 @@ Están en `exerciseMetadata.js` y se leen con `clasificarEjercicio` (`utils/exer
 
 ## E. Compatibilidad con el motor
 
-- En `exercises.js` solo cambiaron 10 nombres: mismos ids, orden y demás campos. `secondary` sigue siendo texto.
-- Ningún módulo de la app importa los metadatos, así que no cambian las rutinas, el plan, la progresión ni el peso de la app.
-- Un test compara los 110 ejercicios, 7 semanas del plan (por día y ejercicio), las rutinas del generador y la progresión de cada ejercicio con una referencia calculada con el código de la Fase 1 (commit 44abfe3).
+- En la Fase 2 solo cambiaron 10 nombres en `exercises.js`. La Fase 3 corrigió el músculo en pantalla de `abd_02` (Aductores) y `adu_04` (Cuádriceps), y el `pattern` de `abd_02` (aducción) y `gem_06` (dorsiflexión). `secondary` sigue siendo texto.
+- Desde la Fase 3 el plan, el filtro "evitar peso en la espalda" y los nombres de las sesiones usan los metadatos. La progresión no.
+- Un test compara los 110 ejercicios y la progresión de cada uno con una referencia calculada con el código de la Fase 1 (commit 44abfe3). Las semanas se comparan con `scripts/simular-semanas.mjs`.
 - No se escribió nada en Firestore.
 
 ## F. Recomendaciones para la Fase 3
 
-1. **Empezar por "Queda para después".** Corregir el músculo de `abd_02`, `adu_04`, `gem_06` antes de contar volumen.
+1. **Hecho en la Fase 3:** corregir el músculo de `abd_02` y `adu_04`, y que `gem_06` no cuente como gemelos.
 2. **Contar el volumen por músculo del modelo**, con los principales como estímulo directo y los secundarios aparte. Cuánto vale una serie indirecta es una regla del motor: no sacarla de la EMG.
 3. **No sumar `gem_06` como pantorrilla** ni la movilidad como volumen.
 4. **Recuperación:** mirar la superposición de principales y secundarios entre días, no solo la categoría en pantalla. Ejemplo: press de banca y press de hombros comparten tríceps y deltoides anterior.
@@ -821,6 +815,25 @@ Están en `exerciseMetadata.js` y se leen con `clasificarEjercicio` (`utils/exer
 - **Confianza:** medio · **fuentes:** clark2019 (variante), coratella2021 (variante), openstax_11_6 (anatomia)
 - **Observaciones:** El estudio leído midió solo el tronco, y el resumen no aclara si era hack con barra o en máquina.
 
+#### `adu_04` · Sentadilla sumo con mancuerna
+
+- **En pantalla:** Cuádriceps · Cuádriceps · secundario "Glúteos"
+- **Principales:** Cuádriceps, Glúteo mayor
+- **Secundarios:** Aductores, Isquiosurales
+- **Estabilizadores:** Erectores espinales, Oblicuos
+- **Patrón anatómico:** Sentadilla (extensión cadera, extensión rodilla, aducción cadera) · **patrón del motor:** `sentadilla`
+- **Tipo:** Fuerza · multiarticular · nivel B · se mide en reps
+- **Dificultad técnica / estabilidad / exigencia potencial (heurística):** media / media / media
+- **Columna (heurística):** carga externa media · demanda lumbar sostenida media · estabilización del tronco media
+- **Lado y apoyo:** Bilateral · de pie
+- **Equipo:** Mancuernas (catálogo: "Mancuerna")
+- **Familia:** Sentadilla · **alternativa actual:** Sentadilla goblet
+- **Alternativas por id:** `cua_03` Sentadilla goblet (mismo equipo, misma estabilidad) · `cua_06` Sentadilla con talones sobre disco (otro equipo, misma estabilidad) · `cua_01` Sentadilla Libre (otro equipo, exige más estabilidad)
+- **Región:** inferior · **se cuenta por lado:** no
+- **Progresión (heurística):** carga → repeticiones → rango → tempo · **carga:** mancuerna
+- **Confianza:** medio · **fuentes:** coratella2021 (variante), paoli2009 (variante), delmore2014 (variante), collings2026 (variante), openstax_11_6 (anatomia)
+- **Observaciones:** La postura sumo suma trabajo de aductores, pero quedó última para el aductor largo entre seis ejercicios. Los principales son cuádriceps y glúteo.
+
 ### Abductores
 
 #### `abd_01` · Caminata lateral con banda
@@ -841,27 +854,6 @@ Están en `exerciseMetadata.js` y se leen con `clasificarEjercicio` (`utils/exer
 - **Progresión (heurística):** repeticiones → carga · **carga:** banda
 - **Confianza:** alto · **fuentes:** berry2015 (directa), selkowitz2013 (directa), distefano2009 (directa), openstax_11_6 (anatomia)
 - **Observaciones:** Semiflexionado trabaja más el glúteo y menos el tensor.
-
-#### `abd_02` · Apertura y cierre de piernas con tobilleras
-
-- **En pantalla:** Abductores · Glúteo menor · secundario "TFL"
-- **Principales:** Aductores
-- **Secundarios:** —
-- **Estabilizadores:** Psoas ilíaco (flexores de cadera), Cuádriceps, Recto abdominal, Transverso del abdomen
-- **Patrón anatómico:** Aducción cadera (aducción cadera) · **patrón del motor:** `abduccion`
-- **Tipo:** Fuerza · monoarticular · nivel C · se mide en reps
-- **Dificultad técnica / estabilidad / exigencia potencial (heurística):** baja / baja / baja
-- **Columna (heurística):** carga externa ninguna · demanda lumbar sostenida baja · estabilización del tronco media
-- **Lado y apoyo:** Bilateral · tendido supino
-- **Equipo:** Tobilleras (catálogo: "Tobilleras")
-- **Familia:** Aducción · **alternativa actual:** Abducción lateral en suelo
-- **Alternativas por id:** `adu_02` Aducción en máquina (otro equipo, misma estabilidad) · `adu_03` Aducción de pie con banda o polea (otro equipo, exige más estabilidad) · `adu_01` Plancha Copenhague (otro equipo, exige más estabilidad)
-- **Región:** inferior · **se cuenta por lado:** no
-- **Progresión (heurística):** repeticiones → carga → rango → tempo · **carga:** tobillera
-- **Confianza:** medio · **fuentes:** brandt2013 (variante), serner2014 (variante), openstax_11_6 (anatomia)
-- **Nombre anterior:** Abducción piernas tobilleras
-- **Observaciones:** Boca arriba con las piernas elevadas: los aductores controlan la apertura y cierran. Las fuentes son de aducción con banda y en máquina. Por esta ejecución no es un ejercicio de abductores, aunque el catálogo lo muestra ahí.
-- **Queda para después:** Fase 3: cambiar el músculo en pantalla (hoy Abductores; trabaja los aductores).
 
 #### `abd_03` · Abducción en cuadrupedia
 
@@ -983,6 +975,26 @@ Están en `exerciseMetadata.js` y se leen con `clasificarEjercicio` (`utils/exer
 
 ### Aductores
 
+#### `abd_02` · Apertura y cierre de piernas con tobilleras
+
+- **En pantalla:** Aductores · Aductores · secundario "TFL"
+- **Principales:** Aductores
+- **Secundarios:** —
+- **Estabilizadores:** Psoas ilíaco (flexores de cadera), Cuádriceps, Recto abdominal, Transverso del abdomen
+- **Patrón anatómico:** Aducción cadera (aducción cadera) · **patrón del motor:** `aduccion`
+- **Tipo:** Fuerza · monoarticular · nivel C · se mide en reps
+- **Dificultad técnica / estabilidad / exigencia potencial (heurística):** baja / baja / baja
+- **Columna (heurística):** carga externa ninguna · demanda lumbar sostenida baja · estabilización del tronco media
+- **Lado y apoyo:** Bilateral · tendido supino
+- **Equipo:** Tobilleras (catálogo: "Tobilleras")
+- **Familia:** Aducción · **alternativa actual:** Abducción lateral en suelo
+- **Alternativas por id:** `adu_02` Aducción en máquina (otro equipo, misma estabilidad) · `adu_03` Aducción de pie con banda o polea (otro equipo, exige más estabilidad) · `adu_01` Plancha Copenhague (otro equipo, exige más estabilidad)
+- **Región:** inferior · **se cuenta por lado:** no
+- **Progresión (heurística):** repeticiones → carga → rango → tempo · **carga:** tobillera
+- **Confianza:** medio · **fuentes:** brandt2013 (variante), serner2014 (variante), openstax_11_6 (anatomia)
+- **Nombre anterior:** Abducción piernas tobilleras
+- **Observaciones:** Boca arriba con las piernas elevadas: los aductores controlan la apertura y cierran. Las fuentes son de aducción con banda y en máquina. Por esta ejecución no es un ejercicio de abductores: desde la Fase 3 el catálogo lo muestra en Aductores.
+
 #### `adu_01` · Plancha Copenhague
 
 - **En pantalla:** Aductores · Aductores · secundario "Oblicuos"
@@ -1039,26 +1051,6 @@ Están en `exerciseMetadata.js` y se leen con `clasificarEjercicio` (`utils/exer
 - **Progresión (heurística):** repeticiones → carga → tempo · **carga:** banda
 - **Confianza:** alto · **fuentes:** serner2014 (directa), brandt2013 (directa), openstax_11_6 (anatomia)
 - **Observaciones:** La versión en polea se infiere de la de banda.
-
-#### `adu_04` · Sentadilla sumo con mancuerna
-
-- **En pantalla:** Aductores · Aductor mayor · secundario "Glúteos"
-- **Principales:** Cuádriceps, Glúteo mayor
-- **Secundarios:** Aductores, Isquiosurales
-- **Estabilizadores:** Erectores espinales, Oblicuos
-- **Patrón anatómico:** Sentadilla (extensión cadera, extensión rodilla, aducción cadera) · **patrón del motor:** `sentadilla`
-- **Tipo:** Fuerza · multiarticular · nivel B · se mide en reps
-- **Dificultad técnica / estabilidad / exigencia potencial (heurística):** media / media / media
-- **Columna (heurística):** carga externa media · demanda lumbar sostenida media · estabilización del tronco media
-- **Lado y apoyo:** Bilateral · de pie
-- **Equipo:** Mancuernas (catálogo: "Mancuerna")
-- **Familia:** Sentadilla · **alternativa actual:** Sentadilla goblet
-- **Alternativas por id:** `cua_03` Sentadilla goblet (mismo equipo, misma estabilidad) · `cua_06` Sentadilla con talones sobre disco (otro equipo, misma estabilidad) · `cua_01` Sentadilla Libre (otro equipo, exige más estabilidad)
-- **Región:** inferior · **se cuenta por lado:** no
-- **Progresión (heurística):** carga → repeticiones → rango → tempo · **carga:** mancuerna
-- **Confianza:** medio · **fuentes:** coratella2021 (variante), paoli2009 (variante), delmore2014 (variante), collings2026 (variante), openstax_11_6 (anatomia)
-- **Observaciones:** La postura sumo suma trabajo de aductores, pero quedó última para el aductor largo entre seis ejercicios. Los principales son cuádriceps y glúteo.
-- **Queda para después:** Fase 3: cambiar el músculo en pantalla (hoy Aductores; trabaja sobre todo cuádriceps y glúteo).
 
 ### Gemelos
 
@@ -1163,7 +1155,7 @@ Están en `exerciseMetadata.js` y se leen con `clasificarEjercicio` (`utils/exer
 - **Principales:** Tibial anterior
 - **Secundarios:** —
 - **Estabilizadores:** Gastrocnemio, Sóleo
-- **Patrón anatómico:** Flexión dorsal (flexión dorsal) · **patrón del motor:** `gemelos`
+- **Patrón anatómico:** Flexión dorsal (flexión dorsal) · **patrón del motor:** `dorsiflexion`
 - **Tipo:** Fuerza · monoarticular · nivel C · se mide en reps · corredores
 - **Dificultad técnica / estabilidad / exigencia potencial (heurística):** baja / baja / baja
 - **Columna (heurística):** carga externa ninguna · demanda lumbar sostenida ninguna · estabilización del tronco baja
@@ -1174,8 +1166,7 @@ Están en `exerciseMetadata.js` y se leen con `clasificarEjercicio` (`utils/exer
 - **Región:** inferior · **se cuenta por lado:** no
 - **Progresión (heurística):** repeticiones → tempo → unilateral · **carga:** peso corporal
 - **Confianza:** medio · **fuentes:** ace_calf (variante), baldim2024 (variante), openstax_11_6 (anatomia)
-- **Observaciones:** El tibial anterior es antagonista de los gemelos: si en la Fase 3 se suma por categoría, contaría volumen falso de pantorrilla.
-- **Queda para después:** Fase 3: cambiar el músculo en pantalla (hoy Gemelos; el tibial anterior es el antagonista y la app no tiene un grupo para él).
+- **Observaciones:** El tibial anterior es antagonista de los gemelos. Se muestra en Gemelos porque la app no tiene un grupo para él, pero con pattern dorsiflexion no cuenta como gemelos ni se elige para cubrirlos.
 
 ### Espalda
 

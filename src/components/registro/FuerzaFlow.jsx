@@ -456,7 +456,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     return () => { cancelled = true }
   }, [user?.uid])
 
-  // "Peso en la espalda baja" del plan guardado (evitar.espalda): el generador y la sugerencia sacan los cargaLumbar.
+  // "Peso en la espalda baja" del plan guardado (evitar.espalda): el generador y la sugerencia sacan los de CARGA_LUMBAR_IDS.
   const { plan, loaded: planLoaded } = usePlan(user?.uid)
   // Sesión del plan en curso (data.planSesion = { lunes, dia, corta, conMaquinas, nombre }) y su rutina guardada.
   const planSesion = data.planSesion ?? null

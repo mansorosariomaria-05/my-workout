@@ -1,16 +1,18 @@
 import { exercises as CATALOG } from '../data/exercises.js'
-import { isStrengthExercise, isTrainedMuscle } from './exerciseTipo.js'
+import { isStrengthExercise, isTrainedMuscle, trabajaSuCategoria } from './exerciseTipo.js'
+import { EXERCISE_METADATA } from '../data/exerciseMetadata.js'
 
 // Pool de las rutinas automáticas (generador, bloques y ✨ Sugerencia): solo ejercicios de tipo 'fuerza'. Pliometría y
 // movilidad se registran a mano. CATALOG (completo) se usa solo para buscar datos de un ejercicio ya cargado.
-const exercises = CATALOG.filter(isStrengthExercise)
+// Tampoco entran los que no trabajan el músculo de su categoría (tibial anterior).
+const exercises = CATALOG.filter(e => isStrengthExercise(e) && trabajaSuCategoria(e))
 import { todayStr, parseLocalDate, dateToLocal } from './dates.js'
 
 // Región corporal de cada patrón de movimiento — usada para la regla dura "no dos unilaterales
 // de región inferior seguidos" (fatiga de estabilización unilateral) y para el tier de orden (core siempre al final).
 export const PATTERN_REGION = {
   sentadilla: 'inferior', zancada: 'inferior', bisagra: 'inferior', empuje_cadera: 'inferior',
-  extension_cadera: 'inferior', abduccion: 'inferior', aduccion: 'inferior', curl_femoral: 'inferior', extension_rodilla: 'inferior', gemelos: 'inferior',
+  extension_cadera: 'inferior', abduccion: 'inferior', aduccion: 'inferior', curl_femoral: 'inferior', extension_rodilla: 'inferior', gemelos: 'inferior', dorsiflexion: 'inferior',
   traccion_vertical: 'superior', traccion_horizontal: 'superior', deltoides_posterior: 'superior',
   empuje_horizontal: 'superior', aperturas: 'superior', empuje_vertical: 'superior', elevacion_lateral: 'superior',
   triceps: 'superior', biceps: 'superior',
@@ -27,6 +29,7 @@ export const PATTERN_ZONE = {
   abduccion: 'abductores',
   aduccion: 'aductores',
   gemelos: 'gemelos',
+  dorsiflexion: 'tibial',
   empuje_horizontal: 'empuje', aperturas: 'empuje', empuje_vertical: 'empuje', elevacion_lateral: 'empuje', triceps: 'empuje',
   traccion_vertical: 'traccion', traccion_horizontal: 'traccion', deltoides_posterior: 'traccion', biceps: 'traccion',
   core_flexion: 'core', core_antiextension: 'core', core_rotacion: 'core', carga: 'core',
@@ -157,10 +160,12 @@ export const EQUIP_OPTIONS = [
 const equipKey = (e) => normalizeEquip(e?.equip).replace(/\s+/g, ' ').trim()
 export const sameEquip = (a, b) => !!equipKey(a) && equipKey(a) === equipKey(b)
 
-// Ejercicios con carga axial alta sobre la zona lumbar (cargaLumbar): se excluyen si el plan tiene evitar.espalda.
-export const CARGA_LUMBAR_IDS = CATALOG.filter(e => e.cargaLumbar).map(e => e.id)
+// "Evitar peso en la espalda" (evitar.espalda): ejercicios en los que la columna transmite mucho peso (columna.cargaExterna
+// 'alta' en exerciseMetadata.js). Las bisagras de carga media o baja no se excluyen. El campo cargaLumbar del catálogo ya
+// no decide el filtro.
+export const CARGA_LUMBAR_IDS = CATALOG.filter(e => EXERCISE_METADATA[e.id]?.columna?.cargaExterna === 'alta').map(e => e.id)
 
-// Excluidos del generador: la lista "never" y, con evitarEspalda, los de cargaLumbar. null si no hay ninguno.
+// Excluidos del generador: la lista "never" y, con evitarEspalda, los de CARGA_LUMBAR_IDS. null si no hay ninguno.
 export function excludedIds(neverIds, evitarEspalda = false) {
   const ids = [...(neverIds ?? []), ...(evitarEspalda ? CARGA_LUMBAR_IDS : [])]
   return ids.length ? new Set(ids) : null
@@ -470,7 +475,7 @@ export function orderRoutine(picked) {
 // Opcionales (los usa la rutina de regreso, utils/returnRoutine.js; sin ellos nada cambia):
 // neverIds: exerciseIds a excluir. patternsByMuscle: { [músculo]: patrones permitidos }.
 // referenceDate: 'YYYY-MM-DD' desde la que se cuentan los 56 días del historyScore (por defecto hoy).
-// evitarEspalda: true si el plan tiene evitar.espalda (GeneradorTab y el generador de FuerzaFlow): saca los cargaLumbar.
+// evitarEspalda: true si el plan tiene evitar.espalda (GeneradorTab y el generador de FuerzaFlow): saca los de CARGA_LUMBAR_IDS.
 //
 // blocks (opcional): ids de grupos de MUSCLE_BLOCKS ('piernas' | 'traccion' | 'empuje' | 'brazos'). Sin
 // `blocks` el comportamiento es exactamente el de siempre (lo usan dailySuggestion y returnRoutine). Con
@@ -578,7 +583,7 @@ function firstNonEmptyLevel(pool, levelOrder) {
 // currentExercises: exData.sets-shaped entries de la sesión en curso ({ exerciseId, muscle,
 // originalMuscle? }), tal como están en data.exercises.
 // excludeIds: ids ya mostrados en la ronda actual de "Otra", para no repetirlos.
-// evitarEspalda: true si el plan tiene evitar.espalda (saca los cargaLumbar, igual que el generador).
+// evitarEspalda: true si el plan tiene evitar.espalda (saca los de CARGA_LUMBAR_IDS, igual que el generador).
 export function suggestNextExercise({ muscles, currentExercises, workouts, excludeIds = [], evitarEspalda = false }) {
   const current = currentExercises ?? []
 

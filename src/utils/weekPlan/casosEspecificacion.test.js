@@ -7,7 +7,8 @@ import { auditarSemana, conResumen, conflictosPar } from './auditor.js'
 import { semanaParaAuditarReal } from './ejerciciosFoco.js'
 import { ejercicio } from './musculos.js'
 import { addDays } from '../weeks.js'
-import { respuestas, medir, LUNES } from '../../../scripts/simular-semanas.mjs'
+import { CARGA_LUMBAR_IDS } from '../routineGenerator.js'
+import { respuestas, medir, armarEscenario, ESCENARIOS, LUNES } from '../../../scripts/simular-semanas.mjs'
 
 const OBJETIVOS_REPARTO = Object.keys(REPARTO)
 const DIAS = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom']
@@ -126,5 +127,22 @@ describe('running largo del sábado con 3 días de gimnasio', () => {
       const { semana } = propuestaSemana(objetivo, n)
       if (semana.sab === 'running_largo' && n === 5) expect(semana.vie, `${objetivo} ${n}`).not.toBe('gimnasio')
     }
+  })
+})
+
+describe('evitar peso en la espalda en el plan', () => {
+  const { E4, E7 } = ESCENARIOS
+  const ids = (semana) => Object.values(semana.rutinas).flatMap(r => [...r.ids, ...r.corta, ...r.maquinas.ids])
+  it('E7 (E4 con el filtro): a 60 minutos E4 no usa ninguno de los excluidos, así que no hay otra diferencia', () => {
+    const [a, b] = [armarEscenario(E4).semana, armarEscenario(E7).semana]
+    expect(ids(a).filter(id => CARGA_LUMBAR_IDS.includes(id))).toEqual([])
+    expect(b.rutinas).toEqual(a.rutinas)
+    expect(ids(b)).toContain('isq_02') // la bisagra de carga media se queda; no se fuerza el Nordic Curl
+  })
+  it('a 90 minutos, sin el filtro aparece un paseo; con el filtro, ninguno de los excluidos', () => {
+    const gym = ['lun', 'mar', 'mie', 'jue', 'vie']
+    const armar = (evitarEspalda) => ids(armarSemanaPlan({ respuestas: respuestas(gym, { minutos: 90, evitarEspalda }), lunes: LUNES }).semana)
+    expect(armar(false).some(id => CARGA_LUMBAR_IDS.includes(id))).toBe(true)
+    expect(armar(true).some(id => CARGA_LUMBAR_IDS.includes(id))).toBe(false)
   })
 })

@@ -236,7 +236,7 @@ describe('clasificaciones corregidas del catálogo', () => {
   it('Parte 3: los 6 ejercicios nuevos, y los tres en segundos usan unidad "secs"', () => {
     ;['adu_01', 'adu_02', 'adu_03', 'adu_04', 'cor_05', 'cor_06'].forEach(id => expect(byId[id], id).toBeTruthy())
     expect(byId.adu_01).toMatchObject({ pattern: 'aduccion', unilateral: true, unit: 'secs', level: 'C' })
-    expect(byId.adu_04).toMatchObject({ pattern: 'sentadilla', muscle: 'Aductores', level: 'B' })
+    expect(byId.adu_04).toMatchObject({ pattern: 'sentadilla', muscle: 'Cuádriceps', level: 'B' })
     expect(byId.cor_05).toMatchObject({ pattern: 'carga', unilateral: false, unit: 'secs', level: 'D', muscle: 'Core & Estabilidad' })
     expect(byId.cor_06).toMatchObject({ pattern: 'carga', unilateral: true, unit: 'secs' })
     ;['adu_01', 'cor_05', 'cor_06', 'cor_01', 'cor_04'].forEach(id => expect(getExerciseUnit(byId[id]), id).toBe('secs'))

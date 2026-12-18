@@ -1,7 +1,8 @@
 // Clasificación anatómica y biomecánica de la biblioteca, por id de exercises.js (Fase 2, cerrada). Amplía el catálogo sin
 // repetirlo: nombre, muscle, group, level, unilateral, unit, pattern, tipo y las marcas de espalda se leen SOLO de
 // exercises.js; acá vive lo que el catálogo no dice. Se lee con clasificarEjercicio (utils/exerciseModel.js).
-// Ningún módulo de la app lo importa todavía: no cambia el generador, el plan, la progresión ni la pantalla.
+// Lo usan el plan (conteo muscular, H7, desempate del principal), el filtro "evitar peso en la espalda" y los nombres de las
+// sesiones (Fase 3). No cambia la progresión.
 // Al editarlo, correr `node scripts/generar-biblioteca.mjs` para rehacer los informes de docs/biblioteca/.
 //
 //   principales / secundarios / estabilizadores: ids de MUSCULOS. Sin porcentajes: es un papel, no una medida.
@@ -534,8 +535,7 @@ export const EXERCISE_METADATA = {
     alternativasIds: ['adu_02', 'adu_03', 'adu_01'],
     confianza: 'medio',
     evidencia: [['brandt2013', 'variante'], ['serner2014', 'variante'], ['openstax_11_6', 'anatomia']],
-    nota: 'Boca arriba con las piernas elevadas: los aductores controlan la apertura y cierran. Las fuentes son de aducción con banda y en máquina. Por esta ejecución no es un ejercicio de abductores, aunque el catálogo lo muestra ahí.',
-    aplazado: 'Fase 3: cambiar el músculo en pantalla (hoy Abductores; trabaja los aductores).',
+    nota: 'Boca arriba con las piernas elevadas: los aductores controlan la apertura y cierran. Las fuentes son de aducción con banda y en máquina. Por esta ejecución no es un ejercicio de abductores: desde la Fase 3 el catálogo lo muestra en Aductores.',
   },
   abd_03: {
     principales: ['gluteo_medio'],
@@ -698,7 +698,6 @@ export const EXERCISE_METADATA = {
     confianza: 'medio',
     evidencia: [['coratella2021', 'variante'], ['paoli2009', 'variante'], ['delmore2014', 'variante'], ['collings2026', 'variante'], ['openstax_11_6', 'anatomia']],
     nota: 'La postura sumo suma trabajo de aductores, pero quedó última para el aductor largo entre seis ejercicios. Los principales son cuádriceps y glúteo.',
-    aplazado: 'Fase 3: cambiar el músculo en pantalla (hoy Aductores; trabaja sobre todo cuádriceps y glúteo).',
   },
   gem_01: {
     principales: ['gastrocnemio', 'soleo'],
@@ -794,8 +793,7 @@ export const EXERCISE_METADATA = {
     alternativasIds: [],
     confianza: 'medio',
     evidencia: [['ace_calf', 'variante'], ['baldim2024', 'variante'], ['openstax_11_6', 'anatomia']],
-    nota: 'El tibial anterior es antagonista de los gemelos: si en la Fase 3 se suma por categoría, contaría volumen falso de pantorrilla.',
-    aplazado: 'Fase 3: cambiar el músculo en pantalla (hoy Gemelos; el tibial anterior es el antagonista y la app no tiene un grupo para él).',
+    nota: 'El tibial anterior es antagonista de los gemelos. Se muestra en Gemelos porque la app no tiene un grupo para él, pero con pattern dorsiflexion no cuenta como gemelos ni se elige para cubrirlos.',
   },
   esp_01: {
     principales: ['dorsal_ancho'],

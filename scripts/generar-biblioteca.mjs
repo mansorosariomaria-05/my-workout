@@ -270,14 +270,14 @@ ${Object.entries(familias).sort().map(([f, ids]) => `- **${texto(f)}:** ${lista(
 
 ## E. Compatibilidad con el motor
 
-- En \`exercises.js\` solo cambiaron 10 nombres: mismos ids, orden y demás campos. \`secondary\` sigue siendo texto.
-- Ningún módulo de la app importa los metadatos, así que no cambian las rutinas, el plan, la progresión ni el peso de la app.
-- Un test compara los 110 ejercicios, 7 semanas del plan (por día y ejercicio), las rutinas del generador y la progresión de cada ejercicio con una referencia calculada con el código de la Fase 1 (commit 44abfe3).
+- En la Fase 2 solo cambiaron 10 nombres en \`exercises.js\`. La Fase 3 corrigió el músculo en pantalla de \`abd_02\` (Aductores) y \`adu_04\` (Cuádriceps), y el \`pattern\` de \`abd_02\` (aducción) y \`gem_06\` (dorsiflexión). \`secondary\` sigue siendo texto.
+- Desde la Fase 3 el plan, el filtro "evitar peso en la espalda" y los nombres de las sesiones usan los metadatos. La progresión no.
+- Un test compara los 110 ejercicios y la progresión de cada uno con una referencia calculada con el código de la Fase 1 (commit 44abfe3). Las semanas se comparan con \`scripts/simular-semanas.mjs\`.
 - No se escribió nada en Firestore.
 
 ## F. Recomendaciones para la Fase 3
 
-1. **Empezar por "Queda para después".** Corregir el músculo de ${inc.musculo.filter(id => META[id].aplazado).map(id => `\`${id}\``).join(', ')} antes de contar volumen.
+1. **Hecho en la Fase 3:** corregir el músculo de \`abd_02\` y \`adu_04\`, y que \`gem_06\` no cuente como gemelos.
 2. **Contar el volumen por músculo del modelo**, con los principales como estímulo directo y los secundarios aparte. Cuánto vale una serie indirecta es una regla del motor: no sacarla de la EMG.
 3. **No sumar \`gem_06\` como pantorrilla** ni la movilidad como volumen.
 4. **Recuperación:** mirar la superposición de principales y secundarios entre días, no solo la categoría en pantalla. Ejemplo: press de banca y press de hombros comparten tríceps y deltoides anterior.

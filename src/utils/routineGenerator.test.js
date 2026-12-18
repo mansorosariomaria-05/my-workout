@@ -4,7 +4,7 @@ import {
   generateRoutine, generateRoutineDetailed, routineNotices, equipFilter, isBasicEquip,
   hardRulesOk, MUSCLE_BLOCKS, PATTERN_REGION, PATTERN_ZONE,
   generatorCountOptions, clampGeneratorCount, blockedMuscles, toggleGeneratorBlock,
-  generatedRoutineMuscles,
+  generatedRoutineMuscles, suggestNextExercise,
 } from './routineGenerator.js'
 import { todayStr } from './dates.js'
 
@@ -546,7 +546,7 @@ describe('Aductores y patrones nuevos (aduccion, carga)', () => {
     expect(MUSCLE_GROUPS).toContain('Aductores')
     expect(MUSCLE_GROUPS.indexOf('Aductores')).toBe(MUSCLE_GROUPS.indexOf('Abductores') + 1)
     expect(block('piernas').muscles).toContain('Aductores')
-    expect(exercises.filter(e => e.muscle === 'Aductores').map(e => e.id).sort()).toEqual(['adu_01', 'adu_02', 'adu_03', 'adu_04'])
+    expect(exercises.filter(e => e.muscle === 'Aductores').map(e => e.id).sort()).toEqual(['abd_02', 'adu_01', 'adu_02', 'adu_03'])
     expect(PATTERN_REGION.aduccion).toBe('inferior')
     expect(PATTERN_ZONE.aduccion).toBe('aductores')
     expect(PATTERN_REGION.carga).toBe('core')
@@ -559,9 +559,9 @@ describe('Aductores y patrones nuevos (aduccion, carga)', () => {
       expect(PATTERN_REGION[p], p).toBeTruthy()
       expect(PATTERN_ZONE[p], p).toBeTruthy()
     })
-    // 23 de fuerza + 'salto' (pliometría) + 'movilidad'
-    expect(new Set(exercises.map(e => e.pattern)).size).toBe(25)
-    expect(new Set(exercises.filter(e => e.tipo === 'fuerza').map(e => e.pattern)).size).toBe(23)
+    // 24 de fuerza (con dorsiflexion) + 'salto' (pliometría) + 'movilidad'
+    expect(new Set(exercises.map(e => e.pattern)).size).toBe(26)
+    expect(new Set(exercises.filter(e => e.tipo === 'fuerza').map(e => e.pattern)).size).toBe(24)
   })
 
   it('con Piernas y suficientes ejercicios puede aparecer un ejercicio de aducción (y solo en el hueco 6)', () => {
@@ -573,6 +573,15 @@ describe('Aductores y patrones nuevos (aduccion, carga)', () => {
       if (adu.length) seen++
     }
     expect(seen).toBeGreaterThan(0)
+  })
+
+  it('el tibial anterior nunca sale para cubrir gemelos (generador, bloque Piernas y sugerencia)', () => {
+    for (let i = 0; i < 60; i++) {
+      const sueltos = generateRoutine({ muscles: ['Gemelos'], count: 8, equip: 'Gym completo', workouts: [], regenerate: true })
+      const bloque = generateRoutine({ muscles: [], blocks: ['piernas'], count: 8, equip: 'Solo básico', workouts: [], regenerate: true })
+      expect([...sueltos, ...bloque].map(e => e.id)).not.toContain('gem_06')
+      expect(suggestNextExercise({ muscles: ['Gemelos'], currentExercises: [], workouts: [] }).exercise.id).not.toBe('gem_06')
+    }
   })
 
   it('un ejercicio de patrón "carga" se ordena al final como core', () => {

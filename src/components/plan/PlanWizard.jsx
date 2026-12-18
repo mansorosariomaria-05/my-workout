@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import Button from '../ui/Button'
 import { exercises, canonicalExerciseId, coincideNombre } from '../../data/exercises'
+import { CARGA_LUMBAR_IDS } from '../../utils/routineGenerator'
 import {
   OBJETIVOS, DIAS, MINUTOS, ACTIVIDADES, CLASES, CLASE_OTRA, CLASE_TEXTO_MAX, STEP_TEXT, REVIEW_LABEL, ESPALDA_LABEL,
   planSteps, validateStep, validateRespuestas, stepSummary, elegirObjetivo, usarSemanaSugerida, esSemanaSugerida,
@@ -23,7 +24,7 @@ const INPUT_CLASS = 'w-full bg-app-bg border border-white/10 rounded-xl px-3 py-
 // Ejercicios de fuerza del catálogo, para el buscador de "Ejercicios que no hacés".
 const FUERZA = exercises.filter(e => e.tipo === 'fuerza')
 const NOMBRE_POR_ID = Object.fromEntries(exercises.map(e => [e.id, e.name]))
-const CARGA_LUMBAR = exercises.filter(e => e.cargaLumbar).map(e => e.name)
+const CARGA_LUMBAR = exercises.filter(e => CARGA_LUMBAR_IDS.includes(e.id)).map(e => e.name.toLowerCase())
 const sinTildes = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const RESULTADOS_MAX = 8
 
@@ -201,7 +202,7 @@ export default function PlanWizard({ initial, startStep = null, onChange, onSave
       }
       case 'evitar': return (
         <div className="space-y-4">
-          <Option selected={!!r.evitar?.espalda} sub={`Sin ${CARGA_LUMBAR.join(' ni ')}`}
+          <Option selected={!!r.evitar?.espalda} sub={`Sin ${CARGA_LUMBAR.slice(0, -1).join(', ')} ni ${CARGA_LUMBAR.at(-1)}`}
             onClick={() => update({ evitar: { ...(r.evitar ?? {}), espalda: !r.evitar?.espalda } })}>{ESPALDA_LABEL}</Option>
           <div>
             <p className="text-app-text text-sm font-medium mb-2">Ejercicios que no hacés</p>

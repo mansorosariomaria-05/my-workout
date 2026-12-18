@@ -50,7 +50,7 @@ const CATALOG = [
 
   // ABDUCTORES
   { id: 'abd_01', name: 'Caminata lateral con banda', muscle: 'Abductores', group: 'Glúteo medio', level: 'B', equip: 'Banda elástica', alt: 'Paso lateral sin banda', secondary: 'Glúteo mayor', pattern: 'abduccion', unilateral: false, unit: 'reps' },
-  { id: 'abd_02', name: 'Apertura y cierre de piernas con tobilleras', muscle: 'Abductores', group: 'Glúteo menor', level: 'C', equip: 'Tobilleras', alt: 'Abducción lateral en suelo', secondary: 'TFL', pattern: 'abduccion', unilateral: false, unit: 'reps' },
+  { id: 'abd_02', name: 'Apertura y cierre de piernas con tobilleras', muscle: 'Aductores', group: 'Aductores', level: 'C', equip: 'Tobilleras', alt: 'Abducción lateral en suelo', secondary: 'TFL', pattern: 'aduccion', unilateral: false, unit: 'reps' },
   { id: 'abd_03', name: 'Abducción en cuadrupedia', muscle: 'Abductores', group: 'Glúteo medio', level: 'C', equip: 'Tobilleras', alt: 'Abducción sin tobilleras', secondary: 'Core', pattern: 'abduccion', unilateral: false, unit: 'reps' },
   { id: 'abd_04', name: 'Hip Abduction de pie con banda', muscle: 'Abductores', group: 'Glúteo medio', level: 'C', equip: 'Banda elástica', alt: 'Abducción lateral en suelo', secondary: 'TFL', pattern: 'abduccion', unilateral: false, unit: 'reps' },
   { id: 'glut_08', name: 'Abducción con banda', muscle: 'Abductores', group: 'Glúteo medio', level: 'C', equip: 'Banda elástica', alt: 'Abducción en cuadrupedia', secondary: 'Glúteo menor', pattern: 'abduccion', unilateral: false, unit: 'reps' },
@@ -62,7 +62,7 @@ const CATALOG = [
   { id: 'adu_01', name: 'Plancha Copenhague', muscle: 'Aductores', group: 'Aductores', level: 'C', equip: 'Sin equipamiento / Banco', alt: 'Aducción de pie con banda o polea', secondary: 'Oblicuos', pattern: 'aduccion', unilateral: true, unit: 'secs', runner: true },
   { id: 'adu_02', name: 'Aducción en máquina', muscle: 'Aductores', group: 'Aductores', level: 'C', equip: 'Máquina', alt: 'Aducción de pie con banda o polea', secondary: 'Grácil / Pectíneo', pattern: 'aduccion', unilateral: false, unit: 'reps' },
   { id: 'adu_03', name: 'Aducción de pie con banda o polea', muscle: 'Aductores', group: 'Aductores', level: 'C', equip: 'Banda/Polea', alt: 'Aducción en máquina', secondary: 'Core', pattern: 'aduccion', unilateral: true, unit: 'reps' },
-  { id: 'adu_04', name: 'Sentadilla sumo con mancuerna', muscle: 'Aductores', group: 'Aductor mayor', level: 'B', equip: 'Mancuerna', alt: 'Sentadilla goblet', secondary: 'Glúteos', pattern: 'sentadilla', unilateral: false, unit: 'reps' },
+  { id: 'adu_04', name: 'Sentadilla sumo con mancuerna', muscle: 'Cuádriceps', group: 'Cuádriceps', level: 'B', equip: 'Mancuerna', alt: 'Sentadilla goblet', secondary: 'Glúteos', pattern: 'sentadilla', unilateral: false, unit: 'reps' },
 
   // GEMELOS
   { id: 'gem_01', name: 'Salto a la soga', muscle: 'Gemelos', group: 'Gemelos', level: 'C', equip: 'Soga para saltar', alt: 'Salto en el lugar', secondary: 'Cardio', pattern: 'gemelos', unilateral: false, unit: 'reps' },
@@ -70,7 +70,7 @@ const CATALOG = [
   { id: 'gem_03', name: 'Elevación de talones sentada', muscle: 'Gemelos', group: 'Sóleo', level: 'C', equip: 'Mancuerna en rodillas', alt: 'Elevación en suelo', secondary: 'Gemelos', pattern: 'gemelos', unilateral: false, unit: 'reps', runner: true },
   { id: 'gem_04', name: 'Prensa en punta de pies', muscle: 'Gemelos', group: 'Gemelos', level: 'C', equip: 'Máquina de prensa', alt: 'Elevación de talones en suelo', secondary: 'Sóleo', pattern: 'gemelos', unilateral: false, unit: 'reps' },
   { id: 'gem_05', name: 'Elevación de talones a una pierna', muscle: 'Gemelos', group: 'Gemelos / Sóleo', level: 'C', equip: 'Escalón/Mancuerna', alt: 'Elevación de talones de pie', secondary: 'Tobillo', pattern: 'gemelos', unilateral: true, unit: 'reps', runner: true },
-  { id: 'gem_06', name: 'Elevación de tibial anterior', muscle: 'Gemelos', group: 'Tibial anterior', level: 'C', equip: 'Sin equipamiento', alt: 'Caminata en talones', secondary: 'Tobillo', pattern: 'gemelos', unilateral: false, unit: 'reps', runner: true },
+  { id: 'gem_06', name: 'Elevación de tibial anterior', muscle: 'Gemelos', group: 'Tibial anterior', level: 'C', equip: 'Sin equipamiento', alt: 'Caminata en talones', secondary: 'Tobillo', pattern: 'dorsiflexion', unilateral: false, unit: 'reps', runner: true },
 
   // ESPALDA
   { id: 'esp_01', name: 'Dominadas', muscle: 'Espalda', group: 'Dorsal ancho', level: 'A', equip: 'Barra dominadas', alt: 'Jalón al pecho', secondary: 'Bíceps', pattern: 'traccion_vertical', unilateral: false, unit: 'reps' },

@@ -19,9 +19,13 @@ describe('cargaEspaldaBaja en la biblioteca', () => {
 })
 
 describe('filtro de espalda (evitar.espalda)', () => {
-  it('excluye Sentadilla Libre y Peso muerto convencional (cargaLumbar), sumados a la lista "never"', () => {
-    expect(CARGA_LUMBAR_IDS.sort()).toEqual(['cua_01', 'isq_01'])
-    expect([...excludedIds(['glut_01'], true)].sort()).toEqual(['cua_01', 'glut_01', 'isq_01'])
+  it('excluye lo que carga mucho peso externo en la columna, sumado a la lista "never"', () => {
+    // swing, peso muerto, sentadilla libre, remo con barra y los dos paseos
+    const alta = ['cor_05', 'cor_06', 'cua_01', 'esp_02', 'glut_03', 'isq_01']
+    expect([...CARGA_LUMBAR_IDS].sort()).toEqual(alta)
+    expect([...excludedIds(['glut_01'], true)].sort()).toEqual([...alta, 'glut_01'].sort())
+    // Las bisagras de carga media o baja siguen disponibles.
+    for (const id of ['isq_02', 'landmine-rdl', 'hiperextensiones']) expect(CARGA_LUMBAR_IDS).not.toContain(id)
     expect([...excludedIds(['glut_01'], false)]).toEqual(['glut_01'])
     expect(excludedIds(null, false)).toBeNull()
   })

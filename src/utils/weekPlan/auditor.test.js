@@ -29,7 +29,7 @@ const codigos = (lista) => [...new Set(lista.map(x => x.codigo))].sort()
 
 // Semana que cumple todo: gimnasio lun, mie y vie (3 series por ejercicio), running el martes y running largo el sábado.
 const LUN = ['glut_01', 'cua_03', 'esp_03', 'pec_01', 'gem_02', 'abi_02']
-const MIE = ['isq_06', 'abd_02', 'esp_04', 'hom_01', 'bic_02', 'tri_02']
+const MIE = ['isq_06', 'abd_04', 'esp_04', 'hom_01', 'bic_02', 'tri_02']
 const VIE = ['glut_07', 'cua_08', 'isq_04', 'esp_05', 'pec_02', 'hom_02', 'gem_03', 'adu_02']
 const BIEN = { lun: LUN, mar: { tipo: 'running' }, mie: MIE, vie: VIE, sab: { tipo: 'running_largo' } }
 const auditar = (def, prioridades = ['gluteos']) => auditarSemana({ dias: semana(def), prioridades })
@@ -60,10 +60,13 @@ describe('modelo muscular', () => {
     expect(patronPiernas(ejercicio('cua_07'))).toBe('rodilla')   // isométrica de cuádriceps
     expect(patronPiernas(ejercicio('glut_04'))).toBe('rodilla')  // búlgara (zancada)
     expect(patronPiernas(ejercicio('cua_08'))).toBe('rodilla')   // extensión de rodilla
-    for (const id of ['abd_02', 'adu_02', 'gem_02']) expect(patronPiernas(ejercicio(id))).toBe('liviano')
+    for (const id of ['abd_04', 'adu_02', 'gem_02']) expect(patronPiernas(ejercicio(id))).toBe('liviano')
     expect(patronPiernas(ejercicio('pec_01'))).toBeNull()
     const piernas = exercises.filter(e => ABAJO.includes(e.muscle) && e.tipo === 'fuerza').map(e => e.pattern)
-    for (const p of piernas) expect(Object.keys(PATRON_PIERNAS), p).toContain(p)
+    for (const p of piernas.filter(x => x !== 'dorsiflexion')) expect(Object.keys(PATRON_PIERNAS), p).toContain(p)
+    // El tibial anterior se muestra en Gemelos, pero no cuenta como gemelos ni como liviano.
+    expect(patronPiernas(ejercicio('gem_06'))).toBeNull()
+    expect(resumirSesion({ ids: ['gem_06', 'esp_04'] })).toMatchObject({ musculos: { Espalda: 3 }, abajo: false })
   })
   it('tipo de arriba y pesado', () => {
     expect(tipoArriba(ejercicio('esp_04'))).toBe('traccion_horizontal')
@@ -71,6 +74,12 @@ describe('modelo muscular', () => {
     for (const id of ['pec_01', 'hom_01', 'pec_03', 'pec_04', 'tri_01']) expect(tipoArriba(ejercicio(id)), id).toBe('empuje')
     for (const id of ['tri_02', 'bic_01', 'hom_02', 'esp_07']) expect(tipoArriba(ejercicio(id)), id).toBeNull()
     expect([pesado(ejercicio('glut_01')), pesado(ejercicio('cua_03')), pesado(ejercicio('cua_08'))]).toEqual([true, true, false])
+  })
+  it('H7 también mira la demanda lumbar de los metadatos: la sentadilla libre carga la espalda baja', () => {
+    expect(resumirSesion({ ids: ['cua_01'] }).espaldaBaja).toBe(true)
+    expect(resumirSesion({ ids: ['cua_03'] }).espaldaBaja).toBe(false)
+    const r = auditar({ ...BIEN, mar: ['cua_01', 'esp_06'], mie: ['isq_02', 'abd_04', 'esp_04', 'hom_01', 'bic_02', 'tri_02'] })
+    expect(r.duras.find(x => x.codigo === 'H7')).toMatchObject({ dias: [fecha('mar'), fecha('mie')], ejercicios: ['cua_01', 'isq_02'] })
   })
   it('resumen: planificada con 3 series; hecha con series reales; un músculo cuenta con 2+ series', () => {
     const plan = resumirSesion({ ids: ['glut_01', 'esp_04', 'pec_01'] })
@@ -121,7 +130,7 @@ describe('auditor: cada regla dura', () => {
     expect(solo.duras.filter(x => x.codigo === 'H3')).toEqual([])
   })
   it('H4: un mayor que no aparece en la semana', () => {
-    const r = auditar({ ...BIEN, mie: ['isq_06', 'abd_02', 'esp_04', 'bic_02', 'tri_02'], vie: VIE.filter(id => id !== 'hom_02') })
+    const r = auditar({ ...BIEN, mie: ['isq_06', 'abd_04', 'esp_04', 'bic_02', 'tri_02'], vie: VIE.filter(id => id !== 'hom_02') })
     expect(r.duras.find(x => x.codigo === 'H4')?.detalle).toContain('Hombros')
   })
   it('H5: la prioridad no está en 2 días no seguidos', () => {
@@ -129,13 +138,13 @@ describe('auditor: cada regla dura', () => {
     expect(r.duras.filter(x => x.codigo === 'H5').map(x => x.detalle)).toEqual([expect.stringContaining('Brazos')])
   })
   it('H6: menos tracción que empuje, y más de un día sin tracción', () => {
-    const r = auditar({ ...BIEN, lun: ['glut_01', 'cua_03', 'pec_01', 'pec_04', 'gem_02', 'abi_02'], mie: ['isq_06', 'abd_02', 'hom_01', 'bic_02', 'tri_02'] })
+    const r = auditar({ ...BIEN, lun: ['glut_01', 'cua_03', 'pec_01', 'pec_04', 'gem_02', 'abi_02'], mie: ['isq_06', 'abd_04', 'hom_01', 'bic_02', 'tri_02'] })
     expect(r.duras.filter(x => x.codigo === 'H6')).toHaveLength(2)
   })
   it('H7: carga en la espalda baja dos días seguidos; bisagra + remo con carga el mismo día', () => {
-    const seg = auditar({ ...BIEN, mar: ['isq_02', 'esp_06'], mie: ['hiperextensiones', 'abd_02', 'esp_04', 'hom_01', 'bic_02', 'tri_02'] })
+    const seg = auditar({ ...BIEN, mar: ['isq_02', 'esp_06'], mie: ['hiperextensiones', 'abd_04', 'esp_04', 'hom_01', 'bic_02', 'tri_02'] })
     expect(seg.duras.some(x => x.codigo === 'H7' && x.detalle.includes('seguidos'))).toBe(true)
-    const mismo = auditar({ ...BIEN, mie: ['isq_01', 'abd_02', 'esp_02', 'hom_01', 'bic_02', 'tri_02'] })
+    const mismo = auditar({ ...BIEN, mie: ['isq_01', 'abd_04', 'esp_02', 'hom_01', 'bic_02', 'tri_02'] })
     expect(mismo.duras.some(x => x.codigo === 'H7' && x.detalle.includes('mismo día'))).toBe(true)
   })
   it('H8: ejercicio repetido entre sesiones planificadas (las hechas libres no cuentan)', () => {

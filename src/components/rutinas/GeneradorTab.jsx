@@ -19,7 +19,7 @@ import Card from '../ui/Card'
 export default function GeneradorTab({ workouts }) {
   const { user } = useAuthContext()
   const { setDraft } = useWorkoutDraft()
-  // "Peso en la espalda baja" del plan guardado (evitar.espalda): el generador saca los cargaLumbar.
+  // "Peso en la espalda baja" del plan guardado (evitar.espalda): el generador saca los de CARGA_LUMBAR_IDS.
   const { plan } = usePlan(user?.uid)
   const evitarEspalda = normalizeRespuestas(plan?.respuestas).evitar.espalda
   const navigate = useNavigate()

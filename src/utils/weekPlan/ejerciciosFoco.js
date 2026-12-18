@@ -3,7 +3,8 @@
 // Funciones puras. Lo usa construirSemana (semanasPlan.js), básica y con máquinas. Ver LOGICA_TECNICA.md, sección
 // "Ejercicios del bloque".
 import { exercises as CATALOG } from '../../data/exercises.js'
-import { isStrengthExercise } from '../exerciseTipo.js'
+import { EXERCISE_METADATA } from '../../data/exerciseMetadata.js'
+import { isStrengthExercise, trabajaSuCategoria } from '../exerciseTipo.js'
 import { isBasicEquip, excludedIds, historyScore } from '../routineGenerator.js'
 import { parCompatible } from '../superseries.js'
 import { nombreSesion } from '../sessionName.js'
@@ -13,7 +14,7 @@ import { EJERCICIOS_POR_MINUTOS } from '../correr/textos.js'
 import { FOCOS, nombreFoco, composicionFoco } from './focos.js'
 import { auditarSemana } from './auditor.js'
 import {
-  ZONAS, MAYORES, MENORES, ARRIBA, grupoDe, patronPiernas, tipoArriba, pesado, resumirSesion, zonaEn, SERIES_PLAN,
+  ZONAS, MAYORES, MENORES, ARRIBA, grupoDe, patronPiernas, tipoArriba, pesado, resumirSesion, zonaEn, SERIES_PLAN, cargaEspaldaBaja,
 } from './musculos.js'
 
 const POR_ID = new Map(CATALOG.map(e => [e.id, e]))
@@ -188,7 +189,7 @@ export function admitidosFoco(foco, variante = 0) {
 // Ejercicios de pie que piden mucha estabilidad de tronco: el press de hombros unilateral de pie y los remos
 // inclinados sin apoyo (los de tracción con cargaEspaldaBaja). Pierna unilateral: búlgaras, zancadas, step-ups.
 export const PIDEN_ESTABILIDAD = ['hom_06']
-const pideEstabilidad = (e) => PIDEN_ESTABILIDAD.includes(e?.id) || (!!e?.cargaEspaldaBaja && tipoArriba(e)?.startsWith('traccion'))
+const pideEstabilidad = (e) => PIDEN_ESTABILIDAD.includes(e?.id) || (cargaEspaldaBaja(e) && tipoArriba(e)?.startsWith('traccion'))
 const piernaUnilateral = (e) => e?.pattern === 'zancada'
 // Par del plan: compatible en el registro (parCompatible) y sin pierna unilateral con uno de estabilidad.
 export function parPlanOk(a, b) {
@@ -244,7 +245,8 @@ export function elegirEjerciciosFoco({
     if (!e || excluidos.has(e.id)) return false
     const patron = patronPiernas(e)
     if ((patron === 'cadera' || patron === 'rodilla') && pesado(e) && !adm.pesados.includes(patron)) return false
-    if (e.cargaEspaldaBaja && (!adm.espaldaBaja || tipoArriba(e)?.startsWith('traccion'))) return false
+    if (!trabajaSuCategoria(e)) return false
+    if (cargaEspaldaBaja(e) && (!adm.espaldaBaja || tipoArriba(e)?.startsWith('traccion'))) return false
     if (ARRIBA.includes(e.muscle) && !adm.arriba.has(e.muscle) && e.muscle !== musculoExtra) return false
     if (e.muscle === 'Espalda' && tipoArriba(e) && tipoArriba(e) !== adm.tipoTraccion) return false
     if (adm.soloArriba && (patron || e.pattern === 'salto')) return false
@@ -268,8 +270,11 @@ export function elegirEjerciciosFoco({
     if (conMaquinas) { const maq = lista.filter(e => !isBasicEquip(e.equip)); return maq.length ? maq : lista }
     return basicos
   }
+  // Principal: nivel, historial y, a igualdad, el más específico (la goblet, de cuádriceps, antes que la sumo, que
+  // reparte con el glúteo).
+  const cuantosPrincipales = (e) => EXERCISE_METADATA[e.id]?.principales?.length ?? 1
   const ordenPrincipal = (a, b) => (LEVEL_RANK[a.level] - LEVEL_RANK[b.level]) ||
-    (historyScore(workouts, b.id, ref) - historyScore(workouts, a.id, ref)) || (a.id < b.id ? -1 : 1)
+    (historyScore(workouts, b.id, ref) - historyScore(workouts, a.id, ref)) || (cuantosPrincipales(a) - cuantosPrincipales(b)) || (a.id < b.id ? -1 : 1)
   const ordenAccesorio = (a, b) => ((seriesSemana[grupoDe(a.muscle)] ?? 0) - (seriesSemana[grupoDe(b.muscle)] ?? 0)) ||
     (historyScore(workouts, b.id, ref) - historyScore(workouts, a.id, ref)) ||
     (NIVEL_ACCESORIO[a.level] - NIVEL_ACCESORIO[b.level]) || (a.id < b.id ? -1 : 1)
@@ -407,7 +412,7 @@ export function elegirEjerciciosFoco({
   }
   // La pista (extrasIds de asignarFocos) es el músculo que asignarFocos ya auditó: se admite aunque no sea del foco.
   const opcionesZona = (musculos, pista = null) => CATALOG.filter(e => isStrengthExercise(e) && musculos.includes(e.muscle) && e.pattern !== 'salto' &&
-    admitido(e, pista) && libre(e) && !e.cargaEspaldaBaja)
+    admitido(e, pista) && libre(e) && !cargaEspaldaBaja(e))
   for (const z of extras) {
     const yaEsta = [...elegido.values()].some(e => enZona(e, z))
     if (yaEsta) continue // la zona ya está en la sesión (por ejemplo, la guardada en el bloque)

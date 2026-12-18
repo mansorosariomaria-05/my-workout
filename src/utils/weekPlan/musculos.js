@@ -2,6 +2,8 @@
 // de trabajo de arriba y el resumen de una sesión. Funciones puras. Lo usa el auditor de reglas del entrenador
 // (auditor.js). Ver LOGICA_TECNICA.md, "Reglas del entrenador y auditor".
 import { exercises } from '../../data/exercises.js'
+import { EXERCISE_METADATA } from '../../data/exerciseMetadata.js'
+import { trabajaSuCategoria } from '../exerciseTipo.js'
 
 // Zonas de la pregunta "¿Querés enfocarte en alguna parte del cuerpo?" (respuestas.prioridades: hasta 2 claves;
 // [] = todo el cuerpo por igual). grupos: los grupos musculares del catálogo (MUSCLE_GROUPS) de cada zona.
@@ -29,7 +31,7 @@ export const PATRON_PIERNAS = {
   empuje_cadera: 'cadera', bisagra: 'cadera', extension_cadera: 'cadera', curl_femoral: 'cadera',
   sentadilla: 'rodilla', zancada: 'rodilla', extension_rodilla: 'rodilla',
   abduccion: 'liviano', aduccion: 'liviano', gemelos: 'liviano',
-}
+} // 'dorsiflexion' (tibial anterior) queda afuera a propósito: no cuenta como gemelos ni como liviano de piernas
 export const patronPiernas = (ex) => PATRON_PIERNAS[ex?.pattern] ?? null
 
 // Tipo de trabajo de arriba. Los fondos (pattern 'triceps') empujan; el resto de tríceps, bíceps, vuelos posteriores,
@@ -43,7 +45,8 @@ export function tipoArriba(ex) {
   if (TIPO_ARRIBA[ex.pattern]) return TIPO_ARRIBA[ex.pattern]
   return ex.pattern === 'triceps' && /fondos/i.test(ex.name ?? '') ? 'empuje' : null
 }
-export const cargaEspaldaBaja = (ex) => !!ex?.cargaEspaldaBaja
+// Carga en la espalda baja (H7): la marca del catálogo o una demanda lumbar alta en los metadatos.
+export const cargaEspaldaBaja = (ex) => !!ex?.cargaEspaldaBaja || EXERCISE_METADATA[ex?.id]?.columna?.demandaLumbar === 'alta'
 export const esTraccion = (ex) => tipoArriba(ex)?.startsWith('traccion') ?? false
 
 export const pesado = (ex) => ex?.level === 'A' || ex?.level === 'B'
@@ -96,6 +99,7 @@ export function resumirSesion(sesiones, { catalogo = null } = {}) {
       if (!ex || !(n > 0)) continue
       r.fuerza = true
       r.ids.push(id)
+      if (!trabajaSuCategoria(ex)) continue
       series[ex.muscle] = (series[ex.muscle] ?? 0) + n
       const patron = patronPiernas(ex)
       if (patron && patron !== 'liviano' && pesado(ex) && n >= SERIES_PRINCIPAL) pesadas.add(patron)
@@ -103,7 +107,7 @@ export function resumirSesion(sesiones, { catalogo = null } = {}) {
       if (tipo === 'empuje') r.empuje += n
       else if (tipo) r.traccion += n
       if (ex.pattern === 'bisagra') r.bisagra = true
-      if (ex.cargaEspaldaBaja) {
+      if (cargaEspaldaBaja(ex)) {
         r.espaldaBaja = true
         if (tipo === 'traccion_horizontal') r.remoEspaldaBaja = true
       }

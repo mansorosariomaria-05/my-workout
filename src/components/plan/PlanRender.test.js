@@ -60,7 +60,7 @@ describe('PlanWizard', () => {
     const e = wizard({ initial: full, startStep: 'evitar', nunca: ['glut_01'] })
     expect(e).toContain('¿Algo que quieras evitar?')
     expect(e).toContain('Peso en la espalda baja')
-    expect(e).toContain('Sentadilla Libre')
+    expect(e).toContain('Sin kettlebell swing, peso muerto convencional, sentadilla libre, remo con barra, paseo del granjero ni paseo de maleta')
     expect(e).toContain('Ejercicios que no hacés')
     expect(e).toContain('Buscar un ejercicio')
     expect(e).toContain('Hip Thrust')

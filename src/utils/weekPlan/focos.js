@@ -30,7 +30,7 @@ export const FOCOS = {
     key: 'D', label: 'Liviano', nombre: 'Abductores y Brazos', patron: null, soloArriba: false,
     descripcion: 'Abajo: abductores, gemelos y core, sin piernas pesadas. Arriba: brazos + hombros.',
     composiciones: [
-      ['abd_02', 'gem_03', 'abi_02', 'bic_03', 'tri_03', 'hom_03'],
+      ['abd_04', 'gem_03', 'abi_02', 'bic_03', 'tri_03', 'hom_03'],
       ['abd_03', 'gem_04', 'cor_01', 'tri_05', 'hom_06'], // segunda D: comparte hom_06 con el extra de hombros (H8 evita que vayan juntos)
     ],
   },

@@ -17,6 +17,10 @@ export function getExerciseTipo(ex) {
   return EXERCISE_TIPOS.includes(ex?.tipo) ? ex.tipo : 'fuerza'
 }
 
+// ¿Trabaja el músculo de su categoría? La elevación de tibial anterior (pattern 'dorsiflexion') se muestra en Gemelos
+// porque no hay un grupo para el tibial, pero es su antagonista: no cuenta como gemelos ni se elige para cubrirlos.
+export const trabajaSuCategoria = (ex) => ex?.pattern !== 'dorsiflexion'
+
 export const isStrengthExercise = (ex) => getExerciseTipo(ex) === 'fuerza'
 
 // ¿Útil para corredores? Sin campo → false.

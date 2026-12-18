@@ -7,7 +7,7 @@ vi.mock('../services/db', () => ({ getPlan: vi.fn(), getNeverList: vi.fn(), save
 vi.mock('../context/AuthContext', () => ({ useAuthContext: () => ({ user: { uid: 'u1' } }) }))
 
 const { SemanaLista, textoTipo } = await import('./MiSemana.jsx')
-const { armarSemanaPlan, diasDeLaSemana } = await import('../utils/weekPlan/semanasPlan.js')
+const { armarSemanaPlan, diasDeLaSemana, idsDeSesion } = await import('../utils/weekPlan/semanasPlan.js')
 const { TERMINOS_PROHIBIDOS } = await import('../utils/correr/textos.js')
 const { exercises } = await import('../data/exercises.js')
 
@@ -70,5 +70,16 @@ describe('Mi semana', () => {
     const html = lista({ abierto: 'lun', cambiando: 'lun' }).replace(/<[^>]+>/g, ' ').toLowerCase()
     for (const t of TERMINOS_PROHIBIDOS) expect(html).not.toMatch(new RegExp(`\\b${t}\\b`))
     expect(textoTipo({ tipo: 'clase', claseTipo: null })).toBe('Clase')
+  })
+})
+
+describe('Mi semana: listos para subir', () => {
+  it('al lado del ejercicio: "Podés subir a X kg" (solo los listos, y no en un día hecho)', () => {
+    const id = idsDeSesion(semana.rutinas.mie)[0]
+    const html = lista({ abierto: 'mie', subir: { [id]: 25 } }).replace(/&nbsp;|\u00a0/g, ' ')
+    expect(html).toContain('Podés subir a 25 kg')
+    expect((html.match(/Podés subir/g) ?? []).length).toBe(1)
+    const lun = idsDeSesion(semana.rutinas.lun)[0]
+    expect(lista({ abierto: 'lun', subir: { [lun]: 25 } })).not.toContain('Podés subir') // el lunes ya está hecho
   })
 })

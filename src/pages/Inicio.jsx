@@ -28,6 +28,7 @@ import Modal from '../components/ui/Modal'
 import AnilloSemana from '../components/inicio/AnilloSemana'
 import { isTrainedMuscle } from '../utils/exerciseTipo'
 import { nombreSesion } from '../utils/sessionName'
+import { readEsfuerzo } from '../utils/optionalFields'
 
 const WEEKLY_SUMMARY_KEY = 'weekly_summary_'
 const NOTICE_GAP_MS = 350 // pausa entre dos avisos de la cola
@@ -126,7 +127,7 @@ function computeWeeklyStats(workouts) {
         prsMap[e.name] = { from: priorBest[e.exerciseId] ?? 0, to: maxW }
     })
   })
-  const fatigues = lastWeek.filter(w => w.fatigue != null).map(w => w.fatigue)
+  const fatigues = lastWeek.map(readEsfuerzo).filter(v => v != null) // rpe y, si no hay, fatigue (workouts viejos)
   const avgFatigue = fatigues.length ? fatigues.reduce((a, b) => a + b, 0) / fatigues.length : null
   return { daysTrained, fuerza, cardio, clase, muscles: [...muscles].slice(0, 5), prs: Object.entries(prsMap), avgFatigue }
 }
@@ -165,7 +166,7 @@ function WeeklySummaryModal({ stats, onClose, onViewProgress }) {
       )}
       {avgFatigue != null && (
         <div className="bg-app-bg rounded-xl px-4 py-2.5 flex items-center justify-between">
-          <p className="text-app-muted text-xs">Cansancio promedio</p>
+          <p className="text-app-muted text-xs">Esfuerzo promedio</p>
           <span className={`text-sm font-semibold ${avgFatigue <= 4 ? 'text-app-green-light' : avgFatigue <= 7 ? 'text-app-amber' : 'text-app-coral'}`}>{formatScore(avgFatigue)}/10</span>
         </div>
       )}
@@ -587,7 +588,7 @@ export default function Inicio() {
             onTodasLasSemanas={() => navigate('/plan/cuestionario', { state: { from: '/', step: 'semana' } })}
           />
         )}
-        hoy={<HoyCard estado={estadoHoy({ plan, lunes, hoy, workouts })} onIr={irA} />}
+        hoy={<HoyCard estado={estadoHoy({ plan, lunes, hoy, workouts, profile })} onIr={irA} />}
         ultimo={<UltimoEntrenamiento workouts={workouts} />}
       />
 

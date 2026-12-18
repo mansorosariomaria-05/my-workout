@@ -74,8 +74,8 @@ describe('sessionExtrasToSave (guardado)', () => {
     expect(sessionExtrasToSave('cardio', { activity: 'Running', rpe: 11 }).rpe).toBeNull()
     expect(sessionExtrasToSave('clase', { rpe: 0 }).rpe).toBeNull()
   })
-  it('fuerza: nada', () => {
-    expect(sessionExtrasToSave('fuerza', { rpe: 8, runType: 'tempo' })).toEqual({})
+  it('fuerza: solo rpe (el esfuerzo de la sesión)', () => {
+    expect(sessionExtrasToSave('fuerza', { rpe: 8, runType: 'tempo' })).toEqual({ rpe: 8 })
   })
   it('fatigue no cambia: no es parte de los campos nuevos y fatigueToSave sigue igual', () => {
     const detail = { activity: 'Running', runType: 'suave', rpe: 3, fatigue: 8 }

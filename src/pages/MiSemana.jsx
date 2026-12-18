@@ -7,6 +7,8 @@ import { guardarEdicionDia } from '../services/planSync'
 import { hasSavedAnswers, diaNombre } from '../utils/planAnswers'
 import { todayStr } from '../utils/dates'
 import { exercises } from '../data/exercises'
+import { listosParaSubir } from '../utils/listosParaSubir'
+import { formatKg } from '../utils/format'
 import {
   semanaGuardada, diasDeLaSemana, TIPOS_DIA, tipoLabel, piernasDe, idsDeSesion, rangoSemana, inicioDelPlan,
 } from '../utils/weekPlan/semanasPlan'
@@ -18,7 +20,8 @@ export const textoTipo = (d) => (d.antesDelPlan ? 'Antes de empezar tu plan'
   : d.tipo === 'clase' && d.claseTipo ? `Clase · ${d.claseTipo}` : tipoLabel(d.tipo))
 
 // Lista de los 7 días (sin hooks: la renderizan los tests). onEmpezar(dia, corta), onCambiar(dia, tipo).
-export function SemanaLista({ dias, hoy, abierto, onAbrir, cambiando, onCambiando, onEmpezar, onCambiar, guardando }) {
+// subir: { [exerciseId]: kg } de los ejercicios listos para subir (listosParaSubir) → "Podés subir a X kg".
+export function SemanaLista({ dias, hoy, abierto, onAbrir, cambiando, onCambiando, onEmpezar, onCambiar, guardando, subir = {} }) {
   return (
     <ul className="space-y-2">
       {dias.map(d => {
@@ -56,7 +59,12 @@ export function SemanaLista({ dias, hoy, abierto, onAbrir, cambiando, onCambiand
                 {d.tipo === 'gimnasio' && r && (
                   <>
                     <ol className="list-decimal list-inside text-app-text text-xs space-y-0.5 mb-2 break-words">
-                      {idsDeSesion(r).map(id => <li key={id}>{nombreEjercicio(id)}</li>)}
+                      {idsDeSesion(r).map(id => (
+                        <li key={id}>
+                          {nombreEjercicio(id)}
+                          {subir[id] != null && !d.hecho && <span className="text-app-green-light"> · Podés subir a {formatKg(subir[id])}</span>}
+                        </li>
+                      ))}
                     </ol>
                     <div className="flex flex-wrap gap-2 mb-2">
                       <button type="button" onClick={() => onEmpezar(d.dia, false)}
@@ -91,7 +99,7 @@ export function SemanaLista({ dias, hoy, abierto, onAbrir, cambiando, onCambiand
 
 // Ruta /plan: "Mi semana". Sin respuestas, lleva al cuestionario.
 export default function MiSemana() {
-  const { user } = useAuthContext()
+  const { user, profile } = useAuthContext()
   const navigate = useNavigate()
   const { workouts } = useWorkouts()
   const { plan, loaded, lunes, neverIds } = useSemanaPlan()
@@ -105,6 +113,7 @@ export default function MiSemana() {
 
   const semana = semanaGuardada(plan, lunes)
   const dias = semana ? diasDeLaSemana(semana, lunes, workouts, { inicio: inicioDelPlan(plan) }) : []
+  const subir = listosParaSubir({ ids: dias.flatMap(d => (d.tipo === 'gimnasio' && d.rutina ? idsDeSesion(d.rutina) : [])), workouts, today: todayStr(), profile })
 
   const empezar = (dia, corta) => navigate('/registro', { state: { type: 'fuerza', plan: { lunes, dia, corta } } })
   const cambiar = async (dia, tipo) => {
@@ -125,7 +134,7 @@ export default function MiSemana() {
         <p className="text-app-muted text-sm animate-pulse-slow">Armando tu semana…</p>
       ) : (
         <SemanaLista dias={dias} hoy={todayStr()} abierto={abierto} onAbrir={(d) => { setAbierto(d); setCambiando(null) }}
-          cambiando={cambiando} onCambiando={setCambiando} onEmpezar={empezar} onCambiar={cambiar} guardando={guardando} />
+          cambiando={cambiando} onCambiando={setCambiando} onEmpezar={empezar} onCambiar={cambiar} guardando={guardando} subir={subir} />
       )}
       {error && <p className="text-app-coral text-xs mt-3">{error}</p>}
       <button type="button" onClick={() => navigate('/plan/cuestionario', { state: { from: '/plan' } })}

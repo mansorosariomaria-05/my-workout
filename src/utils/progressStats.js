@@ -17,6 +17,7 @@ import { getSessionDurationSeconds } from './sessionDuration.js'
 import { getEffectiveDurationSeconds } from './cardio.js'
 import { getTodayLocal } from './dates.js'
 import { formatScore } from './format.js'
+import { readRpe } from './optionalFields.js'
 import { addDays, mondayOf, monthOf } from './weeks.js'
 
 const REAL = new Set(REAL_WORKOUT_TYPES)
@@ -302,7 +303,10 @@ export function computeMonthSummary(workouts, today = getTodayLocal()) {
   }
 }
 
-// ─── Cansancio (fuente única del estado) ─────────────────────────────────────
+// ─── Esfuerzo (antes "cansancio"; fuente única del estado) ───────────────────
+
+// Esfuerzo de un workout para los promedios: rpe y, si no hay, fatigue (workouts viejos).
+export const esfuerzoDe = (w) => readRpe(w) ?? finiteFatigue(w)
 
 export const finiteFatigue = (w) => {
   if (w.fatigue == null || w.fatigue === '') return null
@@ -318,7 +322,7 @@ export function getFatigueStatus(workouts, today = getTodayLocal()) {
   const thisMonday = mondayOf(today)
   const start = addDays(thisMonday, -7 * FATIGUE_WEEKS)
   const end = addDays(thisMonday, -1)
-  const values = realWorkouts(workouts, today).filter(w => w.date >= start && w.date <= end).map(finiteFatigue).filter(v => v != null)
+  const values = realWorkouts(workouts, today).filter(w => w.date >= start && w.date <= end).map(esfuerzoDe).filter(v => v != null)
   const count = values.length
   const avg = count ? round1(mean(values)) : null
   const status = count < FATIGUE_MIN_RECORDS ? 'sin-datos' : avg >= FATIGUE_HIGH_THRESHOLD ? 'alto' : 'normal'

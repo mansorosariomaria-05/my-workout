@@ -4,6 +4,7 @@ import { hasSavedAnswers, diaNombre, CLASES } from '../planAnswers.js'
 import { REAL_WORKOUT_TYPES } from '../streak.js'
 import { armarSemana } from './semana.js'
 import { DIAS_SEMANA } from './propuesta.js'
+import { listosParaSubir } from '../listosParaSubir.js'
 import { addDays } from '../weeks.js'
 import {
   semanaGuardada, semanasValidas, diasDeLaSemana, tipoLabel, idsDeSesion, inicioDelPlan, esPlanificado, lunesDelInicio,
@@ -46,14 +47,17 @@ function proxima(plan, lunes, hoy, dias, workouts) {
   return d ? { dia: d.dia, diaNombre: diaNombre(d.dia), texto: textoDia(d) } : null
 }
 
-const gimnasioDe = (lunes, d) => ({
+// subirPeso: cuántos ejercicios de la rutina tienen '+ peso' disponible hoy (listosParaSubir).
+const gimnasioDe = (lunes, d, ctx = null) => ({
   dia: d.dia, nombre: d.rutina?.nombre ?? 'Gimnasio', ejercicios: d.rutina ? idsDeSesion(d.rutina).length : 0,
+  subirPeso: ctx && d.rutina ? Object.keys(listosParaSubir({ ids: idsDeSesion(d.rutina), ...ctx })).length : 0,
   empezar: accionPlan(lunes, d.dia), corta: accionPlan(lunes, d.dia, true),
 })
 
 // Estado de la tarjeta "Hoy":
 //   sin_plan · armando · gimnasio · running · clase · extra · descanso · listo · pendiente.
-export function estadoHoy({ plan, lunes, hoy, workouts = [] }) {
+export function estadoHoy({ plan, lunes, hoy, workouts = [], profile = null }) {
+  const ctx = { workouts, today: hoy, profile }
   if (!hasSavedAnswers(plan)) return { estado: 'sin_plan' }
   const dias = diasPlan(plan, lunes, workouts)
   const d = dias?.find(x => x.fecha === hoy)
@@ -68,12 +72,12 @@ export function estadoHoy({ plan, lunes, hoy, workouts = [] }) {
     // Un día de gimnasio anterior de esta semana sin hacer: se ofrece hoy (el más reciente).
     // Nunca uno anterior al inicio del plan (esos días no son del plan).
     const pend = dias.filter(x => x.fecha < hoy && !x.antesDelPlan && x.tipo === 'gimnasio' && !x.hecho && x.rutina).pop()
-    if (pend) return { estado: 'pendiente', hoy: d.tipo, diaNombre: diaNombre(pend.dia), ...gimnasioDe(lunes, pend) }
+    if (pend) return { estado: 'pendiente', hoy: d.tipo, diaNombre: diaNombre(pend.dia), ...gimnasioDe(lunes, pend, ctx) }
   }
 
   switch (d.tipo) {
     case 'gimnasio':
-      return { estado: 'gimnasio', caminata: !!d.caminata && !d.editado, ...gimnasioDe(lunes, d), armando: !d.rutina }
+      return { estado: 'gimnasio', caminata: !!d.caminata && !d.editado, ...gimnasioDe(lunes, d, ctx), armando: !d.rutina }
     case 'running':
     case 'running_largo':
       return {

@@ -5,6 +5,7 @@ import { dateToLocal, getTodayLocal } from '../utils/dates'
 import { computeMonthSummary } from '../utils/progressStats'
 import { isTrainedMuscle } from '../utils/exerciseTipo'
 import { compareWorkoutsDesc, exerciseSessions } from '../utils/workoutOrder'
+import { readEsfuerzo } from '../utils/optionalFields'
 
 // Lee el historial COMPLETO de workouts del estado compartido (WorkoutsProvider, src/context/
 // WorkoutsContext.jsx): una sola carga, una sola sincronización de borradores y un solo conjunto de
@@ -62,7 +63,7 @@ export function useWorkouts() {
       .filter(w => w.type === 'fuerza' && w.exercises?.some(e => e.exerciseId === exerciseId))
       .sort(compareWorkoutsDesc)
       .slice(0, 2)
-    return relevant.map(w => w.fatigue).filter(f => f != null) // sin marcar no cuenta
+    return relevant.map(readEsfuerzo).filter(f => f != null) // rpe y, si no hay, fatigue; sin marcar no cuenta
   }
 
   const getTrainedMusclesRecovery = (profile) => {

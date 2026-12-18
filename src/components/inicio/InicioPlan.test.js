@@ -97,3 +97,18 @@ describe('anillo Esta semana (render)', () => {
 })
 
 vi.restoreAllMocks()
+
+describe('tarjeta Hoy: listos para subir', () => {
+  const ids = idsDeSesion(semana.rutinas.lun)
+  // Dos sesiones con todas las series bien arriba del objetivo: los ejercicios con peso quedan listos para subir.
+  const ses = (date, extra = {}) => ({ type: 'fuerza', date, exercises: ids.map(exerciseId => ({ exerciseId, sets: [1, 2, 3].map(() => ({ weight: 20, reps: 20 })) })), ...extra })
+  it('"Hoy podés subir peso en N ejercicios" en la sesión de gimnasio de hoy', () => {
+    const e = estadoHoy({ plan: PLAN, lunes: LUNES, hoy: fecha(0), workouts: [ses('2026-12-11'), ses('2026-12-08')] })
+    expect(e.subirPeso).toBeGreaterThan(0)
+    expect(texto(hoy(0, [ses('2026-12-11'), ses('2026-12-08')]))).toContain(`Hoy podés subir peso en ${e.subirPeso} ejercicio`)
+  })
+  it('sin historial o con la última sesión muy exigente (9-10), no aparece', () => {
+    expect(texto(hoy(0))).not.toContain('podés subir peso')
+    expect(texto(hoy(0, [ses('2026-12-11', { rpe: 10 }), ses('2026-12-08')]))).not.toContain('podés subir peso')
+  })
+})

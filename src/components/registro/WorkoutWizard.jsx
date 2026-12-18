@@ -14,6 +14,7 @@ import { getExerciseUnit } from '../../utils/exerciseUnit'
 import { getDurationPreload, durationSecondsFromMinutes } from '../../utils/sessionDuration'
 import { fatigueToSave, classMinutesToSave, sessionExtrasToSave } from '../../utils/optionalFields'
 import FatigueInput from './FatigueInput'
+import RpeInput from './RpeInput'
 import { cleanSetsForSave } from '../../utils/progressSet'
 import { toSeconds, computePace, formatPace } from '../../utils/cardio'
 import { FuerzaIcon, CardioIcon, ClaseIcon } from '../icons/WorkoutIcons'
@@ -154,6 +155,7 @@ export default function WorkoutWizard({ initialType }) {
         exercises: stripSuggestedFlags(detail.exercises),
         // Sesión del plan: a qué día de Mi semana corresponde (para marcarlo hecho aunque se entrene otro día).
         ...planDiaDe(detail),
+        ...sessionExtrasToSave('fuerza', detail), // rpe: esfuerzo de la sesión (reemplaza al cansancio general)
         // Duración real de la sesión: lo que quedó en el campo "Duración (min)" (precargado del cronómetro,
         // editable). Vacío / inválido → null (= sin dato, nunca 0). Solo fuerza: cardio y clase tienen la suya.
         durationSeconds: durationSecondsFromMinutes(durationMin),
@@ -315,7 +317,10 @@ export default function WorkoutWizard({ initialType }) {
             </div>
 
             <div className="space-y-5">
-              <FatigueInput value={fatigue} onChange={setFatigue} />
+              {/* Fuerza: esfuerzo de la sesión (rpe, el mismo componente que cardio y clase) en lugar del cansancio general. */}
+              {type === 'fuerza'
+                ? <RpeInput value={detail.rpe ?? null} onChange={v => setDetail(d => ({ ...d, rpe: v }))} />
+                : <FatigueInput value={fatigue} onChange={setFatigue} />}
 
               {type === 'fuerza' && (
                 <div>

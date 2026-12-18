@@ -7,7 +7,7 @@
 //   · "Sin dato" (fatiga ausente, null o '') NUNCA cuenta como 0.
 
 import { compareWorkoutsAsc } from './workoutOrder.js'
-import { finiteFatigue, round1, percentagesSummingTo100 } from './progressStats.js'
+import { esfuerzoDe, round1, percentagesSummingTo100 } from './progressStats.js'
 import { computeDelta, deltaText } from './delta.js'
 import { computeStrengthProgress } from './strengthProgress.js'
 import { formatNumber, formatKm, formatScore } from './format.js'
@@ -261,7 +261,8 @@ export function getFatigueLevel(avg) {
   return 'alto'
 }
 
-const fatigueValues = (list) => list.map(finiteFatigue).filter(v => v != null)
+// Esfuerzo: rpe y, si no hay, fatigue (workouts viejos).
+const fatigueValues = (list) => list.map(esfuerzoDe).filter(v => v != null)
 const avgOrNull = (values) => (values.length >= BODY_MIN_RECORDS ? round1(mean(values)) : null)
 
 // Resumen del esfuerzo percibido (campo `fatigue`, 1-10) del período:

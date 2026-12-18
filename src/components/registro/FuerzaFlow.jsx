@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS } from '../../data/exercises'
 import { isTrainedMuscle, getExerciseTipo } from '../../utils/exerciseTipo'
 import { builtinRoutines } from '../../data/routines'
-import { getProgressionAdvice } from '../../utils/progression'
+import { getProgressionAdvice, esfuerzoUltimaFuerza, TEXTO_FRENO } from '../../utils/progression'
 import { armarGrupos, descansoPorDefecto, TEXTO_PAR } from '../../utils/superseries'
 import { normalizeRespuestas } from '../../utils/planAnswers'
 import { usePlan } from '../../hooks/usePlan'
@@ -250,6 +250,9 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
             💡 Primera vez con este ejercicio. {isSecs ? 'Empezá con los segundos sugeridos y sumá peso solo si podés sostenerlos con buena forma.' : 'Empezá con las reps sugeridas y elegí un peso con el que puedas completarlas con buena forma.'}
           </p>
         </div>
+      )}
+      {progressionAdvice?.frenado && (
+        <p className="text-app-amber text-xs mb-2">{TEXTO_FRENO}</p>
       )}
       {progressionAdvice?.hasHistory && progressionAdvice.returnActive && (
         <p className="text-app-green-light text-xs mb-2">🔁 Volviendo a tu nivel ({formatKg(progressionAdvice.preGapLevel)})</p>
@@ -533,6 +536,8 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   // baja el peso de cada serie (reduceWeight → floorWeight). Los pesos se editan como siempre. Al guardar esta sesión,
   // la siguiente ya tiene un entrenamiento reciente y no baja.
   const baja = bajaPorParate({ workouts, today: todayStr(), profile })
+  // Freno: si la última sesión de fuerza tuvo esfuerzo 9 o 10, ningún ejercicio ofrece '+ peso' (getProgressionAdvice).
+  const ultimoEsfuerzo = esfuerzoUltimaFuerza(workouts, todayStr())
   const buildEntry = (ex) => {
     const entry = buildEntryBase(ex)
     if (!baja) return entry
@@ -754,7 +759,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     const pr      = getPRForExercise(entry.exerciseId)
     const learned = getLearnedWeights(entry.exerciseId)
     const returnState = getReturnStateFor(ex)
-    const advice  = getProgressionAdvice(entry.exerciseId, ex.name, ex.level, lastSetsHistory, learned, ex.equip, returnState, getExerciseUnit(entry))
+    const advice  = getProgressionAdvice(entry.exerciseId, ex.name, ex.level, lastSetsHistory, learned, ex.equip, returnState, getExerciseUnit(entry), { ultimoEsfuerzo })
     const origExName = entry.originalExerciseId
       ? (allExercises.find(e => e.id === entry.originalExerciseId)?.name ?? null)
       : null

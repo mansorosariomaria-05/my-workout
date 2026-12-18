@@ -256,7 +256,7 @@ export default function ConfigPage() {
         <Section title="Semana de descarga">
           {suggestDeload && !settings?.deloadActive && (
             <div className="bg-app-amber/10 border border-app-amber/30 rounded-xl px-3 py-2.5 mb-3">
-              <p className="text-app-amber text-xs font-medium">Tu cansancio promedio de las últimas 2 semanas es {formatScore(avgFatigue)}/10</p>
+              <p className="text-app-amber text-xs font-medium">Tu esfuerzo promedio de las últimas 2 semanas es {formatScore(avgFatigue)}/10</p>
               <p className="text-app-muted text-xs mt-0.5">Se recomienda activar una semana de descarga</p>
             </div>
           )}

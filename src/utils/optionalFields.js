@@ -34,7 +34,8 @@ export function runTypeToSave(value, activity) {
   return activity === 'Running' && RUN_TYPE_VALUES.has(value) ? value : null
 }
 
-// Esfuerzo de la sesión (RPE) 1-10 entero, o null. Distinto de fatigue (cansancio general).
+// Esfuerzo de la sesión (RPE) 1-10 entero, o null. Se pregunta en fuerza, cardio y clase (RpeInput). Los workouts
+// viejos pueden tener fatigue (el "Cansancio general" que antes se preguntaba): ver readEsfuerzo.
 export function rpeToSave(value) {
   const n = toNumber(value)
   return n != null && Number.isInteger(n) && n >= 1 && n <= 10 ? n : null
@@ -43,6 +44,8 @@ export function rpeToSave(value) {
 // Lectura tolerante para workouts guardados (viejos: sin el campo → null).
 export const readRunType = (w) => (RUN_TYPE_VALUES.has(w?.runType) ? w.runType : null)
 export const readRpe = (w) => rpeToSave(w?.rpe)
+// Esfuerzo de un workout para los cálculos: rpe y, si no hay, fatigue (workouts viejos). null sin ninguno.
+export const readEsfuerzo = (w) => readRpe(w) ?? fatigueToSave(w?.fatigue)
 export const runTypeLabel = (value) => RUN_TYPES.find(t => t.value === value)?.label ?? null
 
 // Guía de la escala de esfuerzo según el valor elegido.
@@ -56,9 +59,9 @@ export function rpeGuide(n) {
 }
 
 // Campos nuevos según el tipo de workout, a partir del detalle del registro (detail de WorkoutWizard).
-// Cardio: runType (solo Running) y rpe. Clase: rpe. Fuerza y el resto: nada.
+// Cardio: runType (solo Running) y rpe. Clase y fuerza: rpe. El resto: nada.
 export function sessionExtrasToSave(type, detail) {
   if (type === 'cardio') return { runType: runTypeToSave(detail?.runType, detail?.activity), rpe: rpeToSave(detail?.rpe) }
-  if (type === 'clase') return { rpe: rpeToSave(detail?.rpe) }
+  if (type === 'clase' || type === 'fuerza') return { rpe: rpeToSave(detail?.rpe) }
   return {}
 }

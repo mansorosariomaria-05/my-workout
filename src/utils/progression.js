@@ -1,6 +1,8 @@
 import { getNextWeight, getEquipCategory, floorWeight } from './weights.js'
 import { getExerciseUnit } from './exerciseUnit.js'
 import { hasProgression } from './exerciseTipo.js'
+import { compareWorkoutsDesc } from './workoutOrder.js'
+import { readEsfuerzo } from './optionalFields.js'
 
 // El descanso entre series ya no depende del objetivo: lo decide utils/superseries.js (descansoPorDefecto).
 
@@ -105,8 +107,22 @@ function getSecsAdvice(sessionHistory, learnedWeights, equip, returnState, level
   return withTarget({ hasHistory: true, suggest: true, suggestType: 'secs', addSecs: SECS_STEP, ...base, ...returnMeta })
 }
 
-// ─── Opciones de la serie de progreso ([+ peso | + reps]) ──────────────────────────────────────────────
-// REGLA NO NEGOCIABLE: nunca se sugiere un peso menor al de la serie sobre la que se aplica la sugerencia (que en
+// ─── Freno por esfuerzo ───────────────────────────────────────────────────────────────────────────────
+// Si la última sesión de fuerza (cualquier ejercicio) tuvo esfuerzo 9 o 10 (rpe; en workouts viejos, fatigue), no se
+// ofrece '+ peso': solo '+ reps' (o '+ seg'), o nada si no aplica.
+export const FRENO_ESFUERZO = 9
+export const TEXTO_FRENO = 'Tu última sesión fue muy exigente: hoy sumá repeticiones'
+export const hayFreno = (ultimoEsfuerzo) => Number.isFinite(ultimoEsfuerzo) && ultimoEsfuerzo >= FRENO_ESFUERZO
+
+// Esfuerzo de la última sesión de fuerza real (hasta `today`): rpe y, si no hay, fatigue; null si no se marcó.
+export function esfuerzoUltimaFuerza(workouts, today = null) {
+  const ult = (workouts ?? [])
+    .filter(w => w?.type === 'fuerza' && w.date && (!today || w.date <= today))
+    .sort(compareWorkoutsDesc)[0]
+  return ult ? readEsfuerzo(ult) : null
+}
+
+// ─── Opciones de la serie de progreso ([+ peso | + reps]) ──────────────────────────────────────────────// REGLA NO NEGOCIABLE: nunca se sugiere un peso menor al de la serie sobre la que se aplica la sugerencia (que en
 // una escalera o en series fijas ya es ≥ la serie anterior). Toda sugerencia es "más peso con reps iguales o
 // menores" o "mismo peso con más reps".
 export const REPS_CAP = 25
@@ -157,11 +173,25 @@ export function buildProgressOptions({ lastSet, level, equip, learnedWeights = [
 // peso de la siguiente (W') con las reps más bajas que hicieron las series con W'; '+ reps' es mismo peso + 2.
 // En los demás casos, buildProgressOptions sobre esa serie. Se usa con el historial (getProgressionAdvice) y con
 // la serie precargada del registro (que es la misma sesión, salvo una reducción de regreso).
-export function progressOptionsForSet({ sets, index, advice, level, equip, learnedWeights = [], unit = 'reps' }) {
+// Series sin orden ('mixed', p. ej. 25·23·21): '+ peso' sube la serie al menos hasta el peso de la serie de trabajo
+// anterior (21 → 23), nunca por debajo. Con advice.freno no hay '+ peso'.
+export function progressOptionsForSet(args) {
+  const res = progressOptionsSinFreno(args)
+  if (!args.advice?.freno || !res.weight) return res
+  return { weight: null, reps: res.reps, defaultKey: res.reps ? 'reps' : null }
+}
+
+function progressOptionsSinFreno({ sets, index, advice, level, equip, learnedWeights = [], unit = 'reps' }) {
   const target = sets?.[index]
   if (!target) return { weight: null, reps: null, defaultKey: null }
   if (advice?.pattern !== 'ladder') {
-    return buildProgressOptions({ lastSet: target, level, equip, learnedWeights, unit, advice })
+    const res = buildProgressOptions({ lastSet: target, level, equip, learnedWeights, unit, advice })
+    const prevW = index - 1 >= (advice?.workingStart ?? 0) ? numW(sets[index - 1]) : 0
+    if (advice?.pattern === 'mixed' && unit !== 'secs' && res.weight && prevW > res.weight.weight + 1e-9) {
+      const reps = clamp(estimateRepsAtWeight(numW(target), numR(target), prevW), (REP_RANGES[level] ?? REP_RANGES.D).min, numR(target))
+      return { ...res, weight: { weight: round2(prevW), reps } }
+    }
+    return res
   }
   const heavyW = numW(sets[index + 1])
   const heavy = sets.slice(index + 1).filter(s => numW(s) === heavyW)
@@ -180,9 +210,24 @@ export function progressOptionsForSet({ sets, index, advice, level, equip, learn
 // bono de salto) alcanza para sugerir subir, y el techo de la sugerencia es preGapLevel (no se
 // sugiere pasar de largo el peso que se manejaba antes del parate en un solo salto).
 // unit: 'reps' | 'secs' (opcional; si no viene se resuelve con getExerciseUnit por id/nombre).
+// opciones.ultimoEsfuerzo: esfuerzo de la última sesión de fuerza (esfuerzoUltimaFuerza). Con 9 o 10 hay freno: no se
+// ofrece '+ peso' (suggestType pasa a 'reps' / 'secs', freno: true, y frenado: true si había '+ peso' para ofrecer).
 // Además del consejo, devuelve `setIndex` (a qué serie de la última sesión —es decir, de la precarga— se aplica la
 // sugerencia; null si no hay) y `options` ({ weight, reps, defaultKey }: los valores de cada opción).
-export function getProgressionAdvice(exerciseId, exerciseName, level, sessionHistory, learnedWeights = [], equip = '', returnState = null, unit = null) {
+export function getProgressionAdvice(exerciseId, exerciseName, level, sessionHistory, learnedWeights = [], equip = '', returnState = null, unit = null, opciones = {}) {
+  const advice = progressionAdviceSinFreno(exerciseId, exerciseName, level, sessionHistory, learnedWeights, equip, returnState, unit)
+  if (!hayFreno(opciones?.ultimoEsfuerzo) || !advice.suggest) return advice
+  const frenado = !!advice.options?.weight
+  const options = { weight: null, reps: advice.options?.reps ?? null, defaultKey: advice.options?.reps ? 'reps' : null }
+  const suggestType = advice.suggestType === 'weight_secs' ? 'secs' : advice.suggestType === 'weight' ? 'reps' : advice.suggestType
+  const { newWeight, resetSecs, ...resto } = advice // eslint-disable-line no-unused-vars
+  return {
+    ...resto, suggestType, ...(suggestType === 'secs' ? { addSecs: SECS_STEP } : {}),
+    freno: true, frenado, options, setIndex: options.defaultKey ? advice.setIndex : null,
+  }
+}
+
+function progressionAdviceSinFreno(exerciseId, exerciseName, level, sessionHistory, learnedWeights, equip, returnState, unit) {
   // Pliometría y movilidad no tienen progresión: ni serie verde ni sugerencias de subir peso, reps o segundos.
   // La precarga desde el historial no depende de esto.
   if (!hasProgression({ exerciseId, name: exerciseName })) {

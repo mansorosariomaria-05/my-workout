@@ -184,7 +184,7 @@ describe('"+ Serie" y la regla de no bajar el peso', () => {
         const sets = history[0].sets
         const target = Number(sets[adv.setIndex].weight) || 0
         expect(adv.options.weight.weight).toBeGreaterThan(target)
-        if (adv.pattern !== 'mixed' && adv.setIndex > adv.workingStart) {
+        if (adv.setIndex > adv.workingStart) { // también sin orden (25·23·21): nunca por debajo de la anterior
           expect(adv.options.weight.weight).toBeGreaterThanOrEqual(Number(sets[adv.setIndex - 1].weight) || 0)
         }
         expect(adv.options.weight.reps).toBeLessThanOrEqual(Math.max(Number(sets[adv.setIndex].reps), Number(sets[adv.setIndex + 1]?.reps) || 0))

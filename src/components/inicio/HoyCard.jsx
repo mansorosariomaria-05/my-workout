@@ -1,4 +1,6 @@
 // Tarjeta "Hoy" del Inicio. El estado sale de estadoHoy() (utils/weekPlan/inicioPlan.js); onIr({ path, state }) navega.
+import { textoSubirHoy } from '../../utils/listosParaSubir'
+
 // La versión corta se elige en el registro (interruptor "Versión corta"); "Mi semana" se ve en el Plan semanal.
 const tarjeta = 'mx-4 rounded-2xl border border-app-purple/25 px-3.5 py-3 min-w-0'
 const fondo = { backgroundColor: '#1a1625' }
@@ -18,6 +20,7 @@ function Gimnasio({ e, onIr, boton = 'Empezar', titulo = null }) {
             {titulo ?? <>{e.nombre}{e.ejercicios ? <span className="text-app-muted font-normal"> · {e.ejercicios} ejercicios</span> : null}</>}
           </p>
           {e.caminata && <p className="text-app-muted text-xs mt-0.5">+ Caminata al final</p>}
+          {e.subirPeso > 0 && <p className="text-app-green-light text-xs mt-0.5">{textoSubirHoy(e.subirPeso)}</p>}
         </div>
         <button type="button" onClick={() => onIr(e.empezar)} className={btn}>{boton}</button>
       </div>

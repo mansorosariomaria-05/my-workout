@@ -1,4 +1,4 @@
-Última actualización: 2026-12-18 · commit 4ca88e6
+Última actualización: 2026-12-18 · commit 7664f14
 
 # Lógica Técnica — My Workout
 

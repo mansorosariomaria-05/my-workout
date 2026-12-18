@@ -50,7 +50,7 @@ function Chip({ selected, onClick, children, small = false }) {
   )
 }
 
-export default function PlanWizard({ initial, startStep = null, onChange, onSave, onExit, nunca = [], onToggleNunca }) {
+export default function PlanWizard({ initial, startStep = null, onChange, onSave, onExit, nunca = [], onToggleNunca, escribiendo = false, reintentarCambio }) {
   const [r, setR] = useState(initial)
   const [step, setStep] = useState(startStep ?? 'objetivo')
   const [fromReview, setFromReview] = useState(startStep === REVIEW)
@@ -208,7 +208,7 @@ export default function PlanWizard({ initial, startStep = null, onChange, onSave
             {nuncaIds.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {nuncaIds.map(id => (
-                  <button key={id} type="button" onClick={() => onToggleNunca?.(id)} aria-label={`Quitar ${NOMBRE_POR_ID[id] ?? id}`}
+                  <button key={id} type="button" disabled={escribiendo || !!reintentarCambio} onClick={() => onToggleNunca?.(id)} aria-label={`Quitar ${NOMBRE_POR_ID[id] ?? id}`}
                     className="flex items-center gap-1 max-w-full rounded-lg px-2.5 py-1.5 text-xs bg-app-purple/20 border border-app-purple/40 text-app-text min-w-0">
                     <span className="min-w-0 break-words">{NOMBRE_POR_ID[id] ?? id}</span>
                     <span aria-hidden="true" className="shrink-0 text-app-muted">✕</span>
@@ -221,7 +221,7 @@ export default function PlanWizard({ initial, startStep = null, onChange, onSave
             {resultados.length > 0 && (
               <div className="mt-2 space-y-1">
                 {resultados.map(e => (
-                  <button key={e.id} type="button" onClick={() => { onToggleNunca?.(e.id); setBusqueda('') }}
+                  <button key={e.id} type="button" disabled={escribiendo || !!reintentarCambio} onClick={() => { onToggleNunca?.(e.id); setBusqueda('') }}
                     className="w-full text-left rounded-lg px-3 py-2 text-sm bg-app-bg border border-white/10 text-app-muted hover:border-white/20 min-w-0 break-words">
                     + {e.name}
                   </button>
@@ -270,6 +270,13 @@ export default function PlanWizard({ initial, startStep = null, onChange, onSave
             </div>
           ) : renderStep()}
 
+          {reintentarCambio && (
+            <p role="alert" className="text-app-coral text-sm mt-3">
+              No se pudo guardar el cambio de ejercicios.{' '}
+              <button type="button" className="underline" onClick={reintentarCambio}>Reintentar</button>
+            </p>
+          )}
+          {escribiendo && <p role="status" className="text-app-muted">Guardando exclusiones…</p>}
           {!isReview && error && touched[step] && <p className="text-app-coral text-xs mt-3">{error}</p>}
           {saveError && <p className="text-app-coral text-xs mt-4">{saveError}</p>}
         </div>
@@ -279,7 +286,7 @@ export default function PlanWizard({ initial, startStep = null, onChange, onSave
             <Button variant="secondary" size="md" onClick={back} className="w-16">←</Button>
           )}
           {isReview ? (
-            <Button size="lg" onClick={save} disabled={!!Object.keys(errors).length || saving} className="flex-1">
+            <Button size="lg" onClick={save} disabled={!!Object.keys(errors).length || saving || escribiendo || !!reintentarCambio} className="flex-1">
               {saving ? 'Guardando...' : 'Guardar respuestas'}
             </Button>
           ) : (

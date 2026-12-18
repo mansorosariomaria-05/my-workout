@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import PlanSemanal, { EditarSemana, DiaTarjeta, SemanaDesplegada, alternar } from './PlanSemanal.jsx'
+import PlanSemanal, { Planificado, EditarSemana, DiaTarjeta, SemanaDesplegada, alternar } from './PlanSemanal.jsx'
 import { tiraSemana } from '../../utils/weekPlan/inicioPlan.js'
 import { armarSemanaPlan, idsDeSesion, etiquetaFoco } from '../../utils/weekPlan/semanasPlan.js'
 import { addDays } from '../../utils/weeks.js'
@@ -171,4 +171,17 @@ describe('primera semana parcial (plan que empieza el jueves)', () => {
     expect(html.match(/data-editable="no"/g).length).toBeGreaterThanOrEqual(3)
     expect(texto(html).match(/antes de empezar tu plan/g)).toHaveLength(3)
   })
+})
+
+it('explica el descanso y la falta de solución sin esperar una rutina', () => {
+  const ver = p => renderToStaticMarkup(h(Planificado, { p }))
+  expect(ver({ tipo: 'descanso', descansoSugerido: true })).toContain('Descanso sugerido')
+  expect(ver({ tipo: 'gimnasio', noDisponible: true })).toContain('restricciones')
+  expect(ver({ tipo: 'gimnasio', noDisponible: true })).not.toContain('Armando')
+})
+
+it('el detalle del Inicio distingue revisión y adaptación', () => {
+  expect(renderToStaticMarkup(h(Planificado, { p: { revisar: true } }))).toContain('revisión')
+  const rutina = { ids: [], minutosSolicitados: 90, minutosGenerados: 30 }
+  expect(renderToStaticMarkup(h(Planificado, { p: { tipo: 'gimnasio', rutina } }))).toContain('90 a 30 min')
 })

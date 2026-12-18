@@ -1,3 +1,5 @@
+import { getWeekStartLocal } from '../dates.js'
+import { MENSAJE_NO_DISPONIBLE, AVISO_REVISION, textoAdaptacion } from './semanasPlan.js'
 // Inicio alrededor del plan: tarjeta "Hoy", tira de la semana y anillo "Esta semana". Funciones PURAS sobre el plan
 // guardado (semanas, sección "Mi semana"), los entrenamientos y la fecha. Ver LOGICA_TECNICA.md, sección "Inicio".
 import { hasSavedAnswers, diaNombre, CLASES } from '../planAnswers.js'
@@ -49,6 +51,7 @@ function proxima(plan, lunes, hoy, dias, workouts) {
 
 // subirPeso: cuántos ejercicios de la rutina tienen '+ peso' disponible hoy (listosParaSubir).
 const gimnasioDe = (lunes, d, ctx = null) => ({
+  ...(textoAdaptacion(d.rutina) ? { adaptacion: textoAdaptacion(d.rutina) } : {}),
   dia: d.dia, nombre: d.rutina?.nombre ?? 'Gimnasio', ejercicios: d.rutina ? idsDeSesion(d.rutina).length : 0,
   subirPeso: ctx && d.rutina ? Object.keys(listosParaSubir({ ids: idsDeSesion(d.rutina), ...ctx })).length : 0,
   empezar: accionPlan(lunes, d.dia), corta: accionPlan(lunes, d.dia, true),
@@ -68,6 +71,9 @@ export function estadoHoy({ plan, lunes, hoy, workouts = [], profile = null }) {
     return { estado: 'listo', proxima: proxima(plan, lunes, hoy, dias, workouts) }
   }
 
+  if (d.descansoSugerido) return { estado: 'descanso_sugerido' }
+  if (d.revisar) return { estado: 'no_disponible', mensaje: AVISO_REVISION }
+  if (d.noDisponible) return { estado: 'no_disponible', mensaje: MENSAJE_NO_DISPONIBLE }
   if (d.tipo === 'descanso' || d.tipo === 'extra') {
     // Un día de gimnasio anterior de esta semana sin hacer: se ofrece hoy (el más reciente).
     // Nunca uno anterior al inicio del plan (esos días no son del plan).
@@ -141,7 +147,13 @@ export function anilloSemana({ plan, lunes, workouts = [], diasEntrenados = 0, o
 // Planificadas de cada semana del plan, para el mínimo de la racha y las semanas cumplidas (computeStreak, `minimos`):
 // { [lunes]: planificadas (sin Descanso ni Extra, y en la semana del inicio solo desde el inicio) } de cada semana
 // guardada en data/plan.semanas, más la del inicio si no está guardada. Las semanas sin plan no aparecen (mínimo 3).
-export function minimosRacha(plan) {
+// Mantener el cómputo original de semanas antiguas cerradas sin migrarlas.
+function cantidadPlanificada(dias, lunes, actual) {
+  return dias.filter(d => esPlanificado(d) ||
+    (lunes < actual && d.descansoSugerido && !d.descansoAplicado && !d.antesDelPlan)).length
+}
+
+export function minimosRacha(plan, actual = getWeekStartLocal()) {
   if (!hasSavedAnswers(plan)) return {}
   const lunesSet = new Set(Object.keys(semanasValidas(plan)))
   const delInicio = lunesDelInicio(inicioDelPlan(plan))
@@ -149,7 +161,7 @@ export function minimosRacha(plan) {
   const res = {}
   for (const lunes of [...lunesSet].sort()) {
     const dias = diasPlan(plan, lunes, [])
-    if (dias) res[lunes] = dias.filter(esPlanificado).length
+    if (dias) res[lunes] = cantidadPlanificada(dias, lunes, actual)
   }
   return res
 }
@@ -158,5 +170,5 @@ export function minimosRacha(plan) {
 export function planificadasSemana(plan, lunes) {
   if (!hasSavedAnswers(plan)) return null
   const dias = diasPlan(plan, lunes, [])
-  return dias ? dias.filter(esPlanificado).length : null
+  return dias ? cantidadPlanificada(dias, lunes, getWeekStartLocal()) : null
 }

@@ -101,3 +101,14 @@ describe('sesión del plan en el registro', () => {
     expect(onChange.mock.calls.at(-1)[0].planSesion).toMatchObject({ corta: true, extra: true })
   })
 })
+
+it('explica la reducción sin activar versión corta en el registro', () => {
+  const r = semana.rutinas.lun
+  try {
+    semana.rutinas.lun = { ...r, minutosGenerados: 30, minutosSolicitados: 90 }
+    const planSesion = { lunes: LUNES, dia: 'lun', corta: false, conMaquinas: false, nombre: r.nombre }
+    const { html } = montar({ exercises: r.ids.map(exerciseId => ({ exerciseId, sets: [{ reps: 8, weight: 10 }] })), planSesion, mode: 'prearmada' })
+    expect(html).toContain('90 a 30 min')
+    expect(html).toContain('Versión corta')
+  } finally { semana.rutinas.lun = r }
+})

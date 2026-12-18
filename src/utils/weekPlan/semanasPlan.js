@@ -1,6 +1,7 @@
 // Semanas del plan guardadas en users/{uid}/data/plan (semanas y bloque): armado automático, rehacer desde hoy al
 // editar el cuestionario, ediciones de un día, días hechos, versión corta y el interruptor "Con máquinas".
 // Funciones PURAS (la escritura está en services/planSync.js). Ver LOGICA_TECNICA.md, sección "Mi semana".
+import { validarVariantes } from './validarVariantes.js'
 import { exercises as CATALOG } from '../../data/exercises.js'
 import { normalizeRespuestas } from '../planAnswers.js'
 import { armarSemana } from './semana.js'
@@ -120,7 +121,41 @@ export function armarCorta(rutina, prioridades = []) {
 
 // Rutina guardada de un día de gimnasio: { foco, principal, nombre, ids, series, huecos, principales, pares, corta,
 // paresCorta, maquinas: { ids, series, huecos, pares } }. Las viejas (plantilla, sin series ni pares) se siguen leyendo.
-const rutinaGuardable = (s, maq, prioridades) => ({
+export const MENSAJE_NO_DISPONIBLE = 'Planificación no disponible. Tus restricciones o los días disponibles impiden armar una sesión compatible. Revisá tu plan.'
+
+// Recorrer ambos interruptores hasta que no aparezcan estados nuevos.
+// Acortar y volver a ampliar puede conservar sustituciones de una activación previa.
+export function variantesRegistro({ fecha, rutina }) {
+  const crear = exerciseId => ({ exerciseId })
+  const cola = [
+    { lista: rutina.ids.map(crear), corta: false, conMaquinas: false },
+    { lista: rutina.corta.map(crear), corta: true, conMaquinas: false },
+  ]
+  const vistas = new Set()
+  const unicas = new Map()
+  const agregar = ids => {
+    const series = Object.fromEntries(ids.map(id => [id, seriesDeRutina(rutina, id)]))
+    unicas.set(ids.join(','), { fecha, foco: rutina.foco, ids, series })
+  }
+  agregar(rutina.maquinas.ids)
+  for (const { lista, corta, conMaquinas } of cola) {
+    const ids = lista.map(e => e.exerciseId)
+    const clave = JSON.stringify([ids, corta, conMaquinas])
+    if (vistas.has(clave)) continue
+    // Si la exploración excede el límite, rechazar la propuesta completa.
+    if (vistas.size >= 32) return []
+    vistas.add(clave)
+    agregar(ids)
+    cola.push(
+      { lista: aplicarMaquinas(lista, rutina, !conMaquinas, crear), corta, conMaquinas: !conMaquinas },
+      { lista: aplicarCorta(lista, rutina, { corta: !corta, conMaquinas }, crear), corta: !corta, conMaquinas },
+    )
+  }
+  return [...unicas.values()]
+}
+
+const rutinaGuardable = (s, maq, prioridades, minutosSolicitados, minutosGenerados) => ({
+  ...(minutosGenerados < minutosSolicitados ? { minutosSolicitados, minutosGenerados } : {}),
   foco: s.foco, principal: s.principal ?? null, nombre: s.nombre, ids: s.ids, series: s.series, huecos: s.huecos,
   principales: s.principales, pares: s.pares, ...armarCorta(s, prioridades),
   maquinas: maq ? { ids: maq.ids, series: maq.series, huecos: maq.huecos, pares: maq.pares } : null,
@@ -177,23 +212,32 @@ export function construirSemana({
     asignacion, dias: diasFocos, hechos, diaAnterior, prioridades: r.prioridades ?? [], minutos: r.minutos ?? 60,
     evitarEspalda: !!r.evitar?.espalda, neverIds, workouts, lunes, inicio,
   }
-  const basica = elegirEjerciciosSemana({ ...comun, bloque })
-  const principalesPorFecha = Object.fromEntries(basica.sesiones.map(x => [x.fecha,
-    Object.fromEntries(Object.entries(x.huecos).filter(([, id]) => x.principales.includes(id)))]))
-  const maq = elegirEjerciciosSemana({ ...comun, conMaquinas: true, bloque: basica.bloque, principalesPorFecha })
+  const pendientes = asignacion.filter(a => a.foco)
+  const generar = (minutos, simple) => {
+    const basica = elegirEjerciciosSemana({ ...comun, minutos, bloque })
+    const principalesPorFecha = Object.fromEntries(basica.sesiones.map(x => [x.fecha,
+      Object.fromEntries(Object.entries(x.huecos).filter(([, id]) => x.principales.includes(id)))]))
+    const maq = simple ? basica : elegirEjerciciosSemana({ ...comun, minutos, conMaquinas: true, basicas: basica.sesiones, bloque: basica.bloque, principalesPorFecha })
+    const nuevas = basica.sesiones.map((x, i) => ({ fecha: x.fecha, rutina: rutinaGuardable(x, maq.sesiones[i], comun.prioridades, comun.minutos, minutos) }))
+    return nuevas.length === pendientes.length && validarVariantes(comun, nuevas.map(variantesRegistro))
+      ? { nuevas, bloque: maq.bloque } : null
+  }
+  // Cada selección tiene hasta seis intentos. Simplificar equipo y luego duración.
+  const resultado = generar(comun.minutos, false) ?? generar(comun.minutos, true) ??
+    (comun.minutos > 30 ? generar(30, true) : null)
+  const nuevas = resultado?.nuevas ?? []
+  const fallidas = new Set(resultado ? [] : pendientes.map(a => a.fecha))
 
   const rutinas = {}
   DIAS_SEMANA.forEach((dia, i) => { if (queda[i] && guardada.rutinas?.[dia]) rutinas[dia] = guardada.rutinas[dia] })
   const sugeridos = new Set(asignacion.filter(a => a.descansoSugerido).map(a => a.fecha))
-  for (const x of basica.sesiones) {
-    const i = fechas.indexOf(x.fecha)
-    rutinas[DIAS_SEMANA[i]] = rutinaGuardable(x, maq.sesiones.find(m => m.fecha === x.fecha), r.prioridades ?? [])
-  }
+  for (const x of nuevas) rutinas[DIAS_SEMANA[fechas.indexOf(x.fecha)]] = x.rutina
 
   const dias = s.dias.map((d, i) => {
     if (queda[i]) return guardada.dias.find(x => x.dia === d.dia) ?? d
     const { sesion, ...resto } = d // eslint-disable-line no-unused-vars
-    return sugeridos.has(d.fecha) ? { ...resto, descansoSugerido: true } : resto
+    if (fallidas.has(d.fecha)) return { ...resto, noDisponible: true }
+    return sugeridos.has(d.fecha) ? { ...resto, descansoSugerido: true, descansoAplicado: true } : resto
   })
   const edicionesFinales = {}
   DIAS_SEMANA.forEach((dia, i) => {
@@ -208,12 +252,12 @@ export function construirSemana({
     delete rutinas[d.dia]
     delete edicionesFinales[d.dia]
   })
-  const sesionesSemana = hechos.length + basica.sesiones.length
-  const aviso = avisoSemana({ descansos: sugeridos.size, reemplazo: avisos.length > 0 && !sugeridos.size, sesiones: sesionesSemana })
+  const sesionesSemana = hechos.length + nuevas.length
+  const aviso = fallidas.size ? MENSAJE_NO_DISPONIBLE : avisoSemana({ descansos: sugeridos.size, reemplazo: avisos.length > 0 && !sugeridos.size, sesiones: sesionesSemana })
   const ordenadas = Object.fromEntries(DIAS_SEMANA.filter(d => rutinas[d]).map(d => [d, rutinas[d]]))
   return {
     semana: { dias, rutinas: ordenadas, ediciones: edicionesFinales, origen, reglas: REGLAS_SEMANA, aviso },
-    bloque: maq.bloque,
+    bloque: resultado ? resultado.bloque : bloque,
   }
 }
 
@@ -225,8 +269,8 @@ export function armarSemanaPlan({ respuestas, lunes, hoy = null, inicio = null, 
 
 // Al guardar el cuestionario ("Editar mi plan"): la semana se rehace para hoy y los días que faltan, sin las ediciones
 // de esos días. Sin semana guardada, entera.
-export function rehacerDesdeHoy({ guardada, respuestas, lunes, hoy, inicio = null, neverIds = [], workouts = [], bloque = null }) {
-  return construirSemana({ respuestas, lunes, hoy, inicio, guardada, ediciones: {}, neverIds, workouts, bloque, origen: ORIGEN_EDITADA })
+export function rehacerDesdeHoy({ guardada, conservarEdiciones = false, respuestas, lunes, hoy, inicio = null, neverIds = [], workouts = [], bloque = null }) {
+  return construirSemana({ respuestas, lunes, hoy, inicio, guardada, ediciones: conservarEdiciones ? guardada?.ediciones ?? {} : {}, neverIds, workouts, bloque, origen: ORIGEN_EDITADA })
 }
 
 // "Cambiar este día": otro tipo solo para esta semana (ediciones; volver al tipo del plan la borra). Hoy y los días que
@@ -282,7 +326,7 @@ export function diasDeLaSemana(semana, lunes, workouts, { inicio = null } = {}) 
         hecho: (workouts ?? []).some(w => w.date === d.fecha && REAL_WORKOUT_TYPES.includes(w.type)),
       }
     }
-    const tipo = tipoDelDia(semana, dia)
+    const tipo = d.descansoSugerido ? 'descanso' : tipoDelDia(semana, dia)
     return {
       ...d, tipo, editado: !!semana?.ediciones?.[dia],
       rutina: tipo === 'gimnasio' ? (semana?.rutinas?.[dia] ?? null) : null,
@@ -292,7 +336,7 @@ export function diasDeLaSemana(semana, lunes, workouts, { inicio = null } = {}) 
 }
 
 // Sesiones planificadas de una lista de días (sin Descanso, Extra ni días antes del inicio del plan).
-export const esPlanificado = (d) => !!d.tipo && !d.antesDelPlan && d.tipo !== 'descanso' && d.tipo !== 'extra'
+export const esPlanificado = (d) => !d.noDisponible && !!d.tipo && !d.antesDelPlan && d.tipo !== 'descanso' && d.tipo !== 'extra'
 
 // Lunes de la semana del inicio (para la racha).
 export const lunesDelInicio = (inicio) => (inicio ? mondayOf(inicio) : null)
@@ -316,6 +360,53 @@ export function etiquetaFoco(rutina) {
   if (rutina.plantilla) return ETIQUETA_PLANTILLA_VIEJA[rutina.plantilla] ?? 'Liviano'
   return null
 }
+// Proyección de lectura. Nunca se escribe en caché ni se envía a Firestore.
+export function revisarSemanaActual({ plan, lunes, hoy, workouts = [], neverIds }) {
+  const semana = semanaGuardada(plan, lunes)
+  if (semana?.reglas !== 4 || mondayOf(hoy) !== lunes) return plan
+  const inicio = inicioDelPlan(plan)
+  const dias = diasDeLaSemana(semana, lunes, workouts, { inicio })
+  const pendientes = dias.filter(d => d.tipo === 'gimnasio' && !d.hecho && !d.noDisponible)
+  if (!pendientes.length) return plan
+  const r = normalizeRespuestas(plan.respuestas)
+  const fuerza = workouts.filter(w => w.type === 'fuerza' && !antesDelInicio(w.date, inicio))
+  const domingo = addDays(lunes, -1)
+  const previas = fuerza.filter(w => w.date === domingo)
+  const contexto = {
+    dias, neverIds, evitarEspalda: !!r.evitar?.espalda, prioridades: r.prioridades ?? [],
+    hechos: fuerza.filter(w => w.date >= lunes && w.date <= addDays(lunes, 6)),
+    diaAnterior: previas.length ? { fecha: domingo, sesiones: previas } : null,
+  }
+  const opciones = ({ fecha, rutina }) => {
+    if (!rutina || !focoValido(rutina.foco) || !Array.isArray(rutina.ids) ||
+        !Array.isArray(rutina.corta) || !Array.isArray(rutina.maquinas?.ids) ||
+        !Array.isArray(rutina.principales)) return []
+    return variantesRegistro({ fecha, rutina })
+  }
+  // Una sesión pasada sin realizar no debe completar artificialmente la cobertura futura.
+  const futuras = pendientes.filter(d => d.fecha >= hoy)
+  const invalidas = new Set()
+  if (!validarVariantes(contexto, futuras.map(opciones))) futuras.forEach(d => invalidas.add(d.dia))
+  for (const d of pendientes.filter(d => d.fecha < hoy && d.rutina)) {
+    const conPendiente = [d, ...futuras].map(opciones)
+    if (!validarVariantes(contexto, conPendiente)) invalidas.add(d.dia)
+  }
+  if (!invalidas.size) return plan
+  const rutinas = { ...semana.rutinas }
+  invalidas.forEach(dia => delete rutinas[dia])
+  const vista = {
+    ...semana, rutinas,
+    requiereActualizacion: !!neverIds && futuras.some(d => invalidas.has(d.dia)),
+    dias: semana.dias.map(d => invalidas.has(d.dia) ? { ...d, revisar: !!neverIds, verificando: !neverIds } : d),
+  }
+  return { ...plan, semanas: { ...plan.semanas, [lunes]: vista } }
+}
+
+export const AVISO_REVISION = 'Esta rutina necesita una revisión. Actualizá las sesiones pendientes desde Mi semana.'
+export const textoAdaptacion = r => r?.minutosGenerados < r?.minutosSolicitados
+  ? `Sesión adaptada de ${r.minutosSolicitados} a ${r.minutosGenerados} min para respetar tus restricciones y los días disponibles.`
+  : null
+
 export const focoValido = (f) => !!FOCOS[f]
 
 // ─── Sesión del plan en el registro ──────────────────────────────────────────────────────────────────────────────

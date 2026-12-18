@@ -22,7 +22,7 @@ vi.mock('../hooks/useWorkouts', () => ({
 vi.mock('../context/WorkoutDraftContext', () => ({
   useWorkoutDraft: () => ({ resolveDraft: () => Promise.resolve(null), clearDraft: () => {} }),
 }))
-vi.mock('../hooks/useSemanaPlan', () => ({ useNeverIds: () => [] }))
+vi.mock('../hooks/useSemanaPlan', () => ({ useSemanaPlan: () => ({ plan: estado.plan, neverIds: [], exclusiones: { estado: 'lista' } }) }))
 vi.mock('../services/planSync', () => ({ guardarEdicionDia: vi.fn() }))
 
 const { default: Inicio, InicioBloques, UltimoEntrenamiento } = await import('./Inicio.jsx')

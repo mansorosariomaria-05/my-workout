@@ -1,14 +1,14 @@
+import { ERROR_EXCLUSIONES } from '../utils/exclusiones'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { isToday, isYesterday, differenceInDays, format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { CloudUpload } from 'lucide-react'
 import { useAuthContext } from '../context/AuthContext'
-import { usePlan } from '../hooks/usePlan'
 import HoyCard from '../components/inicio/HoyCard'
 import PlanSemanal, { EditarSemana } from '../components/inicio/PlanSemanal'
 import { WorkoutDetailBlock } from '../components/inicio/DiaDetalle'
-import { useNeverIds } from '../hooks/useSemanaPlan'
+import { useSemanaPlan } from '../hooks/useSemanaPlan'
 import { guardarEdicionDia } from '../services/planSync'
 import { hasSavedAnswers } from '../utils/planAnswers'
 import { estadoHoy, tiraSemana, anilloSemana } from '../utils/weekPlan/inicioPlan'
@@ -429,7 +429,7 @@ function AvisoBorrador({ draft, onContinue, onDiscard }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export default function Inicio() {
   const { user, settings, profile, updateProfile } = useAuthContext()
-  const { plan } = usePlan(user?.uid)
+  const { plan, original, neverIds, exclusiones } = useSemanaPlan()
   const navigate = useNavigate()
   const { workouts, loading, reload } = useWorkouts()
 
@@ -437,7 +437,6 @@ export default function Inicio() {
   const [resumeDraft, setResumeDraft] = useState(null)
   const [resumeChecked, setResumeChecked] = useState(false)
   // "Solo esta semana" (✏️ del Plan semanal).
-  const neverIds = useNeverIds(user?.uid)
   const [editando, setEditando] = useState(false)
   const [guardandoEdicion, setGuardandoEdicion] = useState(false)
   const [errorEdicion, setErrorEdicion] = useState(null)
@@ -541,10 +540,18 @@ export default function Inicio() {
   const discardDraft = () => { clearWorkoutInProgress(); setResumeDraft(null) }
 
   const tira = tiraSemana({ plan, lunes, hoy, workouts })
+  const errorLista = exclusiones.estado === 'error'
+  const estado = estadoHoy({ plan, lunes, hoy, workouts, profile })
+  if (errorLista) {
+    for (const d of tira) {
+      if (d.plan?.tipo === 'gimnasio' && !d.plan.rutina && !d.plan.noDisponible) d.plan.errorLectura = ERROR_EXCLUSIONES
+    }
+  }
   const cambiarDia = async (dia, tipo) => {
+    if (!neverIds) return setErrorEdicion(ERROR_EXCLUSIONES)
     setGuardandoEdicion(true); setErrorEdicion(null)
     try {
-      await guardarEdicionDia({ uid: user.uid, plan, lunes, dia, tipo, hoy, neverIds: neverIds ?? [], workouts })
+      await guardarEdicionDia({ uid: user.uid, plan: original, lunes, dia, tipo, hoy, neverIds, workouts })
     } catch {
       setErrorEdicion('No pudimos guardar el cambio. Revisá tu conexión e intentá de nuevo.')
     } finally { setGuardandoEdicion(false) }
@@ -580,6 +587,13 @@ export default function Inicio() {
         anillo={<AnilloSemana anillo={anilloSemana({ plan, lunes, workouts, diasEntrenados: diasSemana, objetivo: weeklyGoal })} streakCard={streakCard} />}
         frase={<FraseDiariaCard workouts={workouts} />}
         plan={(
+          <>
+          {errorLista && hasSavedAnswers(plan) && <p role="alert">{ERROR_EXCLUSIONES} <button onClick={exclusiones.reintentar}>Reintentar</button></p>}
+          {plan?.semanas?.[lunes]?.requiereActualizacion && (
+            <button type="button" className="text-app-purple-light text-sm underline" onClick={() => navigate('/plan')}>
+              Revisá las rutinas pendientes en Mi semana
+            </button>
+          )}
           <PlanSemanal
             dias={tira}
             workouts={workouts}
@@ -587,8 +601,9 @@ export default function Inicio() {
             onSoloEstaSemana={() => { setErrorEdicion(null); setEditando(true) }}
             onTodasLasSemanas={() => navigate('/plan/cuestionario', { state: { from: '/', step: 'semana' } })}
           />
+          </>
         )}
-        hoy={<HoyCard estado={estadoHoy({ plan, lunes, hoy, workouts, profile })} onIr={irA} />}
+        hoy={<HoyCard estado={errorLista && (estado.armando || estado.estado === 'armando') ? { estado: 'no_disponible', mensaje: ERROR_EXCLUSIONES } : estado} onIr={irA} />}
         ultimo={<UltimoEntrenamiento workouts={workouts} />}
       />
 

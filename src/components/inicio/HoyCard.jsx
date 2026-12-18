@@ -19,6 +19,7 @@ function Gimnasio({ e, onIr, boton = 'Empezar', titulo = null }) {
           <p className="text-app-text text-sm font-semibold break-words">
             {titulo ?? <>{e.nombre}{e.ejercicios ? <span className="text-app-muted font-normal"> · {e.ejercicios} ejercicios</span> : null}</>}
           </p>
+          {e.adaptacion && <p className="text-app-muted text-xs">{e.adaptacion}</p>}
           {e.caminata && <p className="text-app-muted text-xs mt-0.5">+ Caminata al final</p>}
           {e.subirPeso > 0 && <p className="text-app-green-light text-xs mt-0.5">{textoSubirHoy(e.subirPeso)}</p>}
         </div>
@@ -45,6 +46,12 @@ export default function HoyCard({ estado: e, onIr }) {
 
   let cuerpo
   switch (e.estado) {
+    case 'descanso_sugerido':
+      cuerpo = <p className="text-app-text text-sm">Descanso sugerido para recuperarte. No cuenta como sesión pendiente.</p>
+      break
+    case 'no_disponible':
+      cuerpo = <p className="text-app-text text-sm">{e.mensaje}</p>
+      break
     case 'armando':
       cuerpo = <p className="text-app-muted text-sm">Armando tu semana…</p>
       break

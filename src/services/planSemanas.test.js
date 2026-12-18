@@ -63,14 +63,14 @@ describe('armado automático', () => {
   })
 
   it('escribe solo semanas y bloque, reemplazándolos enteros (mergeFields)', async () => {
-    const p = await asegurarSemana({ uid: 'u1', plan: PLAN, lunes: LUNES })
+    const p = await asegurarSemana({ neverIds: [], uid: 'u1', plan: PLAN, lunes: LUNES })
     const [ref, data, opts] = setDoc.mock.calls.at(-1)
     expect(ref).toBe('users/u1/data/plan')
     expect(Object.keys(data).sort()).toEqual(['bloque', 'semanas'])
     expect(opts).toEqual({ mergeFields: ['semanas', 'bloque'] })
     expect(data.semanas).toEqual(p.semanas)
     setDoc.mockClear()
-    expect(await asegurarSemana({ uid: 'u1', plan: p, lunes: LUNES })).toBeNull()
+    expect(await asegurarSemana({ neverIds: [], uid: 'u1', plan: p, lunes: LUNES })).toBeNull()
     expect(setDoc).not.toHaveBeenCalled()
   })
 
@@ -94,7 +94,7 @@ describe('editar respuestas: la semana se rehace desde hoy', () => {
     expect(s.rutinas.jue).toBeTruthy()
     expect(s.dias[4].tipo).toBe('gimnasio') // viernes: ya entrenado
     expect(s.origen).toBe('editada')
-    await rehacerSemana({ uid: 'u1', plan: { ...p1, respuestas: nuevas }, lunes: LUNES, hoy, workouts })
+    await rehacerSemana({ neverIds: [], uid: 'u1', plan: { ...p1, respuestas: nuevas }, lunes: LUNES, hoy, workouts })
     expect(setDoc.mock.calls.at(-1)[2]).toEqual({ mergeFields: ['semanas', 'bloque'] })
   })
 
@@ -111,7 +111,7 @@ describe('cambiar un día', () => {
     expect(p2.semanas[LUNES].rutinas.jue.ids.length).toBeGreaterThan(0)
     expect(p2.respuestas).toEqual(RESPUESTAS)
     expect(semanaConEdicion({ plan: PLAN, lunes: LUNES, dia: 'jue', tipo: 'gimnasio' })).toBeNull()
-    await guardarEdicionDia({ uid: 'u1', plan: p1, lunes: LUNES, dia: 'lun', tipo: 'descanso' })
+    await guardarEdicionDia({ neverIds: [], uid: 'u1', plan: p1, lunes: LUNES, dia: 'lun', tipo: 'descanso' })
     expect(setDoc.mock.calls.at(-1)[1].semanas[LUNES].ediciones).toEqual({ lun: 'descanso' })
   })
 })
@@ -126,9 +126,9 @@ describe('semana guardada con reglas viejas', () => {
     expect(p2.semanas[LUNES].reglas).toBe(4)
     expect(p2.semanas[LUNES].rutinas.lun).toEqual(p1.semanas[LUNES].rutinas.lun)
     expect(semanaConReglas({ plan: p2, lunes: LUNES, hoy, workouts })).toBeNull()
-    await asegurarReglas({ uid: 'u1', plan: vieja, lunes: LUNES, hoy, workouts })
+    await asegurarReglas({ neverIds: [], uid: 'u1', plan: vieja, lunes: LUNES, hoy, workouts })
     expect(setDoc).toHaveBeenCalledTimes(1)
-    expect(await asegurarReglas({ uid: 'u1', plan: p2, lunes: LUNES, hoy, workouts })).toBeNull()
+    expect(await asegurarReglas({ neverIds: [], uid: 'u1', plan: p2, lunes: LUNES, hoy, workouts })).toBeNull()
   })
 
   it('el armado automático asigna los focos desde hoy (el lunes que pasó sin entrenar no cuenta)', () => {
@@ -174,4 +174,31 @@ describe('inicio del plan (data/plan.inicio)', () => {
     const p2 = semanaConEdicion({ plan: p1, lunes: LUNES, dia: 'mar', tipo: 'gimnasio', hoy: '2026-12-17' })
     expect(p2.semanas[LUNES]).toEqual(p1.semanas[LUNES])
   })
+})
+
+it('no genera ni escribe si falta una lista confiable de exclusiones', async () => {
+  for (const accion of [asegurarSemana, asegurarReglas, rehacerSemana, guardarEdicionDia]) {
+    for (const neverIds of [null, undefined, [null]]) {
+      await expect(accion({ uid: 'u1', lunes: LUNES, plan: PLAN, neverIds })).rejects.toThrow('ejercicios que evitás')
+    }
+  }
+  expect(setDoc).not.toHaveBeenCalled()
+})
+
+it('actualización manual conserva ediciones, días hechos y semanas cerradas', () => {
+  const plan = semanaNueva({ plan: PLAN, lunes: LUNES })
+  const anterior = '2026-12-07'
+  const semana = plan.semanas[LUNES]
+  plan.semanas[anterior] = structuredClone(semana)
+  semana.ediciones = { sab: 'descanso' }
+  semana.rutinas.mie = { ids: [] }
+  const copia = structuredClone(plan)
+  const nuevo = semanaRehecha({ plan, lunes: LUNES, hoy: '2026-12-16', neverIds: [], conservarEdiciones: true,
+    workouts: [{ date: LUNES, type: 'fuerza', exercises: [] }] })
+  expect(nuevo.semanas[LUNES].ediciones.sab).toBe('descanso')
+  expect(nuevo.semanas[LUNES].rutinas.lun).toEqual(semana.rutinas.lun)
+  expect(nuevo.semanas[LUNES].rutinas.mie.ids.length).toBeGreaterThan(0)
+  expect(nuevo.semanas[anterior]).toEqual(copia.semanas[anterior])
+  expect(plan).toEqual(copia)
+  expect(setDoc).not.toHaveBeenCalled()
 })

@@ -91,3 +91,23 @@ describe('Mi semana: aviso de la semana', () => {
     expect(renderToStaticMarkup(h(AvisoSemana, { aviso: null }))).toBe('')
   })
 })
+
+it('distingue descanso sugerido y falta de solución sin ofrecer una rutina vacía', () => {
+  for (const [marca, texto] of [['descansoSugerido', 'Descanso sugerido'], ['noDisponible', 'Planificación no disponible']]) {
+    const prueba = { ...semana, rutinas: {}, dias: semana.dias.map(d => d.dia === 'lun' ? { ...d, [marca]: true } : d) }
+    const vista = lista({ dias: diasDeLaSemana(prueba, LUNES, []), abierto: 'lun' })
+    expect(vista).toContain(texto)
+    expect(vista).not.toContain('Empezar')
+    expect(vista).not.toContain('Armando')
+  }
+})
+
+it('Mi semana indica la adaptación y oculta el inicio de una rutina en revisión', () => {
+  const dias = diasDeLaSemana(semana, LUNES, [])
+  dias[0].rutina = { ...dias[0].rutina, minutosSolicitados: 90, minutosGenerados: 30 }
+  expect(lista({ dias })).toContain('90 a 30 min')
+  dias[0] = { ...dias[0], rutina: null, revisar: true }
+  const html = lista({ dias, abierto: 'lun' })
+  expect(html).toContain('Revisar rutina')
+  expect(html).not.toContain('Empezar')
+})

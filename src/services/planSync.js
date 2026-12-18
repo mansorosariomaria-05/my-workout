@@ -1,3 +1,4 @@
+import { ERROR_EXCLUSIONES, listaValida } from '../utils/exclusiones'
 import { savePlanAnswers, savePlanSemanas, savePlanInicio } from './db'
 import { withTimeout } from '../utils/withTimeout'
 import { planDoc, hasSavedAnswers } from '../utils/planAnswers'
@@ -53,6 +54,7 @@ export function semanaNueva({ plan, lunes, hoy = null, neverIds = [], workouts =
 }
 
 export async function asegurarSemana({ uid, ...args }) {
+  if (!listaValida(args.neverIds)) throw new Error(ERROR_EXCLUSIONES)
   const plan = semanaNueva(args)
   return plan ? escribirSemanas(uid, plan) : null
 }
@@ -68,15 +70,17 @@ export function semanaConReglas({ plan, lunes, hoy, neverIds = [], workouts = []
 }
 
 export async function asegurarReglas({ uid, ...args }) {
+  if (!listaValida(args.neverIds)) throw new Error(ERROR_EXCLUSIONES)
   const plan = semanaConReglas(args)
   return plan ? escribirSemanas(uid, plan) : null
 }
 
 // Al guardar el cuestionario: la semana de este lunes se rehace desde hoy (rehacerDesdeHoy). plan = el documento ya con
 // las respuestas nuevas.
-export function semanaRehecha({ plan, lunes, hoy, neverIds = [], workouts = [] }) {
+export function semanaRehecha({ plan, lunes, hoy, conservarEdiciones = false, neverIds = [], workouts = [] }) {
   if (!hasSavedAnswers(plan)) return null
   const res = rehacerDesdeHoy({
+    conservarEdiciones,
     guardada: semanaGuardada(plan, lunes), respuestas: plan.respuestas, lunes, hoy, inicio: inicioDelPlan(plan),
     neverIds, workouts, bloque: plan.bloque ?? null,
   })
@@ -84,6 +88,7 @@ export function semanaRehecha({ plan, lunes, hoy, neverIds = [], workouts = [] }
 }
 
 export async function rehacerSemana({ uid, ...args }) {
+  if (!listaValida(args.neverIds)) throw new Error(ERROR_EXCLUSIONES)
   const plan = semanaRehecha(args)
   return plan ? escribirSemanas(uid, plan) : null
 }
@@ -100,6 +105,7 @@ export function semanaConEdicion({ plan, lunes, dia, tipo, hoy = null, neverIds 
 }
 
 export async function guardarEdicionDia({ uid, ...args }) {
+  if (!listaValida(args.neverIds)) throw new Error(ERROR_EXCLUSIONES)
   const plan = semanaConEdicion(args)
   return plan ? escribirSemanas(uid, plan) : null
 }

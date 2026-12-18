@@ -1,22 +1,25 @@
+import { ERROR_EXCLUSIONES } from '../utils/exclusiones'
 import { useState } from 'react'
 import { useNavigate, Navigate } from 'react-router-dom'
 import { useAuthContext } from '../context/AuthContext'
 import { useWorkouts } from '../hooks/useWorkouts'
 import { useSemanaPlan } from '../hooks/useSemanaPlan'
-import { guardarEdicionDia } from '../services/planSync'
+import { guardarEdicionDia, rehacerSemana } from '../services/planSync'
 import { hasSavedAnswers, diaNombre } from '../utils/planAnswers'
 import { todayStr } from '../utils/dates'
 import { exercises } from '../data/exercises'
 import { listosParaSubir } from '../utils/listosParaSubir'
 import { formatKg } from '../utils/format'
 import {
-  semanaGuardada, diasDeLaSemana, TIPOS_DIA, tipoLabel, etiquetaFoco, idsDeSesion, seriesDeRutina, rangoSemana, inicioDelPlan,
+  textoAdaptacion, semanaGuardada, diasDeLaSemana, TIPOS_DIA, tipoLabel, etiquetaFoco, idsDeSesion, seriesDeRutina, rangoSemana, inicioDelPlan,
 } from '../utils/weekPlan/semanasPlan'
 
 const nombreEjercicio = (id) => exercises.find(e => e.id === id)?.name ?? id
 
 // Texto del tipo del día ("Clase · Strong").
 export const textoTipo = (d) => (d.antesDelPlan ? 'Antes de empezar tu plan'
+  : d.revisar ? 'Revisar rutina' : d.verificando ? 'Verificando rutina…'
+  : d.descansoSugerido ? 'Descanso sugerido' : d.noDisponible ? 'Planificación no disponible'
   : d.tipo === 'clase' && d.claseTipo ? `Clase · ${d.claseTipo}` : tipoLabel(d.tipo))
 
 // Aviso de la semana (construirSemana: descanso sugerido o sesión más liviana para las piernas), en una línea.
@@ -48,6 +51,7 @@ export function SemanaLista({ dias, hoy, abierto, onAbrir, cambiando, onCambiand
                   </p>
                   {d.tipo === 'gimnasio' && r && (
                     <>
+                      {textoAdaptacion(r) && <p className="text-app-muted text-xs">{textoAdaptacion(r)}</p>}
                       <p className="text-app-purple-light text-sm font-medium mt-1 break-words">{r.nombre}</p>
                       <p className="text-app-muted text-[11px] break-words">
                         {[etiquetaFoco(r), d.caminata && !d.editado ? '+ Caminata' : null].filter(Boolean).join(' · ')}
@@ -108,7 +112,7 @@ export default function MiSemana() {
   const { user, profile } = useAuthContext()
   const navigate = useNavigate()
   const { workouts } = useWorkouts()
-  const { plan, loaded, lunes, neverIds } = useSemanaPlan()
+  const { plan, original, loaded, lunes, neverIds, exclusiones, verificando } = useSemanaPlan()
   const [abierto, setAbierto] = useState(null)
   const [cambiando, setCambiando] = useState(null)
   const [guardando, setGuardando] = useState(false)
@@ -122,10 +126,20 @@ export default function MiSemana() {
   const subir = listosParaSubir({ ids: dias.flatMap(d => (d.tipo === 'gimnasio' && d.rutina ? idsDeSesion(d.rutina) : [])), workouts, today: todayStr(), profile })
 
   const empezar = (dia, corta) => navigate('/registro', { state: { type: 'fuerza', plan: { lunes, dia, corta } } })
-  const cambiar = async (dia, tipo) => {
+  const actualizar = async () => {
+    if (verificando || guardando || !semana?.requiereActualizacion) return
     setGuardando(true); setError(null)
     try {
-      await guardarEdicionDia({ uid: user.uid, plan, lunes, dia, tipo, hoy: todayStr(), neverIds, workouts })
+      await rehacerSemana({ uid: user.uid, plan: original, lunes, hoy: todayStr(), neverIds, workouts, conservarEdiciones: true })
+    } catch {
+      setError('No pudimos actualizar las rutinas. Volvé a intentar.')
+    } finally { setGuardando(false) }
+  }
+  const cambiar = async (dia, tipo) => {
+    if (!neverIds) return setError(ERROR_EXCLUSIONES)
+    setGuardando(true); setError(null)
+    try {
+      await guardarEdicionDia({ uid: user.uid, plan: original, lunes, dia, tipo, hoy: todayStr(), neverIds, workouts })
       setCambiando(null)
     } catch {
       setError('No pudimos guardar el cambio. Revisá tu conexión e intentá de nuevo.')
@@ -136,11 +150,19 @@ export default function MiSemana() {
     <div className="px-4 pt-6 pb-28 min-w-0">
       <h1 className="text-app-text text-xl font-bold">Mi semana</h1>
       <p className="text-app-muted text-sm mb-4">{rangoSemana(lunes)}</p>
-      {!semana ? (
+      {exclusiones.estado === 'error' && <p role="alert">{ERROR_EXCLUSIONES} <button onClick={exclusiones.reintentar}>Reintentar</button></p>}
+      {!semana && exclusiones.estado === 'error' ? null : !semana ? (
         <p className="text-app-muted text-sm animate-pulse-slow">Armando tu semana…</p>
       ) : (
         <>
-        <AvisoSemana aviso={semana.aviso} />
+        {semana.requiereActualizacion ? (
+          <div className="text-sm mb-3">
+            <p>Hay rutinas pendientes incompatibles con el plan actual.</p>
+            <button type="button" disabled={guardando || verificando} onClick={actualizar} className="text-app-purple-light underline">
+              Actualizar rutinas pendientes
+            </button>
+          </div>
+        ) : <AvisoSemana aviso={semana.aviso} />}
         <SemanaLista dias={dias} hoy={todayStr()} abierto={abierto} onAbrir={(d) => { setAbierto(d); setCambiando(null) }}
           cambiando={cambiando} onCambiando={setCambiando} onEmpezar={empezar} onCambiar={cambiar} guardando={guardando} subir={subir} />
         </>

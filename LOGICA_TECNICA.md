@@ -710,7 +710,6 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 
 ## 23. Pendiente / no implementado
 
-- **Plan semanal y asignación de días y ejercicios**: no se genera ningún plan (el plan de carrera se eliminó el 17/12; las reglas de running a reutilizar están en `utils/correr/`, sección 26). Las semanas y rutinas del plan se arman con el motor de focos (secciones 29 a 33).
 - **Reglas de frecuencia por músculo u objetivo** (volumen semanal objetivo, fatiga acumulada, tiempo desde el último récord): no implementadas.
 - **Uso de `fechaNacimiento`, `pesoKg` y `alturaCm`** en cualquier cálculo: se piden y se guardan, pero todavía nadie los lee fuera de "Mis datos".
 - **Series y reps por objetivo**: no existen (`OBJETIVO_PARAMS` se borró el 17/12).
@@ -789,7 +788,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
   | evitar — "¿Algo que quieras evitar?" | `evitar: { espalda }` | toggle "Peso en la espalda baja" (saca los ejercicios con `cargaLumbar`: `cua_01`, `isq_01`) | opcional |
 
 - **Sin pregunta de equipamiento**: las rutinas del plan se van a armar siempre con "Solo básico" (lo hace un paso posterior).
-- **"Ejercicios que no hacés"** (paso evitar): buscador (desde 2 letras, sin tildes, hasta 8 resultados) sobre los ejercicios de `tipo: 'fuerza'` de la biblioteca. Tocar uno lo agrega a `users/{uid}/data/never` con `toggleNever`; los elegidos se muestran como chips con ✕ (lo quitan). Se guarda al tocar, no con "Guardar respuestas"; la pantalla se actualiza enseguida y vuelve atrás si la escritura falla. `PlanCuestionario` lee la lista con `getNeverList`. No va en `respuestas`.
+- **"Ejercicios que no hacés"** (paso evitar): buscador (desde 2 letras, sin tildes, hasta 8 resultados) sobre los ejercicios de `tipo: 'fuerza'` de la biblioteca. Tocar uno lo agrega a `users/{uid}/data/never` con `toggleNever`; los elegidos se muestran como chips con ✕ (lo quitan). Se guarda al tocar, no con "Guardar respuestas"; la pantalla espera la escritura y conserva las respuestas y ofrece reintentar el cambio si falla. `PlanCuestionario` lee la lista con `getNeverList`. No va en `respuestas`.
 - **Semana sugerida en el asistente**:
   - Al elegir el objetivo (`elegirObjetivo`) o la cantidad de días (`elegirDias`): si no hay semana o la semana es exactamente la sugerida para el objetivo y la cantidad anteriores (`esSemanaSugerida(r, objetivo, dias)`: mismos días, misma caminata y sin clases), se vuelve a sugerir (`semanaSugerida(objetivo, dias)`). Si se tocó a mano, se mantiene.
   - "Zona" está en `TERMINOS_PROHIBIDOS` (`utils/correr/textos.js`): la pregunta dice "parte del cuerpo" y la revisión, "Enfoque".
@@ -987,7 +986,7 @@ Archivos:
   - **Días que quedan** (solo con `guardada`): anteriores a `hoy`, con algún entrenamiento esa fecha, o un gimnasio hecho con `planDia`. Quedan con su tipo, rutina (vieja o nueva) y edición.
   - **Tipos**: `armarSemana(respuestas, lunes, { inicio })` + las ediciones de los días que se rehacen.
   - **Focos** (`asignarFocos`, sección 32): los días de gimnasio que faltan (`pendiente`: desde `hoy` y desde `inicio`, sin entrenar), con `hechos` = las sesiones de fuerza ya registradas esta semana (desde el inicio), `diaAnterior` = la fuerza del domingo anterior, `prioridades` de las respuestas y `semanaNumero` = semana del plan (`semanaDelPlan(lunes, inicio)`; sin inicio, `weekNumber`).
-  - **Ejercicios** (`elegirEjerciciosSemana`, sección 33, que audita y reintenta): primero la versión básica, con minutos, `evitar.espalda`, `never`, los workouts reales, el bloque y el inicio; los ejercicios ya hechos esta semana no se repiten. Después la versión con máquinas (`conMaquinas`) con el bloque que devolvió la básica y sus mismos principales (`principalesPorFecha`). Cada día guarda la rutina de la sección 29.
+  - **Ejercicios** (`elegirEjerciciosSemana`, sección 33, que audita y reintenta): primero la versión básica, con minutos, `evitar.espalda`, `never`, los workouts reales, el bloque y el inicio; los ejercicios ya hechos esta semana no se repiten. Después la versión con máquinas (`conMaquinas`) con el bloque que devolvió la básica y sus mismos principales (`principalesPorFecha`). Cada día compatible guarda la rutina de la sección 29 tras la validación de la sección 34.
   - **Aviso** (`semana.aviso`, `avisoSemana`): si `asignarFocos` sugirió descanso (`descansoSugerido`; el día queda con `descansoSugerido: true`) → "Esta semana: N sesiones para que tus piernas descansen" (N = sesiones de fuerza de la semana, hechas + planificadas); si solo cambió un foco por uno más liviano → "Esta semana: una sesión más liviana para que tus piernas descansen"; si no, `null`.
   - **Días anteriores a `inicio`**: `antesDelPlan: true`, sin rutina ni edición.
   - Guarda `reglas: REGLAS_SEMANA` (4: focos y bloque, sin plantillas; la 3 agregó los días antes del inicio; la 2, sin repetir ejercicios).
@@ -1225,3 +1224,40 @@ Duras: ninguna. Blandas: S3 Glúteos 18 series y Piernas 24 (prioridad, rango 9�
 ### Criterio de aceptación (tests)
 
 `asignarFocos` + `elegirEjerciciosSemana` + auditor en todas las combinaciones de 1 a 6 días de gimnasio, 30/45/60/75/90 minutos, prioridades `[]`, `['gluteos','piernas']`, `['espalda','brazos']`, con y sin running (largo en el primer día libre) y con y sin `evitarEspalda` (7560 semanas): 0 violaciones duras, ningún ejercicio repetido, ningún par incompatible, tracción ≥ empuje en cada sesión con empuje. El único caso que suma un ejercicio de más es 2 días a 30 minutos con Espalda + Brazos (4 ejercicios no alcanzan para los 6 mayores, brazos en 2 días y tracción en cada sesión con empuje). Además: estructura por minutos, saltos, extras, complemento, filtros, pares, bloque (mismos ejercicios en las semanas 1 a 6, accesorios nuevos en la 7 con los mismos principales, principal estancado cambiado, "nunca" reemplazado).
+
+## 34. Fase 1. Validación final y recuperación
+
+La entrada común de semana nueva, edición, actualización de reglas y regeneración explícita es construirSemana. El selector devuelve candidatos internos y su auditoría. Solo construirSemana decide si se incorporan al documento. Se mantiene REGLAS_SEMANA = 4 para conservar semanas válidas. Registrar fuerza no regenera automáticamente el resto de la semana.
+
+### F01. Qué se acepta
+
+- variantesRegistro proyecta la rutina básica, la corta, las máquinas y las secuencias de activación y desactivación hasta agotar los estados alcanzables (máximo 32 por día, con rechazo si se excede) con las funciones del registro y sus series prescritas. normalizarSesion respeta también el mapa de series si recibe una rutina con ids. Las modificaciones manuales durante el registro quedan fuera de esta validación.
+- validarVariantes compara las infracciones con las del historial sin candidatos, incluido el domingo anterior cuando corresponde. Solo exime coincidencias exactas de conflictos locales H1/H2/H7 entre hechos y el mismo conjunto de fechas históricas sin tracción de H6. H4, H5 y el balance semanal de series H6 siempre deben resolverse cuando se agregan sesiones. Si los intentos se agotan sin solución, se informa la incompatibilidad. Descarta listas vacías, ejercicios sin series, desconocidos, excluidos o repetidos. Al seleccionar máquinas se reservan también los ejercicios básicos de otros días.
+- Para cubrir combinaciones mixtas, H8 usa la unión de opciones de cada fecha. H1, H2, H3 y H7 se verifican con cada opción y cada par vecino. H4 y H5 se comprueban minimizando por día la cobertura de cada músculo o zona. Para H6 se minimizan por separado el saldo tracción menos empuje y la presencia de tracción. Esto funciona por la forma actual de las reglas. Revisar esta reducción si cambian las reglas.
+- Se evalúan hasta tres propuestas semanales. Primero ambas variantes de equipo, luego una selección común básica y finalmente una selección básica de 30 minutos si la duración original era mayor. Cada llamada al selector tiene hasta seis intentos. El último recurso conserva los focos y todas las restricciones. Si falla, los gimnasios nuevos afectados quedan con noDisponible, sin rutina ni cambios al bloque previo. Se conserva el historial y se ofrece revisar el plan. Las sesiones sin propuesta no computan como obligatorias.
+
+### F02 y R04. Estados visibles
+
+El tipo original y las ediciones se conservan. descansoSugerido se interpreta como descanso efectivo en Inicio y Mi semana. Hoy evita ofrecer un pendiente encima de ese descanso. descansoAplicado identifica los nuevos descansos exentos incluso cuando se cierre la semana. Los mínimos de semanas antiguas cerradas sin esa marca conservan el criterio previo. No hay migración del historial.
+
+getNeverList devuelve ids normalizados y origen de caché de Firestore. Una ausencia confirmada por el servidor equivale a lista vacía. Una ausencia solo local, datos mal formados o lectura rechazada bloquean el armado. useNeverIds separa cargando, lista, cache y error por usuario y permite reintentar. El cuestionario serializa cambios de exclusiones antes de guardar. Los cuatro puntos de escritura de semanas de planSync exigen una lista explícita válida. Una lectura fallida no borra semanas existentes.
+
+### Lectura v4 y duración efectiva
+
+revisarSemanaActual genera una vista de la semana actual, separada del original usado para guardar. Valida las sesiones pendientes con las exclusiones, los entrenamientos reales y el domingo anterior. Los días pasados sin hacer no completan la cobertura de las sesiones futuras. Si la propuesta futura conjunta falla, se ocultan las rutinas afectadas y se permite “Actualizar rutinas pendientes” en Mi semana. El botón llama a rehacerSemana con conservarEdiciones. Se respetan los días pasados y entrenados. El guardado habitual del cuestionario mantiene su comportamiento anterior. Sin tocar el botón no se escribe la revisión ni se regenera por registrar. Las semanas cerradas no se revisan.
+
+Cuando se usa la alternativa de 30 minutos, rutinaGuardable registra minutosSolicitados y minutosGenerados. textoAdaptacion explica la diferencia en Inicio, Hoy, Mi semana y el registro. El cuestionario conserva la duración solicitada. La duración real registrada y la elección manual de la versión corta siguen siendo independientes.
+
+### Caso de regresión del 17 al 19 de diciembre de 2026
+
+Simulación local en utils/weekPlan/estabilizacion.test.js. Plan de fuerza iniciado el jueves, gimnasio jueves a sábado, 60 minutos, sin prioridades ni exclusiones. Se usó abs_05 como aproximación abdominal al V-up con fitball, que no se identificó con ese nombre en el catálogo. Las cargas y repeticiones son ficticias. Se desconocen los ejercicios y las respuestas reales del viernes.
+
+El jueves suma tres series de glúteos, espalda, hombros, gemelos, isquios y abdominales, cuatro de cuádriceps, patrón pesado de cadera, tres de tracción horizontal y tres de empuje. Al contrastar el viernes originalmente generado en esta simulación con el jueves realizado aparecen H2 por hombros consecutivos y H4 por falta de pecho. Es una comparación de diagnóstico, sin cambiar la semana guardada.
+
+Al rehacer explícitamente desde el viernes se obtiene Espalda y Pecho con Dominadas, Press inclinado mancuernas, Face Pull, Mountain Climber, Reverse Crunch y Giros rusos. El modelo registra una dirección de tracción horizontal el jueves, vertical el viernes y horizontal el sábado, sin repetir el ejercicio de espalda entre vecinos. H2 lo permite y la auditoría del ejemplo queda sin infracciones duras. Eso no confirma la rutina real ni garantiza recuperación suficiente. Con dos sesiones ficticias previas del 8 y 11 de diciembre para esp_01 y pec_02, el esfuerzo 6 permite dos sugerencias de aumento y 9 las frena. Se usa historial por ejercicio y esfuerzo global reciente, sin modelar fatiga muscular localizada.
+
+### Propuesta para aprobar en otra fase
+
+H6 exige tracción en al menos dos de tres días y tantas series de tracción como de empuje. H4 exige cubrir seis grupos mayores desde dos días. H5 exige dos estímulos no consecutivos si hay días separados, que aquí solo pueden ser jueves y sábado. H2 permite alternar dirección para espalda incluso tres días consecutivos. La combinación reduce el margen disponible sin obligar por sí sola a entrenar espalda los tres días.
+
+Evaluar primero jueves y sábado como días de tracción, evitando espalda el viernes cuando sea viable. Comparar esa distribución con limitar la excepción H2 a dos días seguidos y ajustar H6 y la cobertura a la disponibilidad efectiva o a una ventana móvil de siete días. Acordar qué regla prevalece en conflictos y cuándo una sesión real divergente debe disparar una propuesta de revisión. Ningún cambio de H2, H6 ni replanificación automática se implementó aquí.

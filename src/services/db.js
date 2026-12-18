@@ -1,3 +1,4 @@
+import { listaValida } from '../utils/exclusiones'
 import { db } from '../firebase'
 import {
   doc, getDoc, setDoc, updateDoc,
@@ -131,7 +132,12 @@ export const toggleFavorite = async (uid, exerciseId, currentList) => {
 
 export const getNeverList = async (uid) => {
   const snap = await getDoc(doc(db, 'users', uid, 'data', 'never'))
-  return snap.exists() ? normalizeIdList(snap.data().ids ?? []) : []
+  const cache = !!snap.metadata?.fromCache
+  // Ausencia confirmada por servidor = lista vacía. Sin documento local no hay certeza.
+  if (cache && !snap.exists()) throw new Error('Sin exclusiones en caché')
+  const ids = snap.exists() ? snap.data().ids : []
+  if (!listaValida(ids)) throw new Error('Exclusiones inválidas')
+  return { ids: normalizeIdList(ids), cache }
 }
 
 export const toggleNever = async (uid, exerciseId, currentList) => {

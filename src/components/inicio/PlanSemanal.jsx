@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { exercises } from '../../data/exercises'
 import { diaNombre } from '../../utils/planAnswers'
-import { TIPOS_DIA, tipoLabel, etiquetaFoco, idsDeSesion, seriesDeRutina } from '../../utils/weekPlan/semanasPlan'
+import { AVISO_REVISION, textoAdaptacion, MENSAJE_NO_DISPONIBLE, TIPOS_DIA, tipoLabel, etiquetaFoco, idsDeSesion, seriesDeRutina } from '../../utils/weekPlan/semanasPlan'
 import { armarGruposPlan } from '../../utils/superseries'
 import { WorkoutDetailBlock, entrenamientosDelDia } from './DiaDetalle'
 
@@ -20,7 +20,7 @@ const LINEA_TIPO = {
 }
 
 const nombreEjercicio = (id) => exercises.find(e => e.id === id)?.name ?? id
-export const textoTipo = (p) => (p?.tipo === 'clase' && p?.claseTipo ? `Clase · ${p.claseTipo}` : tipoLabel(p?.tipo))
+export const textoTipo = (p) => p?.revisar ? 'Revisar rutina' : p?.descansoSugerido ? 'Descanso sugerido' : p?.noDisponible ? 'Planificación no disponible' : (p?.tipo === 'clase' && p?.claseTipo ? `Clase · ${p.claseTipo}` : tipoLabel(p?.tipo))
 const conCaminata = (p) => !!p?.caminata && !p?.editado
 
 // Qué queda abierto debajo de la tira: null, 'semana' o la fecha de un día. Una sola cosa a la vez; tocar lo mismo cierra.
@@ -29,10 +29,13 @@ export const alternar = (abierto, clave) => (abierto === clave ? null : clave)
 // Lo planificado de un día (gimnasio: rutina, foco de las piernas, caminata y ejercicios en pares con sus series).
 export function Planificado({ p, apagado = false }) {
   if (!p) return null
+  if (p.revisar) return <p className="text-app-muted text-xs">{AVISO_REVISION}</p>
+  if (p.noDisponible || p.errorLectura) return <p className="text-app-muted text-xs">{p.errorLectura || MENSAJE_NO_DISPONIBLE}</p>
   const r = p.tipo === 'gimnasio' ? p.rutina : null
   return (
     <div className={`min-w-0 ${apagado ? 'opacity-50' : ''}`} data-planificado>
       <p className="text-app-text text-sm font-semibold min-w-0 truncate">{r ? r.nombre : textoTipo(p)}</p>
+      {textoAdaptacion(r) && <p className="text-app-muted text-xs">{textoAdaptacion(r)}</p>}
       {r ? (
         <>
           <p className="text-app-muted text-[11px] min-w-0 truncate">
@@ -110,6 +113,7 @@ export function SemanaDesplegada({ dias }) {
             <span className="block text-app-text text-xs min-w-0 truncate">
               {textoTipo(d.plan)}{d.tipo === 'gimnasio' && d.plan?.rutina ? ` · ${d.plan.rutina.nombre}` : ''}
             </span>
+            {textoAdaptacion(d.plan?.rutina) && <span className="block text-app-muted text-xs">{textoAdaptacion(d.plan.rutina)}</span>}
             {conCaminata(d.plan) && <span className="block text-app-muted text-[10px]">+ Caminata</span>}
           </span>
           )}

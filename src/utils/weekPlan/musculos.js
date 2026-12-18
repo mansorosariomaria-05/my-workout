@@ -70,7 +70,7 @@ export function normalizarSesion(s) {
       ejercicios: s.ejercicios.map(e => (typeof e === 'string' ? { id: e, series: SERIES_PLAN } : { id: e.id, series: e.series ?? SERIES_PLAN })),
     }
   }
-  if (Array.isArray(s?.ids)) return { planificada: true, ejercicios: s.ids.map(id => ({ id, series: SERIES_PLAN })) }
+  if (Array.isArray(s?.ids)) return { planificada: true, ejercicios: s.ids.map(id => ({ id, series: s.series?.[id] ?? SERIES_PLAN })) }
   return { planificada: s?.planificada !== false, ejercicios: [] }
 }
 

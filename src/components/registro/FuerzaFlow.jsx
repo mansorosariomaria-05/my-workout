@@ -6,7 +6,7 @@ import { getProgressionAdvice, esfuerzoUltimaFuerza, TEXTO_FRENO } from '../../u
 import { armarGruposPlan, descansoPorDefecto, TEXTO_PAR } from '../../utils/superseries'
 import { normalizeRespuestas } from '../../utils/planAnswers'
 import { usePlan } from '../../hooks/usePlan'
-import { semanaGuardada, idsDeSesion, aplicarMaquinas, aplicarCorta, seriesDeRutina } from '../../utils/weekPlan/semanasPlan'
+import { textoAdaptacion, semanaGuardada, idsDeSesion, aplicarMaquinas, aplicarCorta, seriesDeRutina } from '../../utils/weekPlan/semanasPlan'
 import { progressOptionsForSet, selectPreloadSets, addCommonSet } from '../../utils/progressSet'
 import {
   generateRoutineDetailed, routineNotices, suggestNextExercise, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock,
@@ -664,7 +664,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   useEffect(() => {
     if (!initialPlan || planCargado.current || data.exercises?.length || data.planSesion) return
     const rutina = semanaGuardada(plan, initialPlan.lunes)?.rutinas?.[initialPlan.dia]
-    if (!rutina) return
+    if (!rutina?.ids?.length) return
     planCargado.current = true
     const exs = idsDeSesion(rutina, { corta: !!initialPlan.corta })
       .map(id => exercises.find(e => e.id === id)).filter(Boolean).map(ex => buildEntry(ex, seriesDeRutina(rutina, ex.id)))
@@ -1159,6 +1159,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
 
       {exerciseList.length > 0 && (
         <div>
+          {textoAdaptacion(rutinaPlan) && <p className="text-app-muted text-xs">{textoAdaptacion(rutinaPlan)}</p>}
           {planSesion && rutinaPlan?.maquinas && (
             <button type="button" role="switch" aria-checked={!!planSesion.conMaquinas} onClick={toggleMaquinas}
               className="w-full flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-app-surface px-3 py-2 mb-3 min-w-0">

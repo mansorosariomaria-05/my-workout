@@ -482,7 +482,7 @@ export function elegirEjerciciosFoco({
 export function elegirEjerciciosSemana({
   asignacion = [], dias = [], hechos = [], diaAnterior = null, prioridades = [], minutos = 60, evitarEspalda = false,
   neverIds = null, conMaquinas = false, workouts = [], bloque = null, lunes = null, inicio = null, principalesPorFecha = null,
-  intentosMax = 6,
+  intentosMax = 6, basicas = [],
 } = {}) {
   const semanaConRunning = dias.some(d => d.tipo === 'running' || d.tipo === 'running_largo')
   const plan = asignacion.filter(a => a.foco).sort((a, b) => (a.fecha < b.fecha ? -1 : 1))
@@ -500,7 +500,9 @@ export function elegirEjerciciosSemana({
       const propio = new Set(b?.ejercicios?.[claveDe(a)]?.ids ?? [])
       const r = elegirEjerciciosFoco({
         foco: a.foco, extras: a.extras ?? [], extrasIds: a.extrasIds ?? [], principal: a.principal, variante: a.variante ?? 0,
-        minutos, prioridades, evitarEspalda, neverIds, conMaquinas, semanaConRunning, workouts, bloque: b, lunes,
+        minutos, prioridades, evitarEspalda, conMaquinas, semanaConRunning, workouts, bloque: b, lunes,
+        // Reservar también las versiones básicas de otros días para no repetir al alternar equipo.
+        neverIds: [...(neverIds ?? []), ...basicas.filter(x => x.fecha !== a.fecha).flatMap(x => x.ids)],
         usadosEnLaSemana: [...usados, ...[...reservados].filter(id => !propio.has(id))], intento: intentos[i] ?? 0, preferir, proteger,
         principalesFijos: principalesPorFecha?.[a.fecha] ?? null,
       })

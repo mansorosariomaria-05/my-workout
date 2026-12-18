@@ -1,11 +1,13 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuthContext } from '../context/AuthContext'
 import { usePlan } from '../hooks/usePlan'
 import { guardarRespuestas, escrituraTolerante, rehacerSemana } from '../services/planSync'
 import { useWorkouts } from '../hooks/useWorkouts'
 import { getWeekStartLocal, todayStr } from '../utils/dates'
-import { getNeverList, toggleNever } from '../services/db'
+import { useNeverIds } from '../hooks/useSemanaPlan'
+import { ERROR_EXCLUSIONES } from '../utils/exclusiones'
+import { toggleNever } from '../services/db'
 import { canonicalExerciseId } from '../data/exercises'
 import {
   initialRespuestas, profileSyncFor, normalizeRespuestas, readPlanDraft, writePlanDraft, clearPlanDraft,
@@ -30,26 +32,28 @@ export default function PlanCuestionario() {
   const [draft] = useState(() => (user?.uid ? readPlanDraft(user.uid) : null))
   const [mode, setMode] = useState(draft ? 'ask' : 'wizard') // 'ask' = ofrecer continuar el borrador
   const [useDraft, setUseDraft] = useState(false)
-  const [nunca, setNunca] = useState([])
+  const lectura = useNeverIds(user?.uid)
+  const [cambios, setCambios] = useState(null)
+  const [escribiendo, setEscribiendo] = useState(false)
+  const [errorLista, setErrorLista] = useState(null)
+  const nunca = cambios?.uid === user?.uid && cambios ? cambios.ids : lectura.ids
 
-  useEffect(() => {
-    if (!user?.uid) return
-    let cancelled = false
-    getNeverList(user.uid).then(ids => { if (!cancelled) setNunca(ids) }).catch(() => {})
-    return () => { cancelled = true }
-  }, [user?.uid])
-
-  // Se actualiza en pantalla enseguida; si la escritura falla, vuelve la lista anterior.
-  const toggleNunca = (id) => {
-    const previa = nunca
-    const c = canonicalExerciseId(id)
-    setNunca(previa.includes(c) ? previa.filter(x => x !== c) : [...previa, c])
-    toggleNever(user.uid, c, previa).catch(() => setNunca(previa))
+  const toggleNunca = async (id) => {
+    if (!nunca || escribiendo) return
+    setErrorLista(null)
+    setEscribiendo(true)
+    try {
+      const ids = await toggleNever(user.uid, canonicalExerciseId(id), nunca)
+      setCambios({ uid: user.uid, ids })
+    } catch {
+      setErrorLista(id)
+    } finally { setEscribiendo(false) }
   }
 
   const exit = () => navigate(returnTo, { replace: true })
 
   const save = async (respuestas) => {
+    if (!nunca || escribiendo || errorLista) throw new Error(ERROR_EXCLUSIONES)
     const uid = user.uid
     const nuevo = await guardarRespuestas({ uid, respuestas, previo: plan, hoy: todayStr() })
     // La semana de este lunes se rehace desde hoy (los días pasados y los ya entrenados quedan como estaban).
@@ -58,6 +62,14 @@ export default function PlanCuestionario() {
     clearPlanDraft(uid)
     exit()
   }
+
+  if (!nunca) return (
+    <div className="p-6 text-app-text">
+      <p>{lectura.estado === 'error' ? ERROR_EXCLUSIONES : 'Cargando ejercicios excluidos…'}</p>
+      {lectura.estado === 'error' && <Button onClick={lectura.reintentar}>Reintentar</Button>}
+      <Button variant="secondary" onClick={exit}>Volver</Button>
+    </div>
+  )
 
   if (mode === 'ask') {
     return (
@@ -92,6 +104,8 @@ export default function PlanCuestionario() {
       onExit={exit}
       nunca={nunca}
       onToggleNunca={toggleNunca}
+      escribiendo={escribiendo}
+      reintentarCambio={errorLista ? () => toggleNunca(errorLista) : null}
     />
   )
 }

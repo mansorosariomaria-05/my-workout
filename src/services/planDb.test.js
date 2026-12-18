@@ -10,7 +10,9 @@ vi.mock('firebase/firestore', () => ({
   Timestamp: { fromDate: vi.fn() }, deleteField: () => 'BORRAR',
 }))
 
-import { savePlanAnswers } from './db'
+import { getDoc } from 'firebase/firestore'
+import { leerExclusiones } from '../utils/exclusiones'
+import { getNeverList, savePlanAnswers } from './db'
 import { emptyRespuestas } from '../utils/planAnswers'
 
 describe('guardado del plan en Firestore', () => {
@@ -26,5 +28,24 @@ describe('guardado del plan en Firestore', () => {
     expect(data.respuestas.caminata).toEqual({ lun: true, mar: 'BORRAR', mie: true, jue: 'BORRAR', vie: true, sab: 'BORRAR', dom: 'BORRAR' })
     expect(Object.values(data.respuestas.clases).every(v => v === 'BORRAR')).toBe(true)
     expect(devuelto.respuestas.caminata).toEqual({ lun: true, mie: true, vie: true })
+  })
+})
+
+describe('exclusiones sin acceso real a Firebase', () => {
+  const leer = () => leerExclusiones(() => getNeverList('u1'))
+  it('distingue una lista vacía confirmada de una lectura fallida', async () => {
+    getDoc.mockResolvedValueOnce({ exists: () => false })
+    expect(await leer()).toEqual({ estado: 'lista', ids: [] })
+    getDoc.mockRejectedValueOnce(new Error('sin red'))
+    expect(await leer()).toEqual({ estado: 'error', ids: null })
+  })
+  it('acepta una lista local válida y rechaza ausencia o datos corruptos', async () => {
+    const metadata = { fromCache: true }
+    getDoc.mockResolvedValueOnce({ metadata, exists: () => true, data: () => ({ ids: ['esp_01'] }) })
+    expect(await leer()).toEqual({ estado: 'cache', ids: ['esp_01'] })
+    getDoc.mockResolvedValueOnce({ metadata, exists: () => false })
+    expect((await leer()).ids).toBeNull()
+    getDoc.mockResolvedValueOnce({ metadata, exists: () => true, data: () => ({ ids: 'esp_01' }) })
+    expect((await leer()).ids).toBeNull()
   })
 })

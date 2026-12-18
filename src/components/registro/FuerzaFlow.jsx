@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS } from '../../data/exercises'
+import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS, coincideNombre, indicePorNombre, nombreActual } from '../../data/exercises'
 import { isTrainedMuscle, getExerciseTipo } from '../../utils/exerciseTipo'
 import { builtinRoutines } from '../../data/routines'
 import { getProgressionAdvice, esfuerzoUltimaFuerza, TEXTO_FRENO } from '../../utils/progression'
@@ -406,7 +406,7 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
           onClick={onSwapToAlt}
           className="w-full mt-2 py-2 px-3 rounded-lg border border-app-purple/30 bg-app-purple/10 text-app-purple-light text-xs font-medium text-left active:opacity-70 transition-opacity"
         >
-          Alternativa: {ex.alt}
+          Alternativa: {nombreActual(ex.alt)}
         </button>
       ) : null}
 
@@ -595,7 +595,8 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     const currentEx = allExercises.find(e => e.id === entry.exerciseId)
     const altName = currentEx?.alt ?? ''
     if (!altName || altName === (currentEx?.name ?? '')) return
-    const altEx = allExercises.find(e => e.name.toLowerCase() === altName.toLowerCase())
+    const clave = (n) => n.toLowerCase()
+    const altEx = indicePorNombre(exercises, clave).get(clave(altName)) ?? allExercises.find(e => clave(e.name) === clave(altName))
     const newEntry = altEx
       ? { ...buildEntry(altEx), originalMuscle, originalExerciseId: entry.exerciseId }
       : (() => {
@@ -884,7 +885,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
                                 <span className="text-white text-xs font-medium min-w-0 break-words">{exName}</span>
                                 <span className="text-xs ml-2" style={{ color: '#94A3B8' }}>{re.muscle}</span>
                                 {re.alt && (
-                                  <p className="text-[10px] mt-0.5" style={{ color: '#6B7280' }}>Alt: {re.alt}</p>
+                                  <p className="text-[10px] mt-0.5" style={{ color: '#6B7280' }}>Alt: {nombreActual(re.alt)}</p>
                                 )}
                               </div>
                             </div>
@@ -1342,7 +1343,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
               {allExercises
                 .filter(e => {
                   const muscle = exerciseList[replacingIndex]?.originalMuscle ?? exerciseList[replacingIndex]?.muscle
-                  return e.muscle === muscle && (replaceSearch === '' || e.name.toLowerCase().includes(replaceSearch.toLowerCase()))
+                  return e.muscle === muscle && (replaceSearch === '' || coincideNombre(e, replaceSearch))
                 })
                 .map(e => (
                   <button key={e.id} onClick={() => replaceWithExercise(replacingIndex, e)}

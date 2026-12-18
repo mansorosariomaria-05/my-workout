@@ -1,4 +1,4 @@
-import { exercises, canonicalExerciseId } from '../data/exercises.js'
+import { exercises, canonicalExerciseId, nombreActual, nombresDeEjercicio } from '../data/exercises.js'
 
 // Traducción de ids de ejercicios fusionados (EXERCISE_ALIASES, en data/exercises.js) AL LEER.
 // Funciones puras, sin React ni Firestore: nunca modifican el objeto recibido (devuelven una copia solo si
@@ -8,21 +8,30 @@ import { exercises, canonicalExerciseId } from '../data/exercises.js'
 
 const nameById = new Map(exercises.map(e => [e.id, e.name]))
 
+// Ejercicio renombrado guardado con su nombre anterior: el nombre actual. null si no hay nada que cambiar (un nombre
+// que no es el anterior de ESE id se respeta).
+function nombreNuevo(id, name) {
+  if (name == null || !nameById.has(id) || name === nameById.get(id)) return null
+  return nombresDeEjercicio({ id }).includes(name) ? nombreActual(name) : null
+}
+
 // Un ejercicio dentro de un workout o del entrenamiento en curso: { exerciseId, originalExerciseId?, name, … }.
 // Si cambia el exerciseId, el name pasa a ser el del catálogo; originalExerciseId (ejercicio reemplazado por
-// su alternativa) solo se traduce.
+// su alternativa) solo se traduce. Si el ejercicio fue renombrado, también pasa a leerse con el nombre actual.
 export function normalizeExerciseEntry(entry) {
   if (!entry || typeof entry !== 'object') return entry
   const { exerciseId, originalExerciseId } = entry
   const cid = exerciseId != null ? canonicalExerciseId(exerciseId) : exerciseId
   const coid = originalExerciseId != null ? canonicalExerciseId(originalExerciseId) : originalExerciseId
-  if (cid === exerciseId && coid === originalExerciseId) return entry
+  const renombrado = nombreNuevo(exerciseId, entry.name)
+  if (cid === exerciseId && coid === originalExerciseId && !renombrado) return entry
   const out = { ...entry }
   if (cid !== exerciseId) {
     out.exerciseId = cid
     const name = nameById.get(cid)
     if (name) out.name = name
   }
+  if (renombrado) out.name = renombrado
   if (coid !== originalExerciseId) out.originalExerciseId = coid
   return out
 }
@@ -74,7 +83,8 @@ export function normalizeRoutine(routine) {
     if (!e || typeof e !== 'object') return e
     const id = e.id != null ? canonicalExerciseId(e.id) : e.id
     const exId = e.exerciseId != null ? canonicalExerciseId(e.exerciseId) : e.exerciseId
-    if (id === e.id && exId === e.exerciseId) return e
+    const renombrado = nombreNuevo(exId ?? id, e.name)
+    if (id === e.id && exId === e.exerciseId && !renombrado) return e
     changed = true
     const out = { ...e }
     if (id !== e.id) out.id = id

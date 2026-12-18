@@ -424,7 +424,7 @@ describe('isBasicEquip / equipFilter — "Solo básico"', () => {
     expect(fuerza.filter(e => isBasicEquip(e.equip))).toHaveLength(70)
   })
 
-  it('cargaLumbar: solo cua_01 (Sentadilla Libre) e isq_01 (Peso Muerto)', () => {
+  it('cargaLumbar: solo cua_01 (Sentadilla Libre) e isq_01 (Peso muerto convencional)', () => {
     expect(exercises.filter(e => e.cargaLumbar).map(e => e.id).sort()).toEqual(['cua_01', 'isq_01'])
     expect(exercises.filter(e => 'cargaLumbar' in e).every(e => e.cargaLumbar === true)).toBe(true)
   })

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import Button from '../ui/Button'
-import { exercises, canonicalExerciseId } from '../../data/exercises'
+import { exercises, canonicalExerciseId, coincideNombre } from '../../data/exercises'
 import {
   OBJETIVOS, DIAS, MINUTOS, ACTIVIDADES, CLASES, CLASE_OTRA, CLASE_TEXTO_MAX, STEP_TEXT, REVIEW_LABEL, ESPALDA_LABEL,
   planSteps, validateStep, validateRespuestas, stepSummary, elegirObjetivo, usarSemanaSugerida, esSemanaSugerida,
@@ -111,7 +111,7 @@ export default function PlanWizard({ initial, startStep = null, onChange, onSave
   const resultados = useMemo(() => {
     const q = sinTildes(busqueda.trim())
     if (q.length < 2) return []
-    return FUERZA.filter(e => sinTildes(e.name).includes(q) && !nuncaIds.includes(e.id)).slice(0, RESULTADOS_MAX)
+    return FUERZA.filter(e => coincideNombre(e, q, sinTildes) && !nuncaIds.includes(e.id)).slice(0, RESULTADOS_MAX)
   }, [busqueda, nuncaIds])
 
   const renderSemana = () => {

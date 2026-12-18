@@ -19,7 +19,7 @@ describe('cargaEspaldaBaja en la biblioteca', () => {
 })
 
 describe('filtro de espalda (evitar.espalda)', () => {
-  it('excluye Sentadilla Libre y Peso Muerto (cargaLumbar), sumados a la lista "never"', () => {
+  it('excluye Sentadilla Libre y Peso muerto convencional (cargaLumbar), sumados a la lista "never"', () => {
     expect(CARGA_LUMBAR_IDS.sort()).toEqual(['cua_01', 'isq_01'])
     expect([...excludedIds(['glut_01'], true)].sort()).toEqual(['cua_01', 'glut_01', 'isq_01'])
     expect([...excludedIds(['glut_01'], false)]).toEqual(['glut_01'])

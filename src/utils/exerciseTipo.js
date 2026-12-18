@@ -3,14 +3,14 @@
 // Pliometría y movilidad se registran a mano y no tienen progresión. El músculo "Movilidad" no cuenta como
 // músculo entrenado (recuperación, días sin entrenar, muscleGroups del workout).
 
-import { exercises } from '../data/exercises.js'
+import { exercises, indicePorNombre } from '../data/exercises.js'
 
 export const EXERCISE_TIPOS = ['fuerza', 'pliometria', 'movilidad']
 
 export const MOBILITY_MUSCLE = 'Movilidad'
 
 const catalogById   = new Map(exercises.map(e => [e.id, e]))
-const catalogByName = new Map(exercises.map(e => [e.name, e]))
+const catalogByName = indicePorNombre(exercises)
 
 // Tipo de un ejercicio. Sin campo (ejercicios propios, datos viejos) o con un valor desconocido → 'fuerza'.
 export function getExerciseTipo(ex) {
@@ -26,7 +26,7 @@ export const isRunnerExercise = (ex) => ex?.runner === true
 export const isTrainedMuscle = (muscle) => !!muscle && muscle !== MOBILITY_MUSCLE
 
 // Tipo de un ejercicio guardado en un workout ({ exerciseId, name, … }) o del catálogo: campo propio, si no
-// catálogo por id y luego por nombre exacto (alternativas `alt-…`); si no aparece, 'fuerza'.
+// catálogo por id y luego por nombre exacto, actual o anterior (alternativas `alt-…`); si no aparece, 'fuerza'.
 export function resolveExerciseTipo(entry) {
   if (EXERCISE_TIPOS.includes(entry?.tipo)) return entry.tipo
   const id = entry?.exerciseId ?? entry?.id

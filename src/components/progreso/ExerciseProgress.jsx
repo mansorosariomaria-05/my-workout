@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react'
+import { coincideNombre } from '../../data/exercises'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
@@ -53,7 +54,7 @@ export default function ExerciseProgress({ workouts, initialExerciseId = '' }) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return exercisesWithHistory.slice(0, 5)
-    return exercisesWithHistory.filter(e => e.name.toLowerCase().includes(q)).slice(0, 5)
+    return exercisesWithHistory.filter(e => coincideNombre(e, q)).slice(0, 5)
   }, [query, exercisesWithHistory])
 
   const handleSelect = (ex) => {

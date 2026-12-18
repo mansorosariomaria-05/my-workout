@@ -198,7 +198,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 - **Unidad** (`getExerciseUnit`): busca en este orden y no detecta por substring del nombre:
   1. `unit` del registro;
   2. catálogo por id;
-  3. catálogo por nombre exacto;
+  3. catálogo por nombre exacto, actual o anterior (sección 35);
   4. `'reps'`.
   - En `'secs'`: la columna dice "Seg", el peso es opcional y los segundos se guardan en `sets[].reps`.
   - Una alternativa `alt-…` que no está en el catálogo hereda la unidad del ejercicio original.
@@ -409,7 +409,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 - **Etiquetas del catálogo**: `pattern` (25 valores: 23 de fuerza más `salto` y `movilidad`), `unilateral` y `level` (A compuesto pesado, B compuesto secundario, C aislado, D core).
   - `PATTERN_REGION`: inferior, superior o core; `salto` → inferior, `movilidad` → movilidad.
   - `PATTERN_ZONE`: rodilla, posterior, abductores, aductores, gemelos, empuje, tracción o core; `salto` → pliometria, `movilidad` → movilidad. Los dos patrones nuevos solo existen para que todo patrón tenga región y zona: no los usa ningún generador.
-- **Filtro de espalda** (`evitarEspalda`, `excludedIds`): con `true`, los ejercicios con `cargaLumbar` (`CARGA_LUMBAR_IDS`: `cua_01` Sentadilla Libre, `isq_01` Peso Muerto) se suman a los excluidos, junto con `neverIds`. `GeneradorTab` y `FuerzaFlow` (generador inline y ✨ Sugerencia) lo toman de `normalizeRespuestas(plan.respuestas).evitar.espalda` (`usePlan`; acepta respuestas v1). La lista `never` se respeta como antes: la pasan la rutina de regreso y la sugerencia diaria; estas dos pantallas no la pasan.
+- **Filtro de espalda** (`evitarEspalda`, `excludedIds`): con `true`, los ejercicios con `cargaLumbar` (`CARGA_LUMBAR_IDS`: `cua_01` Sentadilla Libre, `isq_01` Peso muerto convencional) se suman a los excluidos, junto con `neverIds`. `GeneradorTab` y `FuerzaFlow` (generador inline y ✨ Sugerencia) lo toman de `normalizeRespuestas(plan.respuestas).evitar.espalda` (`usePlan`; acepta respuestas v1). La lista `never` se respeta como antes: la pasan la rutina de regreso y la sugerencia diaria; estas dos pantallas no la pasan.
 - **`historyScore`**: sesiones de fuerza con ese ejercicio en los 56 días anteriores a `referenceDate` (por defecto, hoy).
 - **Reparto de `count`**: `floor(count/bloques)` a cada bloque y el resto, de a 1, a los primeros. Los grupos van antes que los músculos sueltos. Un pool agotado deja la cuota incompleta y no se redistribuye.
 - **Músculo suelto**:
@@ -686,7 +686,7 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
   1. Borrar el duplicado del catálogo.
   2. Agregar `viejo: 'canónico'` a `EXERCISE_ALIASES`. El canónico tiene que existir y no puede ser alias de otro (hay test).
   3. Actualizar `routines.js` y los `alt` que lo nombren.
-  4. No renombrar el canónico sin revisar `getExerciseUnit`, que busca por nombre.
+  4. Al renombrar un ejercicio, agregar el nombre viejo a `EXERCISE_NOMBRES_ANTERIORES` (sección 35): hay búsquedas por nombre.
 - **Rutinas pre-armadas**: los `muscles` de `routines.js` no se actualizaron tras pasar ejercicios a Abductores. La sugerencia diaria que los comparaba exacto se eliminó el 17/12.
 
 ---
@@ -895,7 +895,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 
 `utils/superseries.js` (funciones puras) y `components/registro/FuerzaFlow.jsx`. En pantalla no se usa la palabra "superserie".
 
-- **`cargaEspaldaBaja`** (`data/exercises.js`, opcional, por defecto false): carga sostenida sobre la espalda baja. Lo llevan todos los de patrón `bisagra` (`glut_03` Kettlebell swing, `isq_01` Peso Muerto, `isq_02` Peso muerto B-stance, `hiperextensiones` Hiperextensiones, `landmine-rdl` Landmine RDL) y los remos inclinados sin apoyo del pecho ni del brazo (`esp_02` Remo con barra). No lo llevan `esp_04` Remo polea baja, `esp_05` Remo con Mancuerna (una mano apoyada en el banco), `esp_06` Remo en prono (pecho apoyado) ni los jalones.
+- **`cargaEspaldaBaja`** (`data/exercises.js`, opcional, por defecto false): carga sostenida sobre la espalda baja. Lo llevan todos los de patrón `bisagra` (`glut_03` Kettlebell swing, `isq_01` Peso muerto convencional, `isq_02` Peso muerto B-stance, `hiperextensiones` Hiperextensiones, `landmine-rdl` Landmine RDL) y los remos inclinados sin apoyo del pecho ni del brazo (`esp_02` Remo con barra). No lo llevan `esp_04` Remo polea baja, `esp_05` Remo con Mancuerna (una mano apoyada en el banco), `esp_06` Remo en prono (pecho apoyado) ni los jalones.
 - **Pares** (`armarGrupos(entradas)`): con los ejercicios en el orden cargado, se prueban las posiciones 1+2, 3+4, 5+6… Cada par es `{ tipo: 'par', numero, indices: [i, i + 1] }` si sus dos ejercicios son compatibles (`parCompatible`); si no, los dos quedan sueltos (`{ tipo: 'suelto', indices: [i] }`) y se sigue con el par siguiente (no se corre la ventana). Con cantidad impar, el último va suelto.
   - Compatibles: uno de tren inferior y otro de superior (`PATTERN_REGION`), o uno de empuje y otro de tracción (`PATTERN_ZONE`); sin el mismo patrón y sin dos con `cargaEspaldaBaja`.
   - Nunca forman par (`puedeFormarPar`): core (región core), pliometría (patrón `salto`), movilidad y los ejercicios sin patrón (propios, alternativas fuera del catálogo).
@@ -1214,7 +1214,7 @@ Arma las sesiones de la `asignacion` de `asignarFocos` en orden de fecha, sin re
 
 | Día | Foco · nombre | Ejercicios (músculo · series) | Pares |
 |---|---|---|---|
-| Lun | B · Cuádriceps y Hombros | Pogos (Gemelos · 3) · Sentadilla goblet (Cuádriceps · 3) · Press hombros (Hombros · 3) · Estocada en el lugar (Cuádriceps · 3) · Dominadas (Espalda · 3) · Abducción piernas tobilleras (Abductores · 3) | Goblet + Press · Estocada + Dominadas |
+| Lun | B · Cuádriceps y Hombros | Pogos (Gemelos · 3) · Sentadilla goblet (Cuádriceps · 3) · Press hombros (Hombros · 3) · Estocada en el lugar (Cuádriceps · 3) · Dominadas (Espalda · 3) · Apertura y cierre de piernas con tobilleras (Abductores · 3) | Goblet + Press · Estocada + Dominadas |
 | Mar | C · Isquios y Espalda | Peso muerto B-stance (Isquios · 3) · Remo con Mancuerna (Espalda · 3) · Puente de Glúteo (Glúteos · 3) · Curl mancuernas (Bíceps · 3) · Plancha Copenhague (Aductores · 3) · Elevación de talones de pie (Gemelos · 3) | B-stance + Remo · Puente + Curl |
 | Jue | A · Glúteos y Pecho | Hip Thrust (Glúteos · 3) · Press inclinado mancuernas (Pecho · 3) · Patada de glúteo (Glúteos · 3) · Remo en prono (Espalda · 3) · Abducción en cuadrupedia (Abductores · 3) · Mountain Climber (Abdominales · 3) | Hip Thrust + Press · Patada + Remo |
 | Vie | D · Abductores y Brazos | Hip Abduction de pie con banda (Abductores · 3) · Elevaciones laterales (Hombros · 3) · Elevación de talones sentada (Gemelos · 3) · Copa tríceps (Tríceps · 3) · Reverse Crunch (Abdominales · 3) · Aducción de pie con banda (Aductores · 3) | Abducción + Laterales · Talones + Copa |
@@ -1261,3 +1261,69 @@ Al rehacer explícitamente desde el viernes se obtiene Espalda y Pecho con Domin
 H6 exige tracción en al menos dos de tres días y tantas series de tracción como de empuje. H4 exige cubrir seis grupos mayores desde dos días. H5 exige dos estímulos no consecutivos si hay días separados, que aquí solo pueden ser jueves y sábado. H2 permite alternar dirección para espalda incluso tres días consecutivos. La combinación reduce el margen disponible sin obligar por sí sola a entrenar espalda los tres días.
 
 Evaluar primero jueves y sábado como días de tracción, evitando espalda el viernes cuando sea viable. Comparar esa distribución con limitar la excepción H2 a dos días seguidos y ajustar H6 y la cobertura a la disponibilidad efectiva o a una ventana móvil de siete días. Acordar qué regla prevalece en conflictos y cuándo una sesión real divergente debe disparar una propuesta de revisión. Ningún cambio de H2, H6 ni replanificación automática se implementó aquí.
+
+## 35. Biblioteca: modelo de clasificación (Fase 2, cerrada)
+
+Los metadatos anatómicos y biomecánicos de los 110 ejercicios. **Ninguna regla ni pantalla de la app los usa todavía**: el generador, el plan y la progresión siguen leyendo solo `data/exercises.js`.
+
+- **`data/exerciseMetadata.js`**: `MUSCULOS` (músculos del modelo y la categoría de `MUSCLE_GROUPS` que les corresponde; `[]` si la app no tiene una, como el tibial anterior) y `EXERCISE_METADATA` por id. Guarda solo lo que el catálogo no dice; no repite nombre, `muscle`, nivel, unidad ni marcas de espalda.
+- **`data/exerciseSources.js`**: las fuentes, qué se leyó de cada una (`texto`, `resumen` o `extracto`) y qué respaldan.
+- **`utils/exerciseModel.js`**: los vocabularios y `clasificarEjercicio(entrada)`, la única lectura. Devuelve `{ id, estado, origen, muscle, tipo, faltantes, listas, datos }` sin modificar la entrada. También `sePuedeHacerCon(entrada, elementos)` (`null` si no se conoce el equipo) y `mismaFamilia(entrada)`.
+
+**Reglas del modelo**
+
+- `patron` es anatómico; el `pattern` del catálogo es el agrupamiento del motor. Ejemplo: `curl_femoral` es flexión de rodilla en el primero y va con la cadera en el segundo.
+- Principales, secundarios y estabilizadores son papeles, no porcentajes. La movilidad no tiene: dice qué estira.
+- `columna` separa `cargaExterna`, `demandaLumbar` y `tronco`. No reemplaza a `cargaLumbar` ni a `cargaEspaldaBaja`, y ningún valor significa "seguro para una lesión".
+- `equipo` es una lista de alternativas; cada una tiene los elementos que hacen falta a la vez.
+- `ejecucion: 'variable'` + `opciones`: el ejercicio admite más de una forma (8 casos). Si cambia la posición, `apoyo` es `'variable'`. Estabilidad y columna son las de la forma más exigente, y la nota lo dice.
+- `decision`: pregunta abierta sobre la clasificación. `aplazado`: cambio del catálogo ya acordado para después; no afecta el estado.
+
+**Qué es heurística (criterio del motor, no un dato medido)**
+
+- `tecnica`, `estabilidad` y `exigencia`, siempre. `columna`, salvo con `base: 'evidencia'`.
+- `confianza: 'heuristica'`: toda la clasificación se aceptó sin fuente directa (`cor_04`, `mov_01`). Las otras confianzas son `alto` (al menos una fuente del mismo ejercicio), `medio` (variantes cercanas, o solo un extracto de ACE) y `pendiente` (hoy ninguno).
+- La intensidad prescrita no se guarda: depende de series, reps, peso y esfuerzo.
+
+**Estados**
+
+- `completo`.
+- `parcial`: lado, apoyo, validación o una lista sin definir; una `decision` abierta; o un ejercicio del que solo se conoce el músculo. Hoy el único del catálogo es `obl_02`.
+- `desconocido`: ni el músculo.
+- Un id viejo usa los datos del actual (`EXERCISE_ALIASES`). Una alternativa `alt-…` se reconoce solo por nombre exacto, actual o anterior. Un ejercicio propio nunca se asocia por el nombre ni recibe músculos inventados.
+
+**Listas vacías:** `[]` = se revisó y no hay ninguno relevante; `'sin_definir'` en lugar de la lista = no se sabe (hoy no hay ninguna). `clasificarEjercicio(...).listas` lo devuelve por papel: `'definido'`, `'ninguno'` o `'desconocido'` (`null` en movilidad). Una lista desconocida deja el ejercicio en `parcial`.
+
+**Vocabularios oficiales** (`utils/exerciseModel.js`): `PATRONES_ANATOMICOS`, `ACCIONES`, `APOYOS`, `LADOS`, `FAMILIAS`, `ELEMENTOS_EQUIPO` y `CONFIANZAS`; los músculos, en `MUSCULOS`. Un valor nuevo se agrega primero ahí: los tests fallan ante uno fuera de lista.
+
+**Nombres anteriores** (`EXERCISE_NOMBRES_ANTERIORES`, `data/exercises.js`). Diez ejercicios cambiaron de nombre con el mismo id:
+
+| ID | Nombre anterior | Nombre actual |
+|---|---|---|
+| `isq_01` | Peso Muerto | Peso muerto convencional |
+| `isq_03` | Sentadilla punta pies elevados | Sentadilla con puntas sobre disco |
+| `cua_06` | Sentadilla talones elevados | Sentadilla con talones sobre disco |
+| `glut_reverse_frog` | Reverse Frog | Reverse frog en banco |
+| `glut_abd_pausa` | Abducción con pausa | Plancha lateral en banco con abducción |
+| `tri_04` | Tríceps banda elástica | Extensión de tríceps con banda hacia abajo |
+| `abs_02` | Plancha con flexión | Plancha arriba-abajo |
+| `abd_02` | Abducción piernas tobilleras | Apertura y cierre de piernas con tobilleras |
+| `glut_patada_lateral` | Patada lateral con tobillera | Patada lateral con tobillera (de pie o de costado) |
+| `abi_04` | Scissors Abs | Tijeras (frontal o cruzada) |
+
+- El catálogo sigue guardando el nombre viejo en el `alt` de `cua_09`, `tri_06`, `abs_01` y `abs_05`. Se resuelve con `indicePorNombre` y se muestra con `nombreActual`.
+- `indicePorNombre` (un nombre actual gana sobre uno anterior) lo usan `getExerciseUnit`, `resolveExerciseTipo`, `groupExercises`, el cambio a la alternativa en `FuerzaFlow` y `clasificarEjercicio`.
+- `coincideNombre` hace que los buscadores encuentren por los dos nombres: Biblioteca, armado de rutinas, reemplazo de un ejercicio, progresión por ejercicio y "Ejercicios que no hacés".
+- `normalizeExerciseEntry` y `normalizeRoutine` muestran el nombre actual al leer el historial, el entrenamiento en curso y las rutinas. Firestore no se reescribe. Un ejercicio propio con un nombre viejo no se toca.
+
+**Informes:** `docs/biblioteca/INVENTARIO.md` y `docs/biblioteca/REFERENCIAS.md`. Se rehacen con `node scripts/generar-biblioteca.mjs` después de editar los metadatos; no se editan a mano.
+
+**Test de regresión** (`data/exerciseMetadata.test.js`): compara con `data/__fixtures__/fase1.json` el catálogo campo por campo, 7 semanas del plan por día, las rutinas del generador y la progresión de cada ejercicio. Si algo cambia, dice dónde: `2 días › jue › rutina › ids › 1: esp_05 → cua_01`. Las únicas diferencias admitidas son los 10 nombres. La referencia se calcula con el código del commit 44abfe3 (`git archive` a una carpeta aparte y `calcularFase1` de `escenariosFase1.js`), no con el actual. Si se cambia a propósito una regla del motor, hay que rehacerla con el código nuevo.
+
+**Pasa a la Fase 3**
+
+- Cambiar `muscle` de `gem_06`, `adu_04` y `abd_02`.
+- Marcas de espalda que faltan (`glut_03`, `esp_02`, `cor_05`, `cor_06`, `abi_02`) y rediseño de "Evitar peso en la espalda", que hoy no cambia el plan semanal.
+- Recién entonces, conectar los metadatos al volumen, la recuperación y la redundancia por `familia`.
+
+**Paso aparte** (cambia las rutinas): pasar `gem_01` a pliometría y crear "Tijera cruzada" como ejercicio nuevo.

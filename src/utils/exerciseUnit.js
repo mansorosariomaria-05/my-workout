@@ -1,4 +1,4 @@
-import { exercises } from '../data/exercises.js'
+import { exercises, indicePorNombre } from '../data/exercises.js'
 import { formatKg } from './format.js'
 
 // Unidad en la que se mide un ejercicio: 'reps' (repeticiones) o 'secs' (segundos de mantenimiento).
@@ -7,7 +7,7 @@ import { formatKg } from './format.js'
 export const UNITS = ['reps', 'secs']
 
 const byId   = new Map(exercises.map(e => [e.id, e]))
-const byName = new Map(exercises.map(e => [e.name, e]))
+const byName = indicePorNombre(exercises)
 
 const isUnit = (u) => u === 'reps' || u === 'secs'
 
@@ -16,7 +16,7 @@ const isUnit = (u) => u === 'reps' || u === 'secs'
 // Orden de búsqueda:
 //   1. `unit` guardada en el propio registro
 //   2. catálogo por id (`exerciseId` o `id`)
-//   3. catálogo por nombre EXACTO (ids `alt-…` y alternativas que existen en el catálogo)
+//   3. catálogo por nombre EXACTO, actual o anterior (ids `alt-…` y alternativas que existen en el catálogo)
 //   4. 'reps'
 // Nunca se deduce por substring del nombre.
 export function getExerciseUnit(exercise) {

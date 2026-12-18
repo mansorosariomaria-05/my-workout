@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { builtinRoutines } from '../../data/routines'
-import { exercises } from '../../data/exercises'
+import { exercises, coincideNombre, nombreActual } from '../../data/exercises'
 import { useExercises } from '../../hooks/useExercises'
 import { useAuthContext } from '../../context/AuthContext'
 import { getCustomRoutines, saveCustomRoutine, updateCustomRoutine, deleteCustomRoutine } from '../../services/db'
@@ -37,7 +37,7 @@ function RoutineCard({ routine, lastDate, onUse, onDelete, onEdit, onDuplicate }
                 <div className="min-w-0">
                   <p className="text-app-text text-xs font-medium min-w-0 break-words">{ex.name}</p>
                   {ex.muscle && <p className="text-xs" style={{ color: '#94A3B8' }}>{ex.muscle}</p>}
-                  {ex.alt && <p className="text-xs" style={{ color: '#6B7280' }}>Alt: {ex.alt}</p>}
+                  {ex.alt && <p className="text-xs" style={{ color: '#6B7280' }}>Alt: {nombreActual(ex.alt)}</p>}
                   {ex.nota && <p className="text-xs mt-0.5" style={{ color: '#D49A3A' }}>{ex.nota}</p>}
                 </div>
               </div>
@@ -121,7 +121,7 @@ function RoutineEditor({ routine, onSave, onCancel, uid }) {
   const filtered = search.trim()
     ? allExercises
         .filter(e =>
-          e.name.toLowerCase().includes(search.toLowerCase()) ||
+          coincideNombre(e, search) ||
           (e.muscle ?? '').toLowerCase().includes(search.toLowerCase())
         )
         .slice(0, 12)

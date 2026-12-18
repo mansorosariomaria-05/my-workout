@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS } from '../../data/exercises'
+import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS, coincideNombre, nombreActual } from '../../data/exercises'
 import { useAuthContext } from '../../context/AuthContext'
 import { saveCustomExercise, getCustomExercises, deleteCustomExercise } from '../../services/db'
 import Card from '../ui/Card'
@@ -65,7 +65,7 @@ function ExerciseRow({ ex, isCustom, onDelete, history }) {
       {expanded && (
         <div className="pb-3 px-1 space-y-1.5 animate-fadeIn">
           {ex.equip && <p className="text-app-muted text-xs">Equipo: <span className="text-app-text">{ex.equip}</span></p>}
-          {ex.alt && <p className="text-app-muted text-xs">Alternativa: <span className="text-app-text">{ex.alt}</span></p>}
+          {ex.alt && <p className="text-app-muted text-xs">Alternativa: <span className="text-app-text">{nombreActual(ex.alt)}</span></p>}
           {ex.secondary && ex.secondary !== '—' && (
             <p className="text-app-muted text-xs">Secundario: <span className="text-app-text">{ex.secondary}</span></p>
           )}
@@ -129,7 +129,7 @@ export default function BibliotecaTab({ workouts }) {
   const byTipo = allExercises.filter(e => matchesTipoFilter(e, tipoFilter))
   const filtered = search
     ? byTipo.filter(e =>
-        e.name.toLowerCase().includes(search.toLowerCase()) ||
+        coincideNombre(e, search) ||
         (e.muscle ?? '').toLowerCase().includes(search.toLowerCase())
       )
     : byTipo

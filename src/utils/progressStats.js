@@ -10,7 +10,7 @@
 //     normalizado (así las alternativas alt-… no fragmentan el historial).
 
 import { compareWorkoutsAsc } from './workoutOrder.js'
-import { exercises as DEFAULT_CATALOG, canonicalExerciseId } from '../data/exercises.js'
+import { exercises as DEFAULT_CATALOG, canonicalExerciseId, indicePorNombre } from '../data/exercises.js'
 import { REAL_WORKOUT_TYPES, diasPorSemana, minimoSemana } from './streak.js'
 import { getExerciseUnit } from './exerciseUnit.js'
 import { getSessionDurationSeconds } from './sessionDuration.js'
@@ -58,15 +58,14 @@ const catalogIndexCache = new WeakMap()
 function getCatalogIndex(catalog) {
   let idx = catalogIndexCache.get(catalog)
   if (!idx) {
-    idx = { byId: new Map(), byName: new Map() }
-    catalog.forEach(e => { idx.byId.set(e.id, e); if (!idx.byName.has(normalizeName(e.name))) idx.byName.set(normalizeName(e.name), e) })
+    idx = { byId: new Map(catalog.map(e => [e.id, e])), byName: indicePorNombre(catalog, normalizeName) }
     catalogIndexCache.set(catalog, idx)
   }
   return idx
 }
 
-// Clave de agrupación: id del catálogo; si no, nombre normalizado (y si el nombre coincide con un ejercicio
-// del catálogo, ese id); si no hay ni nombre, el id crudo; si no hay nada, null.
+// Clave de agrupación: id del catálogo; si no, nombre normalizado (y si el nombre coincide con el
+// actual o uno anterior de un ejercicio del catálogo, ese id); si no hay ni nombre, el id crudo; si no hay nada, null.
 function groupRef(entry, idx) {
   let id = entry.exerciseId
   // Defensa: un id de ejercicio fusionado que llegara sin normalizar (EXERCISE_ALIASES) se agrupa con su canónico.

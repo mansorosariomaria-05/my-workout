@@ -99,7 +99,9 @@ src/
     planSync.js                # Respuestas del cuestionario y semanas del plan: armado automático, rehacer desde hoy, editar un día
 
   data/
-    exercises.js               # 110 ejercicios, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS, EXERCISE_ALIASES, canonicalExerciseId
+    exercises.js               # 110 ejercicios, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS, EXERCISE_ALIASES, canonicalExerciseId, EXERCISE_NOMBRES_ANTERIORES
+    exerciseMetadata.js        # Clasificación anatómica por id (Fase 2, cerrada; la app no la usa todavía)
+    exerciseSources.js         # Fuentes de esa clasificación
     routines.js                # 5 rutinas pre-armadas
     frases.js                  # FRASES_PRE / FRASES_POST
     clases.js                  # CLASES (registro de clase y actividades fijas del plan)
@@ -123,6 +125,7 @@ src/
     running.js                 # Running: carreras válidas, ritmo, récords, conclusión
     historyView.js             # Lista de sesiones, agrupación por mes, marca de PR
     cardio.js                  # Tiempo/ritmo/velocidad de cardio
+    exerciseModel.js           # clasificarEjercicio: catálogo + metadatos (Fase 2, sin conectar)
     exerciseAliases.js         # Traducción de ids viejos a canónicos al leer
     exerciseUnit.js            # getExerciseUnit: 'reps' | 'secs'
     sessionDuration.js         # Duración real de la sesión de fuerza
@@ -145,6 +148,11 @@ src/
     sessionName.js             # nombreSesion: nombre de un entrenamiento de fuerza por sus músculos
     workoutTypes.js            # TYPE_COLORS y etiquetas por tipo
     dates.js · weeks.js · format.js · genero.js
+scripts/
+  generar-biblioteca.mjs       # Informes de la biblioteca (node scripts/generar-biblioteca.mjs)
+docs/biblioteca/
+  INVENTARIO.md                # Ficha por ejercicio, inconsistencias y pendientes (generado)
+  REFERENCIAS.md               # Fuentes por ejercicio (generado)
 ```
 
 ---
@@ -350,8 +358,8 @@ Lo que se va a reutilizar en el plan semanal, sacado del motor de carrera y sin 
 **110 ejercicios, 14 grupos** (`MUSCLE_GROUPS`, en este orden): Glúteos 12 · Isquios 8 · Cuádriceps 12 · Abductores 8 · Aductores 4 · Gemelos 8 · Espalda 7 · Pecho 5 · Hombros 5 · Tríceps 6 · Bíceps 4 · Abdominales 12 · Core & Estabilidad 8 · Movilidad 11. `STRENGTH_MUSCLE_GROUPS` es la misma lista sin "Movilidad".
 
 - **Campos `tipo` y `runner`**: `exercises` se exporta con `tipo: 'fuerza'` y `runner: false` por defecto. `getExerciseTipo(ex)` (`utils/exerciseTipo.js`) devuelve 'fuerza' si falta el campo (ejercicios propios, datos viejos). 92 de fuerza, 7 de pliometría, 11 de movilidad.
-- **Campo `cargaLumbar`** (opcional, por defecto false): `true` solo en `cua_01` Sentadilla Libre e `isq_01` Peso Muerto. El generador y ✨ Sugerencia los sacan si el plan tiene `evitar.espalda` ("Peso en la espalda baja").
-- **Campo `cargaEspaldaBaja`** (opcional, por defecto false): carga sostenida sobre la espalda baja. Lo llevan todas las bisagras (`glut_03` Kettlebell swing, `isq_01` Peso Muerto, `isq_02` Peso muerto B-stance, `hiperextensiones` Hiperextensiones, `landmine-rdl` Landmine RDL) y el remo inclinado sin apoyo `esp_02` Remo con barra. No lo llevan Remo polea baja, Remo con Mancuerna (una mano apoyada), Remo en prono (pecho apoyado) ni los jalones. Nunca van dos seguidos en una rutina generada ni en el mismo par del registro.
+- **Campo `cargaLumbar`** (opcional, por defecto false): `true` solo en `cua_01` Sentadilla Libre e `isq_01` Peso muerto convencional. El generador y ✨ Sugerencia los sacan si el plan tiene `evitar.espalda` ("Peso en la espalda baja").
+- **Campo `cargaEspaldaBaja`** (opcional, por defecto false): carga sostenida sobre la espalda baja. Lo llevan todas las bisagras (`glut_03` Kettlebell swing, `isq_01` Peso muerto convencional, `isq_02` Peso muerto B-stance, `hiperextensiones` Hiperextensiones, `landmine-rdl` Landmine RDL) y el remo inclinado sin apoyo `esp_02` Remo con barra. No lo llevan Remo polea baja, Remo con Mancuerna (una mano apoyada), Remo en prono (pecho apoyado) ni los jalones. Nunca van dos seguidos en una rutina generada ni en el mismo par del registro.
 - **Pliometría** (`tipo: 'pliometria'`, nivel B, `pattern: 'salto'`, runner, conservan su músculo y cuentan en la recuperación): `pli_01` Pogos (saltos de tobillo) · Gemelos · secs; `pli_02` Saltos en sentadilla · Cuádriceps; `pli_03` Saltos al cajón · Cuádriceps · Cajón; `pli_04` Skater (salto lateral a una pierna) · Glúteos · unilateral; `pli_05` Zancadas con salto · Cuádriceps · unilateral; `pli_06` Bounds (zancadas saltadas largas) · Glúteos; `pli_07` Skipping · Gemelos · secs. Todos Sin equipamiento salvo `pli_03`.
 - **Movilidad** (`tipo: 'movilidad'`, músculo "Movilidad", nivel C, secs, Sin equipamiento, `pattern: 'movilidad'`): `mov_01` 90/90 de cadera · `mov_02` Estiramiento de flexor de cadera en rodilla · `mov_03` Movilidad de tobillo en pared · `mov_04` Rotación torácica en cuadrupedia · `mov_05` Gato-vaca · `mov_06` Paloma · `mov_07` Estiramiento de isquios · `mov_08` Estiramiento de cuádriceps de pie · `mov_09` Estiramiento de gemelo y sóleo en pared · `mov_10` Apertura de pecho en pared · `mov_11` Estiramiento de hombro cruzado. Todos menos Gato-vaca son unilaterales y llevan "(por lado)" en el nombre.
 - **Corredores** (`runner: true`, 18): nuevos `gem_05` Elevación de talones a una pierna y `gem_06` Elevación de tibial anterior (fuerza, Gemelos, nivel C, pattern gemelos); además `isq_08`, `adu_01`, `glut_04`, `glut_05`, `glut_02`, `isq_02`, `gem_02`, `gem_03`, `cor_06` y los 7 de pliometría.
@@ -359,12 +367,14 @@ Lo que se va a reutilizar en el plan semanal, sacado del motor de carrera y sin 
 - **"Movilidad" no es un músculo entrenado**: no va a `muscleGroups` del workout ni cuenta para recuperación, punto "entrenado recientemente", músculos de la semana o días sin entrenar (`isTrainedMuscle`).
 - **Biblioteca**: filtro por tipo Todos / Fuerza / Pliometría / Movilidad / Corredores (`matchesTipoFilter`).
 - **20 por tiempo** (`unit: 'secs'`): `cua_07`, `adu_01`, `obl_03`, `cor_01`, `cor_04`, `cor_05`, `cor_06`, `pli_01`, `pli_07` y los 11 de movilidad.
+- **Clasificación ampliada (Fase 2, cerrada)**: músculos principales, secundarios y estabilizadores, patrón anatómico, familia, columna, equipo y fuentes, en `data/exerciseMetadata.js`. No la usa ninguna regla ni pantalla. Informes en `docs/biblioteca/` (se generan con `node scripts/generar-biblioteca.mjs`). Detalle: LOGICA_TECNICA.md, sección 35.
+- **Nombres anteriores** (`EXERCISE_NOMBRES_ANTERIORES`): 10 ejercicios renombrados con el mismo id. El nombre viejo se reconoce en el historial, en los `alt` y en los buscadores; Firestore no se reescribe. Tabla en LOGICA_TECNICA.md, sección 35.
 - **Alias** (`EXERCISE_ALIASES`): `glut_11`→`glut_02`, `glut_12`→`glut_05`, `hom_07`→`hom_03`, `bic_05`→`bic_02`, `isq_07`→`isq_06`, `hom_04`→`esp_07`. El historial guarda el id viejo; se traduce al leer (`utils/exerciseAliases.js` en WorkoutsContext, db.js y WorkoutDraftContext).
 - **Decisiones de producto (no marcar como deuda ni como duplicados)**:
   - `abd_04` "Hip Abduction de pie con banda" y `glut_08` "Abducción con banda" son ejercicios distintos. No se fusionan.
-  - `abd_02` "Abducción piernas tobilleras" y `glut_patada_lateral` "Patada lateral con tobillera" son ejercicios distintos. No se fusionan.
+  - `abd_02` "Apertura y cierre de piernas con tobilleras" (boca arriba, aductores) y `glut_patada_lateral` "Patada lateral con tobillera (de pie o de costado)" (abductores) son ejercicios distintos. No se fusionan.
   - Los ids no se renombran porque están guardados en los workouts. Incluye los ids cuyo prefijo no coincide con el músculo (`isq_03` en Glúteos; `glut_08`, `glut_09`, `glut_patada_lateral` y `glut_abd_pausa` en Abductores; `obl_04` en Core & Estabilidad) y los que están fuera del esquema `xxx_NN` (`glut_reverse_frog`, `glut_patada_lateral`, `glut_abd_pausa`, `hiperextensiones`, `landmine-rdl`, `cruces-polea`, `plancha-arrastre-mancuerna`).
-  - "Reverse Frog" (`glut_reverse_frog`) y "Abducción con pausa" (`glut_abd_pausa`) siguen en el catálogo. Ya no se borran los ejercicios propios con esos nombres.
+  - `glut_reverse_frog` (antes "Reverse Frog") y `glut_abd_pausa` (antes "Abducción con pausa") siguen en el catálogo. Ya no se borran los ejercicios propios con esos nombres.
 - `exDisplayName(e)` (FuerzaFlow, BibliotecaTab) agrega la zona: "Crunch (Superior)".
 - Los ejercicios propios (`customExercises`) no tienen `pattern` ni `tipo` (cuentan como fuerza): el generador no los usa. Su músculo se elige entre `STRENGTH_MUSCLE_GROUPS`.
 
@@ -389,7 +399,7 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 - Principal (nivel A/B) por historial de 56 días; accesorios al azar al regenerar.
 - Reglas duras (`hardRulesOk`): nunca repite `pattern` consecutivo, nunca dos con `cargaEspaldaBaja` seguidos y nunca dos unilaterales de tren inferior seguidos; compuestos antes que aislados; core al final.
 - Desempate (regla blanda, solo a igual prioridad): preferir el mismo equipamiento que el ejercicio anterior (`sameEquip`), para no cambiar de lugar en el gimnasio.
-- **Filtro de espalda**: `GeneradorTab` y el generador y ✨ Sugerencia de `FuerzaFlow` leen el plan guardado (`usePlan` + `normalizeRespuestas`) y, con `evitar.espalda`, pasan `evitarEspalda: true`: se excluyen los `cargaLumbar` (Sentadilla Libre y Peso Muerto). La lista `never` se respeta como antes (la pasan la rutina de regreso y la sugerencia diaria; estas pantallas no la pasan).
+- **Filtro de espalda**: `GeneradorTab` y el generador y ✨ Sugerencia de `FuerzaFlow` leen el plan guardado (`usePlan` + `normalizeRespuestas`) y, con `evitar.espalda`, pasan `evitarEspalda: true`: se excluyen los `cargaLumbar` (Sentadilla Libre y Peso muerto convencional). La lista `never` se respeta como antes (la pasan la rutina de regreso y la sugerencia diaria; estas pantallas no la pasan).
 - Reparto de `count` por bloque: `floor(count/bloques)` + resto a los primeros.
 - Grupos (`MUSCLE_BLOCKS`): Piernas · Tracción · Empuje · Brazos, plantillas de 6 huecos por patrón.
 - Cantidad 3–6 sin grupos, 3–8 con grupos; por defecto 4.

@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit 2a1a02d
+Última actualización: 2026-12-18 · commit f95f805
 
 # Contexto técnico — My Workout
 
@@ -42,7 +42,7 @@ src/
       FuerzaFlow.jsx           # Sesión de fuerza (modos, ExerciseCard, InlineRestTimer, generador inline, ✨ Sugerencia)
       CardioFlow.jsx           # Actividad, tiempo h:m:s, distancia; ritmo o velocidad calculados
       ClaseFlow.jsx            # Tipo de clase y duración opcional
-      FatigueInput.jsx         # Cansancio general 1-10, opcional
+      FatigueInput.jsx         # Cansancio general 1-10, opcional (cardio y clase; en fuerza, RpeInput)
       RpeInput.jsx             # Esfuerzo de la sesión 1-10 (cardio y clase), opcional
       WorkoutSummary.jsx       # Pantalla de celebración post-guardado (se cierra sola a los 8 s)
     rutinas/
@@ -105,7 +105,8 @@ src/
     clases.js                  # CLASES (registro de clase y actividades fijas del plan)
 
   utils/
-    progression.js             # REP_RANGES, getProgressionAdvice (aproximación, escalera, doble progresión), opciones + peso / + reps, Epley, bono por salto
+    progression.js             # REP_RANGES, getProgressionAdvice (aproximación, escalera, doble progresión, freno por esfuerzo), opciones + peso / + reps, Epley, bono por salto
+    listosParaSubir.js         # Ejercicios de la semana del plan con "+ peso" disponible (Mi semana, tarjeta Hoy)
     weights.js                 # STANDARD_WEIGHTS, getNextWeight, floorWeight, applyDeloadMultiplier
     progressSet.js             # Serie de progreso (serie verde), precarga tal cual, "+ Serie", limpieza al guardar
     routineGenerator.js        # generateRoutine / generateRoutineDetailed / routineNotices, MUSCLE_BLOCKS
@@ -199,7 +200,7 @@ Los cardios viejos sin `durationSeconds`/`paceSecondsPerKm` se leen con `getEffe
 
 **Tipo de salida (`runType`)**: opcional, solo si `activity === 'Running'`. Etiquetas: Rodaje suave, Salida larga, Regenerativo, Tempo / umbral, Intervalos, Ritmo de carrera, Carrera / competencia. En otra actividad no se muestra y se guarda `null`.
 
-**Esfuerzo de la sesión (`rpe`)**: opcional, 1-10 o `null`, en cardio y clase (no en fuerza). Guía: 1-2 Muy fácil · 3-4 Fácil (frases completas) · 5-7 Moderado a exigente (frases cortas) · 8-9 Muy duro (palabras sueltas) · 10 Máximo. Es distinto de `fatigue` ("Cansancio general", cómo llegaste, se pide en el paso final): `rpe` mide lo exigente que fue la sesión y se pide en el paso de detalle. Los dos datos son para el plan de entrenamiento; hoy solo se muestran (Historial, detalle del día en Inicio, resumen post-guardado). Los workouts viejos no tienen `runType` ni `rpe`: se leen como `null` (`readRunType`, `readRpe`), sin migración.
+**Esfuerzo de la sesión (`rpe`)**: opcional, 1-10 o `null`, en fuerza, cardio y clase. En fuerza reemplaza al "Cansancio general" desde el 2026-12-18 (mismo `RpeInput` y textos que cardio, en el paso final); cardio y clase siguen pidiendo también el cansancio general. Guía: 1-2 Muy fácil · 3-4 Fácil (frases completas) · 5-7 Moderado a exigente (frases cortas) · 8-9 Muy duro (palabras sueltas) · 10 Máximo. Es distinto de `fatigue` ("Cansancio general", cómo llegaste, se pide en el paso final): `rpe` mide lo exigente que fue la sesión y se pide en el paso de detalle. Donde se calcula algo con el esfuerzo (estado de descarga, promedios de Progreso, resumen semanal, freno de la progresión) se usa `rpe` y, si no hay, `fatigue` (`readEsfuerzo` / `esfuerzoDe`): los entrenamientos de fuerza viejos, con `fatigue`, se siguen leyendo. Los workouts viejos no tienen `runType` ni `rpe`: se leen como `null` (`readRunType`, `readRpe`), sin migración.
 
 ### Workout de Clase
 ```js
@@ -403,7 +404,7 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 
 1. **Tipo**: Fuerza / Cardio / Clase.
 2. **Detalle**: FuerzaFlow / CardioFlow / ClaseFlow.
-3. **Sensación**: cansancio general 1-10 opcional, nota y (solo fuerza) "Duración (min)" precargada del cronómetro (si marcó 5 min–4 h y la fecha es hoy).
+3. **Sensación**: en fuerza, esfuerzo de la sesión 1-10 (`rpe`); en cardio y clase, cansancio general 1-10; los dos opcionales. Nota y (solo fuerza) "Duración (min)" precargada del cronómetro (si marcó 5 min–4 h y la fecha es hoy).
 
 - **Al guardar**: `saveWorkout` con ID fijo (tope 8 s; si no confirma, queda en la cola offline con el mismo ID). Después muestra `WorkoutSummary` (en fuerza, con el nombre de `nombreSesion` arriba de ejercicios y series).
 - **Entrenamiento en curso**: `workout_in_progress_{uid}` + `data/workoutInProgress` (debounce 5 s). Al reabrir, Inicio ofrece continuar si tiene contenido real y menos de 7 días.
@@ -414,6 +415,9 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 - **Modos**: pre-armada (builtin o propia), libre (elige músculos; `intercalateExercises` alterna inferior/superior, core al final) y generador inline.
 - **`buildEntry(ex)`**: arma `{ exerciseId, name, muscle, originalMuscle, unit, sets }` con la última sesión real de ese ejercicio. Sin historial: 3 series de 10 reps (A/B) o 12 (C/D), o 30 s si es por tiempo.
 - **Precarga = última sesión real tal cual** (mismas series, pesos y reps). Las sesiones viejas con series `isExtra` se precargan completas; la marca se ignora.
+- **Freno por esfuerzo**: si la última sesión de fuerza (cualquier ejercicio) tuvo esfuerzo 9 o 10 (`rpe`; en las viejas, `fatigue`), ningún ejercicio ofrece "+ peso": solo "+ reps" (o nada si no aplica), con el texto "Tu última sesión fue muy exigente: hoy sumá repeticiones".
+- **Series que bajan de peso** (sin orden, p. ej. 25·23·21): "+ peso" sube la última serie al menos hasta el peso de la serie anterior (21 → 23), nunca por debajo.
+- **Listos para subir**: en Mi semana, al lado de cada ejercicio de la rutina con "+ peso" disponible, "Podés subir a X kg"; en la tarjeta Hoy (gimnasio o pendiente), "Hoy podés subir peso en N ejercicios". Mismo cálculo que la serie verde (`listosParaSubir`), se hace al mostrar (no se guarda en el plan); no aparece después de un parate largo (baja de pesos) ni con el freno.
 - **Serie de progreso** (serie verde): cuando corresponde progresar, la sugerencia se aplica sobre UNA serie que ya existe, la que indica `getProgressionAdvice` (`setIndex`); nunca se agrega una fila.
   - Las series de aproximación (las del principio con peso ≤ 80 % del más alto) no cuentan ni reciben sugerencia.
   - Series de trabajo con el mismo peso: doble progresión (2 sesiones con el promedio en el techo + bono por salto; 1 en modo regreso) → la última serie.
@@ -579,6 +583,6 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 - **Series y reps por objetivo**: no existen (`OBJETIVO_PARAMS` se borró el 17/12; el descanso depende del ejercicio).
 - **Favoritos**: no hay UI para marcarlos. La lista `never` se edita solo desde el cuestionario del plan ("Ejercicios que no hacés").
 - **`settings.restTimerSeconds`**: se edita en Configuración pero el timer usa el objetivo.
-- **Esfuerzo por ejercicio**: en fuerza solo existe el cansancio general de la sesión. Cardio y clase tienen además el esfuerzo de la sesión (`rpe`), que todavía no usa ningún cálculo.
+- **Esfuerzo por ejercicio**: en fuerza solo existe el esfuerzo de la sesión (`rpe`), no por ejercicio.
 - **Técnica de carrera** (drills de running): no hay ejercicios ni categoría.
 - **Plan con pliometría, movilidad y corredores**: los ejercicios existen (ver Biblioteca), pero solo se registran a mano.

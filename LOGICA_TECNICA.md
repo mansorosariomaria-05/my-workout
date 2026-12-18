@@ -1,4 +1,4 @@
-Última actualización: 2026-12-17 · commit 2a1a02d
+Última actualización: 2026-12-18 · commit f95f805
 
 # Lógica Técnica — My Workout
 
@@ -267,8 +267,11 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
      - Con peso y promedio ≥ 60 s (`SECS_WEIGHT_TARGET`) en las 2 últimas sesiones al mismo peso: `'weight_secs'`, siguiente peso y `resetSecs: 30` (`SECS_RESET`).
      - Sin peso, nunca sugiere subir peso.
      - Con una sola sesión ya sugiere +5 s; si la última tuvo 0 s, no sugiere nada.
+  6. **Series sin orden** (`'mixed'`, p. ej. 25·23·21): en `progressOptionsForSet`, "+ peso" sube la serie al menos hasta el peso de la serie de trabajo anterior (21 → 23, aunque `getNextWeight(21)` dé menos), con reps por Epley entre `repsMin` y las de la serie. Nunca por debajo de la anterior.
+  7. **Freno por esfuerzo**: noveno parámetro `opciones = { ultimoEsfuerzo }`, con `esfuerzoUltimaFuerza(workouts, today)` (la última sesión de fuerza real hasta hoy, cualquier ejercicio: `readEsfuerzo` = `rpe` y, si no hay, `fatigue`). Si es ≥ 9 (`FRENO_ESFUERZO`, `hayFreno`): sin "+ peso" (`options.weight = null`, `defaultKey` 'reps' o null), `suggestType` 'weight' → 'reps' y 'weight_secs' → 'secs' (`addSecs: 5`), sin `newWeight`; `freno: true` y `frenado: true` si había "+ peso" para ofrecer. `progressOptionsForSet` respeta `advice.freno` (la serie verde del registro tampoco ofrece "+ peso"). `ExerciseCard` muestra `TEXTO_FRENO` ("Tu última sesión fue muy exigente: hoy sumá repeticiones") cuando `frenado`. Con 8 o sin dato no frena. FuerzaFlow calcula `ultimoEsfuerzo` una vez por render.
   - Expone `hasHistory`, `suggest`, `suggestType`, `pattern`, `workingStart`, `newWeight`, `effectiveThreshold`, `jumpBonus`, `nextWeight`, `repsMin`, `repsThreshold`, `ladderWeight`, `returnActive`, `preGapLevel`, `useReturnRule`, y además **`setIndex`** (a qué serie de la precarga se aplica; null si no hay opción válida) y **`options`** (`{ weight, reps, defaultKey }`, los valores de cada opción).
-  - Tests: `utils/progression.test.js` (aproximación, escalera, doble progresión, bono, regreso, peso corporal, segundos, "+ Serie" y la regla de no bajar el peso), `utils/progressSet.test.js` y `components/registro/FuerzaFlow.test.js` (serie verde sin filas nuevas).
+  - **Listos para subir** (`utils/listosParaSubir.js`, `listosParaSubir({ ids, workouts, today, profile })` → `{ [exerciseId]: kg }`): para cada id, `getProgressionAdvice` con las últimas 5 sesiones hasta hoy, los pesos aprendidos, el modo regreso (`getReturnState` + `profile.inactividad`) y el freno; entra si `suggest` y `suggestType` es 'weight' / 'weight_secs' con `options.weight`, con ese peso. Vacío si `bajaPorParate` está activa. Se calcula al mostrar: Mi semana (ids de los días de gimnasio de la semana guardada → `SemanaLista subir`, "Podés subir a X kg" al lado del ejercicio, no en un día hecho) y `estadoHoy({ ..., profile })` (`subirPeso` en 'gimnasio' y 'pendiente' → `HoyCard`: `textoSubirHoy(n)` = "Hoy podés subir peso en N ejercicios"). No se guarda en `data/plan`: depende del historial.
+  - Tests: `utils/esfuerzoFuerza.test.js` (esfuerzo en fuerza, fatigue vieja, freno con 9 y 10 y sin freno con 8, 25·23·21, listos para subir), `utils/progression.test.js` (aproximación, escalera, doble progresión, bono, regreso, peso corporal, segundos, "+ Serie" y la regla de no bajar el peso), `utils/progressSet.test.js` y `components/registro/FuerzaFlow.test.js` (serie verde sin filas nuevas).
 
 ---
 
@@ -381,9 +384,9 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
   | `competencia` | Carrera / competencia |
 
   Al guardar, `runTypeToSave(detail.runType, detail.activity)`: si la actividad no es Running (aunque el borrador haya quedado con un valor), `null`.
-- **Esfuerzo de la sesión** (`rpe`, cardio y clase, opcional): `RpeInput` en el paso de detalle, mismo estilo que `FatigueInput` (botones 1–10, "Sin marcar", "Quitar marca"). Guía según el valor (`rpeGuide`): 1-2 Muy fácil · 3-4 Fácil: podés hablar en frases completas · 5-7 Moderado a exigente: hablás con frases cortas · 8-9 Muy duro: solo palabras sueltas · 10 Máximo. Al guardar, `rpeToSave` (entero 1–10 o `null`). Fuerza no lo tiene.
-- **`rpe` y `fatigue` son datos distintos**: `fatigue` ("Cansancio general", `FatigueInput`, paso final, en los tres tipos) es cómo llegó la persona; `rpe` es lo exigente que fue la sesión. `fatigue` no cambió.
-- **Guardado**: `sessionExtrasToSave(type, detail)` → cardio `{ runType, rpe }`, clase `{ rpe }`, fuerza `{}`. Los dos viven en `detail`, así que el borrador en curso (`WorkoutDraftContext`) los guarda y restaura con el resto del detalle.
+- **Esfuerzo de la sesión** (`rpe`, opcional): en cardio y clase, `RpeInput` en el paso de detalle; en fuerza, en el paso final en lugar de `FatigueInput` (`detail.rpe`, así viaja en el borrador). Mismo componente y textos, mismo estilo que `FatigueInput` (botones 1–10, "Sin marcar", "Quitar marca"). Guía según el valor (`rpeGuide`): 1-2 Muy fácil · 3-4 Fácil: podés hablar en frases completas · 5-7 Moderado a exigente: hablás con frases cortas · 8-9 Muy duro: solo palabras sueltas · 10 Máximo. Al guardar, `rpeToSave` (entero 1–10 o `null`).
+- **`rpe` y `fatigue`**: `fatigue` ("Cansancio general", `FatigueInput`, paso final) se sigue pidiendo en cardio y clase; en fuerza ya no (se guarda `null`, salvo un borrador viejo que lo traiga). Para los cálculos, `readEsfuerzo(w)` (optionalFields) / `esfuerzoDe(w)` (progressStats) = `rpe` y, si no hay, `fatigue`: así los workouts viejos se siguen leyendo. Lo usan `getFatigueStatus`, el esfuerzo de `progressView` (promedios, informe del mes), el resumen semanal del Inicio ("Esfuerzo promedio"), `getLastFatigueForExercise` y el freno de la progresión. Los textos de Configuración e Inicio dicen "esfuerzo" en lugar de "cansancio".
+- **Guardado**: `sessionExtrasToSave(type, detail)` → cardio `{ runType, rpe }`, clase y fuerza `{ rpe }`. Los dos viven en `detail`, así que el borrador en curso (`WorkoutDraftContext`) los guarda y restaura con el resto del detalle.
 - **Lectura**: `readRunType(w)` y `readRpe(w)` devuelven `null` en workouts viejos o con valores inválidos. Se muestran solo si existen: Historial (`MonthCalendar`), detalle del día en Inicio (`WeekCalendar`) y resumen post-guardado (`WorkoutSummary`): el tipo de salida junto al cardio y "Esfuerzo N/10". No hay edición de workouts guardados (sección 23).
 - **Clase**: `CLASES` = Strong, HIIT, Funcional, Hyrox, Crossfit, u "otra" con texto libre. `duracion` en minutos o `null`.
 - **Helpers**:
@@ -590,7 +593,7 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
   - Volumen por sesión comparado contra el período anterior.
 - **Cardio**: carreras válidas (sección 19). Ritmo comparado solo con ≥ 3 carreras de ritmo válido por lado.
 - **Bienestar** (`computeBodySummary`):
-  - Promedio de `fatigue` con ≥ 3 registros (`BODY_MIN_RECORDS`).
+  - Promedio del esfuerzo (`esfuerzoDe`: `rpe` y, si no hay, `fatigue`) con ≥ 3 registros (`BODY_MIN_RECORDS`).
   - Niveles: < 5 Liviano, 5 a < 7 Moderado, ≥ 7 Alto.
   - Tendencia contra el período anterior.
   - "Podría ser buen momento para una semana más liviana" solo si es Alto, `getFatigueStatus().high` y no hay descarga activa.
@@ -710,7 +713,7 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 - **Series y reps por objetivo**: no existen (`OBJETIVO_PARAMS` se borró el 17/12).
 - **UI para favoritos**: no existe. La lista "never" se edita solo desde el cuestionario del plan.
 - **`settings.restTimerSeconds` como descanso por defecto**: se edita pero no se usa.
-- **Esfuerzo por ejercicio** en fuerza: solo hay un cansancio general por sesión.
+- **Esfuerzo por ejercicio** en fuerza: solo hay un esfuerzo (`rpe`) por sesión.
 - **Uso de `runType` y `rpe`**: se guardan y se muestran, pero ningún cálculo los lee todavía (quedan para el plan).
 - **Ejercicios propios en el generador**: no tienen `pattern`.
 - **Editar un workout ya guardado**: no existe; solo se retoma el borrador en curso.

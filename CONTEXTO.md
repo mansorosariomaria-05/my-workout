@@ -1,4 +1,4 @@
-Última actualización: 2026-12-18 · commit 5bd41f9
+Última actualización: 2026-12-18 · commit 859d059
 
 # Contexto técnico — My Workout
 
@@ -133,6 +133,7 @@ src/
     weekPlan/musculos.js       # Modelo muscular: ZONAS (prioridades del cuestionario), mayores/menores, abajo/arriba, patrón de piernas, tracción/empuje, resumen de una sesión
     weekPlan/auditor.js        # auditarSemana: reglas del entrenador (duras H1–H8, blandas S1–S4) sobre una semana planificada y hecha (con el domingo anterior para los días seguidos). Solo informa; todavía no lo usa ninguna pantalla ni el armado
     weekPlan/focos.js          # Focos de la semana (A, B, C, D, S1, S2, FA, FB) y asignarFocos: qué trabaja cada día de gimnasio, sin violaciones duras. Todavía no está conectado a la app
+    weekPlan/ejerciciosFoco.js # elegirEjerciciosFoco / elegirEjerciciosSemana: ejercicios de cada foco (huecos, minutos, tracción ≥ empuje, pares) fijos por bloque de 6 semanas, auditados. Todavía no está conectado a la app
     weekPlan/semana.js         # armarSemana: la semana del plan (días, fechas y sesiones de gimnasio) desde las respuestas
     weekPlan/semanasPlan.js    # Semanas guardadas (lógica pura): armado, rehacer desde hoy, ediciones, hechos, versión corta, interruptor Con máquinas
     weekPlan/rutinas.js        # armarRutinaPlan: ejercicios de cada sesión de gimnasio del plan (plantillas, principales por bloque de 6 semanas, accesorios que rotan)

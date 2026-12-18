@@ -1,4 +1,4 @@
-Última actualización: 2026-12-18 · commit 5bd41f9
+Última actualización: 2026-12-18 · commit 859d059
 
 # Lógica Técnica — My Workout
 
@@ -37,6 +37,7 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
 30. Mi semana: semanas guardadas, armado automático y sesiones del plan
 31. Reglas del entrenador y auditor
 32. Focos de la semana
+33. Ejercicios del bloque
 
 ---
 
@@ -1160,10 +1161,10 @@ Desde el 17/12 es la tarjeta "Hoy" (sección 15); PlanCard y `progresoSemana` se
 | D · Liviano | Abductores, gemelos y core (sin piernas pesadas); arriba brazos + hombros | Abductores y Brazos |
 | S1 · Solo arriba | Espalda + pecho + core (`soloArriba`) | Espalda y Pecho |
 | S2 · Solo arriba | Hombros + brazos + espalda + core (`soloArriba`) | Hombros y Brazos |
-| FA · Cuerpo completo | Cadera pesado + tracción | `nombreSesion` de sus ejercicios |
-| FB · Cuerpo completo | Rodilla pesado + un empuje + una tracción (+ elevaciones laterales) | `nombreSesion` de sus ejercicios |
+| FA · Cuerpo completo | Cadera pesado + rodilla liviano; arriba tracción + press de hombros | `nombreSesion` de sus ejercicios |
+| FB · Cuerpo completo | Rodilla pesado + cadera liviano; arriba pecho + tracción vertical | `nombreSesion` de sus ejercicios |
 
-Cada foco tiene `composiciones`: ejercicios representativos (3 series cada uno) con los que el auditor evalúa una sesión planificada antes de que exista la rutina real. D y S1 tienen una segunda composición para cuando aparecen dos veces (reemplazos). Las primeras composiciones no comparten ejercicios entre focos que pueden caer en la misma semana; la segunda D y los extras los cuida H8 (una combinación que repite se descarta). FB lleva un solo empuje (pecho) y hombros con elevaciones laterales: con press de hombros rompía H6 (tracción ≥ empuje) y sin hombros, H4 en semanas de 2 días.
+Cada foco tiene `composiciones`: ejercicios representativos (3 series cada uno) con los que el auditor evalúa una sesión planificada antes de que exista la rutina real. D y S1 tienen una segunda composición para cuando aparecen dos veces (reemplazos). Las primeras composiciones no comparten ejercicios entre focos que pueden caer en la misma semana; la segunda D y los extras los cuida H8 (una combinación que repite se descarta). FA lleva el press de hombros y FB el pecho (un empuje y una tracción cada uno): así cumplen H4 en semanas de 2 días, H6 (tracción ≥ empuje) y H2 si van seguidos; son las composiciones que arma `elegirEjerciciosFoco` (sección 33).
 
 ### Cuántos y cuáles (`focosDeLaSemana(total, semanaNumero)`)
 
@@ -1196,3 +1197,70 @@ Con 3 días los tres focos son pesados, así que no siempre se puede evitar pier
 ### Tests (criterio de aceptación)
 
 Todas las combinaciones de 1 a 6 días de gimnasio, con y sin running_largo en cada día libre, empezando el lunes (con y sin un domingo anterior de cadera pesada, y con una sesión libre de Hip Thrust y Remo el lunes) y empezando el jueves (con y sin esa sesión libre el miércoles), con prioridades `[]`, `['gluteos']`, `['gluteos','piernas']`, `['espalda','brazos']` y `['hombros','pecho']` → 0 violaciones duras (1468 semanas por prioridad). Además: cantidades, nombres, composiciones, lo hecho descuenta, el otro cuerpo completo, reemplazo, descanso sugerido y el auditor con el domingo anterior.
+
+## 33. Ejercicios del bloque
+
+`utils/weekPlan/ejerciciosFoco.js`, funciones puras. **Todavía no está conectado a la app** (el plan sigue con `armarRutinaPlan`, sección 28). Reusa de `rutinas.js` `sinMejora` y `SEMANAS_BLOQUE`; de `routineGenerator.js` `isBasicEquip`, `excludedIds` y `historyScore`; de `superseries.js` `parCompatible`; `nombreSesion`; y de `focos.js` / `musculos.js` / `auditor.js` los focos, el resumen y el auditor. `pickForWeek` ya no se usa acá: dentro de un bloque no hay rotación semanal. Tests: `utils/weekPlan/ejerciciosFoco.test.js`.
+
+### `elegirEjerciciosFoco({ foco, extras, extrasIds, principal, variante, minutos, prioridades, evitarEspalda, neverIds, conMaquinas, semanaConRunning, workouts, bloque, lunes, usadosEnLaSemana })`
+
+Devuelve `{ foco, clave, ids, series: { [id]: n }, principales, nombre, pares: [[id, id]], huecos: { [hueco]: id }, bloque, avisos }`. `extrasIds` (de `asignarFocos`) es la pista del músculo del extra que ya se auditó; `prioridades`, para las series; `lunes`, para el estancamiento; `variante`, para el foco repetido en la semana.
+
+**Estructura (`HUECOS_FOCO`)**: 3 de abajo (`ab1` principal pesado primero, patrones distintos) + 2 de arriba (`ar1` principal compuesto primero) + 1 complemento (`co1`).
+
+| Foco | Abajo | Arriba |
+|---|---|---|
+| A | empuje de cadera pesado (glúteos) · curl o extensión de cadera · abducción/aducción | pecho (principal) · remo |
+| B | sentadilla o zancada pesada (cuádriceps) · el otro patrón de rodilla · aducción/abducción/extensión de rodilla | press de hombros (principal) · tracción vertical |
+| C | bisagra o curl pesado (isquios) · empuje o extensión de cadera (glúteos) · curl/abducción/aducción | remo (principal) · bíceps o tríceps |
+| D | abducción · gemelos · core | hombros (laterales o vuelo posterior) · bíceps o tríceps |
+| FA | cadera pesada · rodilla liviana (o curl si faltan isquios) · curl/abducción/aducción | remo (principal) · press de hombros |
+| FB | rodilla pesada · cadera liviana · abducción/aducción/gemelos | pecho (principal) · tracción vertical |
+| S1 | — | tracción vertical · pecho · face pull · core… |
+| S2 | — | press de hombros · remo · bíceps · tríceps · laterales · core… |
+
+- **Lo que admite cada foco** (`admitidosFoco`) sale de su composición en `focos.js`: los mismos patrones pesados, los mismos músculos principales de arriba, el mismo tipo de tracción (uno solo por día) y carga en la espalda baja solo en C. Así la sesión real cumple, en días seguidos (H1, H2, H7) y en la tracción por día (H6), lo mismo que auditó `asignarFocos`. Por eso FA y FB cambiaron de composición: FA = cadera pesada + rodilla liviana + remo + press de hombros; FB = rodilla pesada + cadera liviana + pecho + tracción vertical (FA lleva los hombros de la semana y FB el pecho).
+- **Complemento**: el menor con menos series en la semana (de `usadosEnLaSemana`) que no esté ya en la sesión; Gemelos primero si la semana tiene running y todavía no van 2 veces. Bíceps y Tríceps solo en los focos que los tienen (C, D, S2).
+- **Extras de prioridad**: un ejercicio de la zona reemplaza al complemento; si no hay, a un accesorio (primero de arriba y de músculos menores, después de mayores). El reemplazo tiene que dejar abajo y arriba, tracción si el foco la lleva y tracción ≥ empuje. Si la zona ya está en la sesión, no se toca. Si en el reintento de la semana todo lo cambiable está protegido, se suma como un ejercicio más (aviso).
+- **Saltos**: 1 de pliometría al inicio de B y FB con running; ocupa un lugar.
+
+**Minutos** (`EJERCICIOS_FOCO`, `huecosSesion`): 30 → 4 (2 + 2) · 45 → 5 (3 + 2) · 60 → 6 · 75 → 6 · 90 → 7 (segundo complemento), 3 series cada uno. Con 75 y 90, 4 series en el principal de abajo y en los de zonas prioritarias. Se recorta en este orden: abajo 1, arriba 1, arriba 2, abajo 2, abajo 3, complementos (la tracción no se pierde con los saltos). `EJERCICIOS_POR_MINUTOS` (75 → 7, 90 → 8) sigue igual para `armarRutinaPlan`.
+
+**Tracción ≥ empuje** en cada sesión con empuje: los focos sin tracción (D) no llevan empuje (ni fondos); en los huecos de tríceps los fondos van últimos; si un empuje tiene 4 series, la tracción sube a 4. Si aun así no alcanza, aviso.
+
+**Espalda baja**: carga en la espalda baja solo en los ejercicios de abajo de C (la bisagra); ningún remo con `cargaEspaldaBaja`. `evitarEspalda` saca los de `cargaLumbar` y `neverIds` los de la lista "nunca".
+
+**Equipo**: principales, saltos y accesorios, solo básico; con `conMaquinas`, los accesorios primero de máquina (como `armarRutinaPlan`). **Tracción: básico primero y, si no alcanza, cualquiera** (polea, barra de dominadas): el catálogo tiene solo dos tracciones básicas (Remo con Mancuerna y Remo en prono, horizontales) y ninguna vertical, y sin esto no se pueden cumplir a la vez H2 (espalda alternando), H6 (tracción casi todos los días) y H8 (sin repetir) con 4 a 6 días.
+
+**Orden**: principales por nivel (A, B…), historial y id; accesorios por menos series del músculo en la semana, historial, nivel (B, C, A, D) e id. Los accesorios de abajo prefieren los livianos (los pesados quedan libres para cambiar un principal).
+
+**Pares (superseries)**: abajo 1 ↔ arriba 1 · abajo 2 ↔ arriba 2 · abajo 3 ↔ complemento (en S1/S2, de a dos); saltos sueltos al principio. `parPlanOk(a, b)` = `parCompatible` (registro: inferior + superior o empuje + tracción, sin el mismo patrón, nunca dos con `cargaEspaldaBaja`) y nunca una pierna unilateral (zancadas, búlgaras, step-ups) con un ejercicio de pie que pida mucha estabilidad de tronco (`PIDEN_ESTABILIDAD`: press de hombros unilateral, y los remos inclinados con `cargaEspaldaBaja`). Al elegir un accesorio se prefieren los que forman par con su compañero; si el par no es compatible se cruza (abajo 1 ↔ arriba 2, abajo 2 ↔ arriba 1) y si tampoco, quedan sueltos. `ids` va en ese orden: saltos, pares, sueltos. El registro arma los pares por posición (1 + 2, 3 + 4…): con saltos al principio, al conectar habrá que pasarle los pares (`pares`).
+
+**Principal 'A' / 'B'**: es parte de la clave del bloque (`claveFoco`: `'A·A'`, `'C·B'`). A (empuje de cadera) y C (bisagra o curl) ya tienen principales distintos; un foco que se repite en la semana no repite ejercicios (`usadosEnLaSemana`).
+
+### Bloque de 6 semanas
+
+`bloque = { numero, inicio (lunes), ejercicios: { [clave]: { ids, huecos, series, principales, desde } }, anterior }`. `bloqueDeLaSemana(bloque, lunes)` abre uno nuevo cada 6 semanas desde `inicio` (semana 7 del plan), con `ejercicios: {}` y `anterior` = los del bloque que termina.
+
+- Dentro del bloque, cada foco lleva **siempre los mismos ejercicios**: se arman la primera vez y se guardan (también lo que pusieron los extras). Si el foco cambia de letra de principal, se reusa el guardado del mismo foco si no choca con la semana.
+- Excepciones: un principal estancado (`sinMejora` desde que se eligió, `desde`) cambia por otro en cualquier semana (aviso; si no hay otro libre, sigue); un ejercicio que deja de pasar los filtros (nunca, `evitarEspalda`) se reemplaza.
+- Bloque nuevo: los principales siguen si no están estancados; los accesorios (y el complemento) se eligen distintos de los del bloque anterior si hay opciones.
+
+### `elegirEjerciciosSemana({ asignacion, dias, hechos, diaAnterior, prioridades, minutos, evitarEspalda, neverIds, conMaquinas, workouts, bloque, lunes })`
+
+Arma las sesiones de la `asignacion` de `asignarFocos` en orden de fecha, sin repetir ejercicios (los guardados del bloque se reservan primero), y audita la semana real (`semanaParaAuditarReal`). Si queda alguna violación dura: si faltan mayores o zonas (H4, H5), en el reintento se prefieren (y después se protegen de los extras, acumulándolos); si no, prueba otros accesorios en los días con problemas. Devuelve `{ sesiones, bloque, auditoria, avisos }`.
+
+### Ejemplo: 4 días, 60 min, prioridades Glúteos + Piernas, running_largo el sábado
+
+| Día | Foco · nombre | Ejercicios (músculo · series) | Pares |
+|---|---|---|---|
+| Lun | B · Cuádriceps y Hombros | Pogos (Gemelos · 3) · Sentadilla goblet (Cuádriceps · 3) · Press hombros (Hombros · 3) · Estocada en el lugar (Cuádriceps · 3) · Dominadas (Espalda · 3) · Abducción piernas tobilleras (Abductores · 3) | Goblet + Press · Estocada + Dominadas |
+| Mar | C · Isquios y Espalda | Peso muerto B-stance (Isquios · 3) · Remo con Mancuerna (Espalda · 3) · Puente de Glúteo (Glúteos · 3) · Curl mancuernas (Bíceps · 3) · Plancha Copenhague (Aductores · 3) · Elevación de talones de pie (Gemelos · 3) | B-stance + Remo · Puente + Curl |
+| Jue | A · Glúteos y Pecho | Hip Thrust (Glúteos · 3) · Press inclinado mancuernas (Pecho · 3) · Patada de glúteo (Glúteos · 3) · Remo en prono (Espalda · 3) · Abducción en cuadrupedia (Abductores · 3) · Mountain Climber (Abdominales · 3) | Hip Thrust + Press · Patada + Remo |
+| Vie | D · Abductores y Brazos | Hip Abduction de pie con banda (Abductores · 3) · Elevaciones laterales (Hombros · 3) · Elevación de talones sentada (Gemelos · 3) · Copa tríceps (Tríceps · 3) · Reverse Crunch (Abdominales · 3) · Aducción de pie con banda (Aductores · 3) | Abducción + Laterales · Talones + Copa |
+
+Duras: ninguna. Blandas: S3 Glúteos 18 series y Piernas 24 (prioridad, rango 9–12); S4 Cuádriceps, Isquios y Pecho en 1 día.
+
+### Criterio de aceptación (tests)
+
+`asignarFocos` + `elegirEjerciciosSemana` + auditor en todas las combinaciones de 1 a 6 días de gimnasio, 30/45/60/75/90 minutos, prioridades `[]`, `['gluteos','piernas']`, `['espalda','brazos']`, con y sin running (largo en el primer día libre) y con y sin `evitarEspalda` (7560 semanas): 0 violaciones duras, ningún ejercicio repetido, ningún par incompatible, tracción ≥ empuje en cada sesión con empuje. El único caso que suma un ejercicio de más es 2 días a 30 minutos con Espalda + Brazos (4 ejercicios no alcanzan para los 6 mayores, brazos en 2 días y tracción en cada sesión con empuje). Además: estructura por minutos, saltos, extras, complemento, filtros, pares, bloque (mismos ejercicios en las semanas 1 a 6, accesorios nuevos en la 7 con los mismos principales, principal estancado cambiado, "nunca" reemplazado).

@@ -1,4 +1,4 @@
-Última actualización: 2026-12-18 · commit 7664f14
+Última actualización: 2026-12-18 · commit 753a76f
 
 # Contexto técnico — My Workout
 

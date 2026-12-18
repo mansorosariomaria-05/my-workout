@@ -140,7 +140,7 @@ export function sinMejora(workouts, id, desde, hasta) {
 }
 
 // Mejor principal para un hueco: nivel A, después B (C, D); a igualdad, más historial; después, por id.
-function elegirPrincipal(pool, workouts, refDate, evitar) {
+export function elegirPrincipal(pool, workouts, refDate, evitar) {
   const opciones = pool.filter(e => !evitar.has(e.id))
   if (!opciones.length) return null
   return [...opciones].sort((a, b) =>

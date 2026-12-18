@@ -46,13 +46,13 @@ export const FOCOS = {
   },
   FA: {
     key: 'FA', label: 'Cuerpo completo: cadera + tracción', nombre: null, patron: 'cadera', soloArriba: false,
-    descripcion: 'Cuerpo completo con cadera pesado y tracción.',
-    composiciones: [['glut_01', 'isq_06', 'esp_04', 'cor_03']],
+    descripcion: 'Cuerpo completo: cadera pesado y rodilla liviano; arriba tracción (principal) + empuje de hombros.',
+    composiciones: [['glut_01', 'cua_07', 'esp_04', 'hom_01']],
   },
   FB: {
     key: 'FB', label: 'Cuerpo completo: rodilla + empuje', nombre: null, patron: 'rodilla', soloArriba: false,
-    descripcion: 'Cuerpo completo con rodilla pesado, un empuje y una tracción.',
-    composiciones: [['cua_09', 'pec_01', 'hom_02', 'esp_03']], // un solo empuje (H6); hombros con laterales (H4)
+    descripcion: 'Cuerpo completo: rodilla pesado y cadera liviano; arriba empuje de pecho (principal) + una tracción.',
+    composiciones: [['cua_09', 'isq_04', 'pec_01', 'esp_03']], // FA lleva los hombros (H4) y FB el pecho: sin H2 si van seguidos
   },
 }
 export const ORDEN_FOCOS = ['A', 'B', 'C', 'D', 'S1', 'S2', 'FA', 'FB']

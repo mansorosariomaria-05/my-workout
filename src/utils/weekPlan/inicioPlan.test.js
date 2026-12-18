@@ -58,7 +58,10 @@ describe('tarjeta Hoy', () => {
 
   it('extra: Gimnasio corto (de la última sesión de la semana si no queda ninguna) y Running suave', () => {
     const hechos = [fuerza(fecha(0)), fuerza(fecha(2)), fuerza(fecha(4))]
-    const e = hoyEs(6, hechos)
+    // Con el running largo el día anterior, una sesión de piernas pesadas no se ofrece: queda Running suave.
+    expect(hoyEs(6, hechos)).toMatchObject({ estado: 'extra', gimnasioCorto: null })
+    const sinLargo = { ...PLAN, semanas: { [LUNES]: { ...semana, ediciones: { sab: 'descanso' } } } }
+    const e = hoyEs(6, hechos, sinLargo)
     expect(e.estado).toBe('extra')
     expect(e.gimnasioCorto.state.plan).toEqual({ lunes: LUNES, dia: 'vie', corta: true, extra: true })
     expect(e.runningSuave.state).toEqual({ type: 'cardio', detail: { activity: 'Running', runType: 'suave' } })

@@ -6,9 +6,10 @@ import { exercises as CATALOG } from '../../data/exercises.js'
 import { normalizeRespuestas } from '../planAnswers.js'
 import { armarSemana } from './semana.js'
 import { asignarFocos, FOCOS } from './focos.js'
-import { elegirEjerciciosSemana, semanaDelPlan, parPlanOk } from './ejerciciosFoco.js'
+import { elegirEjerciciosSemana, semanaDelPlan, parPlanOk, semanaParaAuditarReal } from './ejerciciosFoco.js'
 import { weekNumber } from '../weekRotation.js'
-import { ZONAS, MAYORES, tipoArriba } from './musculos.js'
+import { conResumen } from './auditor.js'
+import { ZONAS, MAYORES, tipoArriba, zonaEn } from './musculos.js'
 import { DIAS_SEMANA } from './propuesta.js'
 import { addDays, mondayOf } from '../weeks.js'
 import { dateToLocal } from '../dates.js'
@@ -171,6 +172,22 @@ export function avisoSemana({ descansos = 0, reemplazo = false, sesiones = 0 }) 
   return null
 }
 
+// Prioridades que no quedaron en 2 días no seguidos (días de gimnasio pegados, lo ya entrenado o la recuperación no lo
+// permiten). Con un solo día de gimnasio no se informa: es obvio.
+function prioridadesSinDosDias({ dias, hechos, nuevas, prioridades }) {
+  const sesiones = new Map(nuevas.map(n => [n.fecha, n.rutina]))
+  const fuerza = semanaParaAuditarReal({ dias, hechos, sesiones }).map(d => conResumen(d)).filter(d => d.resumen.fuerza)
+  if (fuerza.length < 2) return []
+  return prioridades.filter(z => {
+    const con = fuerza.filter(d => zonaEn(z, d.resumen))
+    return ZONAS[z] && !con.some((a, i) => con.slice(i + 1).some(b => addDays(a.fecha, 1) !== b.fecha))
+  })
+}
+export function avisoPrioridades(zonas) {
+  if (!zonas.length) return null
+  return `Esta semana: ${zonas.map(z => ZONAS[z].label).join(' y ')}, una sola vez o en días pegados para respetar la recuperación`
+}
+
 // Arma (o rearma) la semana. Sin `guardada`, entera. Con `guardada`, los días que quedan como estaban (tipo, rutina y
 // edición) son los anteriores a `hoy` y los que tienen entrenamientos registrados (o un gimnasio hecho con planDia);
 // el resto se rehace con las respuestas y `ediciones` (tipos de "solo esta semana" que siguen).
@@ -205,15 +222,20 @@ export function construirSemana({
     pendiente: !queda[i] && (!desde || fecha >= desde) && !(tipoEf[i] === 'gimnasio' && hechoGym(i)),
   }))
   const semanaNumero = semanaDelPlan(lunes, inicio) ?? weekNumber(lunes)
-  const { asignacion, avisos } = asignarFocos({ dias: diasFocos, hechos, diaAnterior, prioridades: r.prioridades ?? [], semanaNumero })
+  const prioridades = r.prioridades ?? []
 
   // 2. Ejercicios: básica y con máquinas (mismos principales).
-  const comun = {
-    asignacion, dias: diasFocos, hechos, diaAnterior, prioridades: r.prioridades ?? [], minutos: r.minutos ?? 60,
-    evitarEspalda: !!r.evitar?.espalda, neverIds, workouts, lunes, inicio,
+  const preparar = (limitadas) => {
+    const focos = asignarFocos({ dias: diasFocos, hechos, diaAnterior, prioridades, limitadas, semanaNumero })
+    return { ...focos, limitadas, descansos: focos.asignacion.filter(a => a.descansoSugerido).length }
   }
-  const pendientes = asignacion.filter(a => a.foco)
-  const generar = (minutos, simple) => {
+  const comunDe = ({ asignacion, limitadas }) => ({
+    asignacion, dias: diasFocos, hechos, diaAnterior, prioridades, limitadas, minutos: r.minutos ?? 60,
+    evitarEspalda: !!r.evitar?.espalda, neverIds, workouts, lunes, inicio,
+  })
+  const generar = (plan, minutos, simple) => {
+    const comun = comunDe(plan)
+    const pendientes = plan.asignacion.filter(a => a.foco)
     const basica = elegirEjerciciosSemana({ ...comun, minutos, bloque })
     const principalesPorFecha = Object.fromEntries(basica.sesiones.map(x => [x.fecha,
       Object.fromEntries(Object.entries(x.huecos).filter(([, id]) => x.principales.includes(id)))]))
@@ -222,11 +244,25 @@ export function construirSemana({
     return nuevas.length === pendientes.length && validarVariantes(comun, nuevas.map(variantesRegistro))
       ? { nuevas, bloque: maq.bloque } : null
   }
-  // Cada selección tiene hasta seis intentos. Simplificar equipo y luego duración.
-  const resultado = generar(comun.minutos, false) ?? generar(comun.minutos, true) ??
-    (comun.minutos > 30 ? generar(30, true) : null)
+  // Cada selección tiene hasta seis intentos. Simplificar equipo; si no alcanza (o se pierden días) y hay prioridades,
+  // probar sin exigirles 2 días: una prioridad que no puede ir dos veces no deja a nadie sin sesiones. Por último, acortar.
+  const minutos = r.minutos ?? 60
+  const completa = (plan) => generar(plan, minutos, false) ?? generar(plan, minutos, true)
+  let plan = preparar([])
+  let resultado = completa(plan)
+  if (prioridades.length && (!resultado || plan.descansos)) {
+    for (const limitadas of [...prioridades.map(z => [z]), ...(prioridades.length > 1 ? [prioridades] : [])]) {
+      const otro = preparar(limitadas)
+      if (resultado && otro.descansos >= plan.descansos) continue
+      const res = completa(otro)
+      if (res) { plan = otro; resultado = res }
+      if (resultado && !plan.descansos) break
+    }
+  }
+  if (!resultado && minutos > 30) resultado = generar(plan, 30, true)
+  const { asignacion, avisos } = plan
   const nuevas = resultado?.nuevas ?? []
-  const fallidas = new Set(resultado ? [] : pendientes.map(a => a.fecha))
+  const fallidas = new Set(resultado ? [] : asignacion.filter(a => a.foco).map(a => a.fecha))
 
   const rutinas = {}
   DIAS_SEMANA.forEach((dia, i) => { if (queda[i] && guardada.rutinas?.[dia]) rutinas[dia] = guardada.rutinas[dia] })
@@ -253,10 +289,16 @@ export function construirSemana({
     delete edicionesFinales[d.dia]
   })
   const sesionesSemana = hechos.length + nuevas.length
-  const aviso = fallidas.size ? MENSAJE_NO_DISPONIBLE : avisoSemana({ descansos: sugeridos.size, reemplazo: avisos.length > 0 && !sugeridos.size, sesiones: sesionesSemana })
+  const avisoBase = fallidas.size ? MENSAJE_NO_DISPONIBLE : avisoSemana({ descansos: sugeridos.size, reemplazo: avisos.length > 0 && !sugeridos.size, sesiones: sesionesSemana })
+  const unaVez = fallidas.size ? [] : prioridadesSinDosDias({ dias: diasFocos, hechos, nuevas, prioridades })
+  const avisoZonas = avisoPrioridades(unaVez)
+  const aviso = avisoBase && avisoZonas ? `${avisoBase}. ${avisoZonas.replace('Esta semana: ', '')}` : avisoBase ?? avisoZonas
   const ordenadas = Object.fromEntries(DIAS_SEMANA.filter(d => rutinas[d]).map(d => [d, rutinas[d]]))
   return {
-    semana: { dias, rutinas: ordenadas, ediciones: edicionesFinales, origen, reglas: REGLAS_SEMANA, aviso },
+    semana: {
+      dias, rutinas: ordenadas, ediciones: edicionesFinales, origen, reglas: REGLAS_SEMANA, aviso,
+      ...(resultado && plan.limitadas.length ? { prioridadesLimitadas: plan.limitadas } : {}),
+    },
     bloque: resultado ? resultado.bloque : bloque,
   }
 }
@@ -374,6 +416,7 @@ export function revisarSemanaActual({ plan, lunes, hoy, workouts = [], neverIds 
   const previas = fuerza.filter(w => w.date === domingo)
   const contexto = {
     dias, neverIds, evitarEspalda: !!r.evitar?.espalda, prioridades: r.prioridades ?? [],
+    limitadas: semana.prioridadesLimitadas ?? [],
     hechos: fuerza.filter(w => w.date >= lunes && w.date <= addDays(lunes, 6)),
     diaAnterior: previas.length ? { fecha: domingo, sesiones: previas } : null,
   }

@@ -54,7 +54,11 @@ describe('tarjeta Hoy (render)', () => {
   })
   it('extra: Día extra (opcional) con Gimnasio corto y Running suave', () => {
     const t = texto(hoy(6, [fuerza(fecha(0)), fuerza(fecha(2)), fuerza(fecha(4))]))
-    for (const s of ['Día extra (opcional)', 'Gimnasio corto', 'Running suave']) expect(t).toContain(s)
+    // El día después del running largo no se ofrecen piernas pesadas.
+    for (const s of ['Día extra (opcional)', 'Running suave']) expect(t).toContain(s)
+    expect(t).not.toContain('Gimnasio corto')
+    const sinLargo = { ...PLAN, semanas: { [LUNES]: { ...semana, ediciones: { sab: 'descanso' } } } }
+    expect(texto(hoy(6, [fuerza(fecha(0)), fuerza(fecha(2)), fuerza(fecha(4))], sinLargo))).toContain('Gimnasio corto')
   })
   it('descanso, listo y pendiente', () => {
     const desc = texto(hoy(3, [fuerza(fecha(0)), fuerza(fecha(2))], PLAN_DESC))

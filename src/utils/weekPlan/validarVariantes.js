@@ -9,7 +9,7 @@ const clave = x => JSON.stringify([x.codigo, x.dia, x.detalle])
 
 // Cada opción contiene los ids y series efectivos de una variante del registro.
 // Una semana mixta puede fallar aunque las semanas uniformes pasen el auditor.
-export function validarVariantes({ dias, hechos, diaAnterior, prioridades = [], neverIds, evitarEspalda }, grupos) {
+export function validarVariantes({ dias, hechos, diaAnterior, prioridades = [], limitadas = [], neverIds, evitarEspalda }, grupos) {
   if (!Array.isArray(neverIds)) return false
   if (!grupos.length) return true
   const excluidos = excludedIds(neverIds, evitarEspalda) ?? new Set()
@@ -29,7 +29,7 @@ export function validarVariantes({ dias, hechos, diaAnterior, prioridades = [], 
   }
 
   const auditar = lista => auditarSemana({
-    prioridades, diaAnterior,
+    prioridades, limitadas, diaAnterior,
     dias: semanaParaAuditarReal({ dias, hechos, sesiones: new Map(lista.map(s => [s.fecha, s])) }),
   }).duras
   // H4, H5 y el balance semanal H6 siguen abiertos. Solo los conflictos

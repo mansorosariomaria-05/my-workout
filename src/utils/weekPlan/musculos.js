@@ -43,6 +43,7 @@ export function tipoArriba(ex) {
   if (TIPO_ARRIBA[ex.pattern]) return TIPO_ARRIBA[ex.pattern]
   return ex.pattern === 'triceps' && /fondos/i.test(ex.name ?? '') ? 'empuje' : null
 }
+export const cargaEspaldaBaja = (ex) => !!ex?.cargaEspaldaBaja
 export const esTraccion = (ex) => tipoArriba(ex)?.startsWith('traccion') ?? false
 
 export const pesado = (ex) => ex?.level === 'A' || ex?.level === 'B'

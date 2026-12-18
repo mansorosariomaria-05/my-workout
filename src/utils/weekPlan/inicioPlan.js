@@ -8,8 +8,9 @@ import { armarSemana } from './semana.js'
 import { DIAS_SEMANA } from './propuesta.js'
 import { listosParaSubir } from '../listosParaSubir.js'
 import { addDays } from '../weeks.js'
+import { conflictosPar, conResumen } from './auditor.js'
 import {
-  semanaGuardada, semanasValidas, diasDeLaSemana, tipoLabel, idsDeSesion, inicioDelPlan, esPlanificado, lunesDelInicio,
+  semanaGuardada, semanasValidas, diasDeLaSemana, tipoLabel, idsDeSesion, seriesDeRutina, inicioDelPlan, esPlanificado, lunesDelInicio,
 } from './semanasPlan.js'
 
 const LETRAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
@@ -57,6 +58,22 @@ const gimnasioDe = (lunes, d, ctx = null) => ({
   empezar: accionPlan(lunes, d.dia), corta: accionPlan(lunes, d.dia, true),
 })
 
+// ¿La versión corta de esta rutina se puede hacer hoy como extra? Sin choques con lo entrenado ayer ni con lo que toca
+// mañana (H1, H2 y H7 del auditor) y sin piernas pesadas pegadas a un running largo.
+export function extraRespetaDescanso(rutina, hoy, dias, workouts) {
+  const ids = idsDeSesion(rutina, { corta: true })
+  const extra = conResumen({ fecha: hoy, sesiones: [{ ejercicios: ids.map(id => ({ id, series: seriesDeRutina(rutina, id) ?? undefined })) }] })
+  const vecino = (n) => {
+    const fecha = addDays(hoy, n)
+    const d = dias.find(x => x.fecha === fecha)
+    const hechas = workouts.filter(w => w.type === 'fuerza' && w.date === fecha)
+    return { tipo: d?.tipo, dia: conResumen({ fecha, sesiones: hechas.length ? hechas : n > 0 && d?.rutina ? [{ ids: d.rutina.ids, series: d.rutina.series }] : [] }) }
+  }
+  const [ayer, manana] = [vecino(-1), vecino(1)]
+  if (extra.resumen.piernasPesado.length && [ayer, manana].some(x => x.tipo === 'running_largo')) return false
+  return !conflictosPar(ayer.dia, extra).length && !conflictosPar(extra, manana.dia).length
+}
+
 // Estado de la tarjeta "Hoy":
 //   sin_plan · armando · gimnasio · running · clase · extra · descanso · listo · pendiente.
 export function estadoHoy({ plan, lunes, hoy, workouts = [], profile = null }) {
@@ -93,8 +110,9 @@ export function estadoHoy({ plan, lunes, hoy, workouts = [], profile = null }) {
     case 'clase':
       return { estado: 'clase', titulo: d.claseTipo ? `Clase · ${d.claseTipo}` : 'Clase', registrar: accionClase(d.claseTipo) }
     case 'extra': {
-      // "Gimnasio corto": versión corta de la próxima sesión de gimnasio pendiente o, si no hay, de la última de la semana.
-      const gims = dias.filter(x => x.tipo === 'gimnasio' && x.rutina)
+      // "Gimnasio corto": versión corta de la próxima sesión de gimnasio pendiente o, si no hay, de la última de la semana,
+      // entre las que respetan la recuperación (extraRespetaDescanso). Si ninguna, queda solo Running suave.
+      const gims = dias.filter(x => x.tipo === 'gimnasio' && x.rutina && extraRespetaDescanso(x.rutina, hoy, dias, workouts))
       const g = gims.find(x => x.fecha > hoy && !x.hecho) ?? gims[gims.length - 1] ?? null
       return {
         estado: 'extra',

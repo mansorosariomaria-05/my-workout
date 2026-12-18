@@ -116,7 +116,7 @@ describe('auditor: cada regla dura', () => {
   })
   it('H3: sesión planificada sin abajo o sin arriba (salvo soloArriba)', () => {
     const r = auditar({ ...BIEN, vie: ['glut_07', 'cua_08', 'isq_04', 'gem_03', 'adu_02'] })
-    expect(r.duras.filter(x => x.codigo === 'H3')).toEqual([{ codigo: 'H3', dia: fecha('vie'), detalle: expect.stringContaining('arriba') }])
+    expect(r.duras.filter(x => x.codigo === 'H3')).toMatchObject([{ codigo: 'H3', dia: fecha('vie'), detalle: expect.stringContaining('arriba') }])
     const solo = auditar({ ...BIEN, jue: { ids: ['bic_03', 'tri_03'], soloArriba: true } })
     expect(solo.duras.filter(x => x.codigo === 'H3')).toEqual([])
   })
@@ -184,5 +184,46 @@ describe('auditor: sesiones hechas', () => {
   it('un día hecho reemplaza al planificado en la cuenta', () => {
     const r = auditar({ ...BIEN, vie: { hechas: [hecho(VIE.map(id => [id, 3]))] } })
     expect(r).toEqual({ duras: [], blandas: [] })
+  })
+})
+
+describe('formato de las violaciones', () => {
+  const CAMPOS = ['codigo', 'detalle', 'dia', 'dias', 'ejercicios', 'gravedad', 'sugerencia']
+  // Una semana mala que dispara muchas reglas a la vez.
+  const mala = auditar({
+    lun: ['glut_01', 'pec_01', 'isq_01', 'esp_02'], mar: ['glut_02', 'pec_02', 'isq_02', 'glut_01'], jue: ['abi_01'],
+    vie: ['cua_03', 'hom_01'], sab: { tipo: 'running_largo' },
+  }, ['brazos'])
+  it('todas traen código, gravedad, días, ejercicios, detalle, sugerencia y dia', () => {
+    expect(codigos(mala.duras)).toEqual(expect.arrayContaining(['H1', 'H2', 'H3', 'H5', 'H6', 'H7', 'H8']))
+    expect(codigos(mala.blandas)).toEqual(expect.arrayContaining(['S1', 'S2', 'S3', 'S4']))
+    for (const [gravedad, lista] of [['dura', mala.duras], ['blanda', mala.blandas]]) {
+      for (const x of lista) {
+        expect(Object.keys(x).sort()).toEqual(CAMPOS)
+        expect(x.gravedad).toBe(gravedad)
+        for (const t of [x.detalle, x.sugerencia]) expect(t).toMatch(/\S/)
+        for (const d of x.dias) expect(d).toMatch(/^2026-12-\d\d$/)
+        for (const id of x.ejercicios) expect(ejercicio(id), id).toBeTruthy()
+        if (x.dia) expect(x.dias).toContain(x.dia)
+      }
+    }
+  })
+  it('días y ejercicios responsables de cada regla', () => {
+    const de = (codigo, texto = '') => [...mala.duras, ...mala.blandas].find(x => x.codigo === codigo && x.detalle.includes(texto))
+    const [lun, mar, vie, sab] = ['lun', 'mar', 'vie', 'sab'].map(fecha)
+    expect(de('H1')).toMatchObject({ dia: mar, dias: [lun, mar], ejercicios: ['glut_01', 'isq_01', 'glut_02', 'isq_02'] })
+    expect(de('H2', 'Pecho')).toMatchObject({ dia: mar, dias: [lun, mar], ejercicios: ['pec_01', 'pec_02'] })
+    expect(de('H7', 'mismo día')).toMatchObject({ dias: [lun], ejercicios: ['isq_01', 'esp_02'] })
+    expect(de('H8')).toMatchObject({ dia: mar, dias: [lun, mar], ejercicios: ['glut_01'] })
+    expect(de('S1')).toMatchObject({ dia: vie, dias: [vie, sab], ejercicios: ['cua_03'] })
+    expect(de('H5')).toMatchObject({ dia: null, dias: [], ejercicios: [] })
+    expect(de('H6', 'sin tracción').dias).toEqual([mar, fecha('jue'), vie])
+  })
+  it('una prioridad limitada informa H5 como blanda', () => {
+    const dias = semana({ lun: ['glut_01', 'esp_04'], jue: ['cua_03', 'esp_03'] })
+    expect(codigos(auditarSemana({ dias, prioridades: ['pecho'] }).duras)).toContain('H5')
+    const r = auditarSemana({ dias, prioridades: ['pecho'], limitadas: ['pecho'] })
+    expect(codigos(r.duras)).not.toContain('H5')
+    expect(r.blandas.find(x => x.codigo === 'H5')).toMatchObject({ gravedad: 'blanda', dia: null })
   })
 })

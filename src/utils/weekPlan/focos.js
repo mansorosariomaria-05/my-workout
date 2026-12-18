@@ -149,9 +149,10 @@ export function semanaParaAuditar({ dias = [], hechos = [], asignacion = [] }) {
 // dias: la semana completa [{ fecha, tipo, pendiente? }]; los días de gimnasio sin entrenamiento hecho (y sin
 // pendiente: false) son los que faltan. hechos: [{ fecha, sesiones }] o entrenamientos { date, exercises } de esta
 // semana. diaAnterior / diaSiguiente: { fecha, sesiones } del domingo anterior y del lunes siguiente (si se conocen).
+// limitadas: prioridades a las que esta semana no se les exige 2 días no seguidos (ver construirSemana).
 // → { asignacion: [{ fecha, foco, nombre, extras, principal, soloArriba }] (los descansos sugeridos con foco null y
 //     descansoSugerido: true), avisos: [texto] }
-export function asignarFocos({ dias = [], hechos = [], diaAnterior = null, diaSiguiente = null, prioridades = [], semanaNumero = 0 } = {}) {
+export function asignarFocos({ dias = [], hechos = [], diaAnterior = null, diaSiguiente = null, prioridades = [], limitadas = [], semanaNumero = 0 } = {}) {
   const zonas = [...new Set(prioridades ?? [])].filter(z => ZONAS[z])
   const semana = [...dias].sort((a, b) => (a.fecha < b.fecha ? -1 : 1))
   const hechosPorFecha = new Map()
@@ -168,7 +169,7 @@ export function asignarFocos({ dias = [], hechos = [], diaAnterior = null, diaSi
   const base = auditarSemana({ dias: semanaParaAuditar({ dias: semana, hechos }), prioridades: [], diaAnterior, diaSiguiente })
   const baseKeys = new Set(base.duras.filter(x => ['H1', 'H2', 'H7'].includes(x.codigo)).map(clave))
 
-  const intentar = (fechasPlan, lista) => buscar({ semana, hechos, hechosPorFecha, diasHechos, fechasPlan, lista, zonas, diaAnterior, diaSiguiente, baseKeys })
+  const intentar = (fechasPlan, lista) => buscar({ semana, hechos, hechosPorFecha, diasHechos, fechasPlan, lista, zonas, limitadas, diaAnterior, diaSiguiente, baseKeys })
 
   const resolver = (fechasPlan) => {
     const totalAca = diasHechos.length + fechasPlan.length
@@ -273,7 +274,7 @@ export function asignarFocos({ dias = [], hechos = [], diaAnterior = null, diaSi
 // Búsqueda: todas las formas de poner los focos de `lista` en `fechasPlan` (en orden de fecha, podando los choques
 // entre días seguidos), con extras para las prioridades y el auditor completo en cada hoja. Devuelve la mejor
 // { asignacion, score } con 0 duras nuevas, o null. score: [blandas, preferencia del largo, extras, orden de focos].
-function buscar({ semana, hechos, hechosPorFecha, fechasPlan, lista, zonas, diaAnterior, diaSiguiente, baseKeys }) {
+function buscar({ semana, hechos, hechosPorFecha, fechasPlan, lista, zonas, limitadas = [], diaAnterior, diaSiguiente, baseKeys }) {
   const fechas = [...fechasPlan].sort()
   const k = fechas.length
   if (lista.length < k) return null
@@ -310,7 +311,7 @@ function buscar({ semana, hechos, hechosPorFecha, fechasPlan, lista, zonas, diaA
       variantes[foco] = variante + 1
       return { fecha: fechas[i], foco, variante, extras: [], extrasIds: [] }
     })
-    const auditar = (a) => auditarSemana({ dias: semanaParaAuditar({ dias: semana, hechos, asignacion: a }), prioridades: zonas, diaAnterior, diaSiguiente })
+    const auditar = (a) => auditarSemana({ dias: semanaParaAuditar({ dias: semana, hechos, asignacion: a }), prioridades: zonas, limitadas, diaAnterior, diaSiguiente })
     const nuevasDuras = (r) => r.duras.filter(x => !baseKeys.has(clave(x)))
     // Extras para las prioridades: cada zona en 2 días no seguidos (si la semana tiene 2+ días de gimnasio no seguidos).
     const faltaZona = (r, z) => r.duras.some(x => x.codigo === 'H5' && x.detalle.startsWith(zonaLabel(z)))
@@ -344,6 +345,14 @@ function buscar({ semana, hechos, hechosPorFecha, fechasPlan, lista, zonas, diaA
         }
       }
       if (!ok) return
+    }
+    // Una prioridad limitada (no puede ir en 2 días): al menos una vez, si hay lugar.
+    for (const z of zonas.filter(x => limitadas.includes(x))) {
+      if (asig.some(a => zonaEn(z, resumenPlan(a.fecha, a.foco, a.variante, a.extrasIds).resumen)) || [...fijo.values()].some(d => zonaEn(z, d.resumen))) continue
+      for (const [i, id] of asig.flatMap((_, j) => (EXTRAS_ZONA[z] ?? []).map(x => [j, x]))) {
+        const prueba = asig.map((a, j) => (j === i ? { ...a, extras: [...a.extras, z], extrasIds: [...a.extrasIds, id] } : a))
+        if (!nuevasDuras(auditar(prueba)).length) { asig.splice(0, asig.length, ...prueba); break }
+      }
     }
     const r = auditar(asig)
     if (nuevasDuras(r).length) return

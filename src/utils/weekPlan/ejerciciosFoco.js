@@ -500,7 +500,7 @@ export function elegirEjerciciosFoco({
 // si queda alguna violación dura, prueba otros accesorios (intento) en los días con problemas.
 // → { sesiones: [{ fecha, foco, principal, ...elegirEjerciciosFoco }], bloque, auditoria, avisos }
 export function elegirEjerciciosSemana({
-  asignacion = [], dias = [], hechos = [], diaAnterior = null, prioridades = [], minutos = 60, evitarEspalda = false,
+  asignacion = [], dias = [], hechos = [], diaAnterior = null, prioridades = [], limitadas = [], minutos = 60, evitarEspalda = false,
   neverIds = null, conMaquinas = false, workouts = [], bloque = null, lunes = null, inicio = null, principalesPorFecha = null,
   intentosMax = 6, basicas = [],
 } = {}) {
@@ -536,7 +536,7 @@ export function elegirEjerciciosSemana({
     })
     const porFecha = new Map(sesiones.map(s => [s.fecha, s]))
     const diasAuditar = semanaParaAuditarReal({ dias, hechos, sesiones: porFecha })
-    const auditoria = auditarSemana({ dias: diasAuditar, prioridades, diaAnterior })
+    const auditoria = auditarSemana({ dias: diasAuditar, prioridades, limitadas, diaAnterior })
     return { sesiones, bloque: b, auditoria }
   }
 

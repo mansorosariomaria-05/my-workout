@@ -6,7 +6,8 @@
 // running | running_largo | clase | extra | descanso; sesiones: la planificada (rutina { ids }) o las hechas
 // (entrenamientos { exercises }), en cualquiera de las formas de normalizarSesion. Todo cuenta lo planificado y lo
 // hecho (también sesiones libres); H3 y H8 miran solo las planificadas. prioridades: claves de ZONAS (si no viene,
-// respuestas.prioridades).
+// respuestas.prioridades). diaAnterior / diaSiguiente (opcionales, { fecha, sesiones }): el domingo de la semana
+// anterior y el lunes de la siguiente; solo entran en las reglas de días seguidos (H1, H2, H7), no en las de la semana.
 import { addDays } from '../weeks.js'
 import {
   ZONAS, MAYORES, MENORES, normalizarSesion, resumirSesion, gruposPrincipales, zonaEn, seriesZona, ejercicio, zonaLabel,
@@ -22,40 +23,46 @@ const nombre = (id) => ejercicio(id)?.name ?? id
 const v = (codigo, dia, detalle) => ({ codigo, dia, detalle })
 const seguidos = (a, b) => addDays(a.fecha, 1) === b.fecha
 
-export function auditarSemana({ dias = [], respuestas = null, prioridades = null, catalogo = null } = {}) {
+// Violaciones duras entre dos días seguidos con fuerza (H1, H2 y la primera parte de H7). a y b: { fecha, resumen }.
+export function conflictosPar(a, b) {
+  const out = []
+  for (const p of a.resumen.piernasPesado.filter(x => b.resumen.piernasPesado.includes(x))) {
+    out.push(v('H1', b.fecha, `Piernas pesadas de ${PATRON_TEXTO[p]} dos días seguidos (${a.fecha} y ${b.fecha})`))
+  }
+  for (const m of ARRIBA_SIN_SEGUIDOS) {
+    if (a.resumen.musculos[m] && b.resumen.musculos[m]) out.push(v('H2', b.fecha, `${m} como principal dos días seguidos (${a.fecha} y ${b.fecha})`))
+  }
+  if (a.resumen.musculos.Espalda && b.resumen.musculos.Espalda) {
+    const ta = a.resumen.tiposEspalda
+    const tb = b.resumen.tiposEspalda
+    const alterna = ta.length === 1 && tb.length === 1 && ta[0] !== tb[0]
+    const repetido = a.resumen.idsEspalda.find(id => b.resumen.idsEspalda.includes(id))
+    if (!alterna) out.push(v('H2', b.fecha, `Espalda dos días seguidos sin alternar tracción horizontal y vertical (${a.fecha} y ${b.fecha})`))
+    else if (repetido) out.push(v('H2', b.fecha, `Espalda dos días seguidos con el mismo ejercicio: ${nombre(repetido)}`))
+  }
+  if (a.resumen.espaldaBaja && b.resumen.espaldaBaja) out.push(v('H7', b.fecha, `Carga en la espalda baja dos días seguidos (${a.fecha} y ${b.fecha})`))
+  return out
+}
+
+// Un día ({ fecha, sesiones, ... }) con su resumen.
+export const conResumen = (d, catalogo = null) => {
+  const sesiones = (d.sesiones ?? []).map(normalizarSesion)
+  return { ...d, sesiones, resumen: resumirSesion(sesiones, { catalogo }) }
+}
+
+export function auditarSemana({ dias = [], respuestas = null, prioridades = null, catalogo = null, diaAnterior = null, diaSiguiente = null } = {}) {
   const zonas = (prioridades ?? respuestas?.prioridades ?? []).filter(z => ZONAS[z])
-  const lista = [...dias].sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0)).map(d => {
-    const sesiones = (d.sesiones ?? []).map(normalizarSesion)
-    return { ...d, sesiones, resumen: resumirSesion(sesiones, { catalogo }) }
-  })
+  const lista = [...dias].sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0)).map(d => conResumen(d, catalogo))
   const fuerza = lista.filter(d => d.resumen.fuerza)
-  const pares = lista.slice(1).map((d, i) => [lista[i], d]).filter(([a, b]) => seguidos(a, b) && a.resumen.fuerza && b.resumen.fuerza)
+  // Días seguidos: los de la semana y, si vienen, el domingo anterior y el lunes siguiente.
+  const conVecinos = [...(diaAnterior ? [conResumen(diaAnterior, catalogo)] : []), ...lista, ...(diaSiguiente ? [conResumen(diaSiguiente, catalogo)] : [])]
+  const pares = conVecinos.slice(1).map((d, i) => [conVecinos[i], d]).filter(([a, b]) => seguidos(a, b) && a.resumen.fuerza && b.resumen.fuerza)
   const conRunning = lista.some(d => d.tipo === 'running' || d.tipo === 'running_largo')
   const duras = []
   const blandas = []
 
-  // H1: piernas por patrón (cadera pesado + cadera pesado, rodilla pesado + rodilla pesado en días seguidos).
-  for (const [a, b] of pares) {
-    for (const p of a.resumen.piernasPesado.filter(x => b.resumen.piernasPesado.includes(x))) {
-      duras.push(v('H1', b.fecha, `Piernas pesadas de ${PATRON_TEXTO[p]} dos días seguidos (${a.fecha} y ${b.fecha})`))
-    }
-  }
-
-  // H2: Pecho, Hombros, Bíceps y Tríceps no van como principales en días seguidos. Espalda sí, si alterna tipo
-  // (horizontal ↔ vertical) y no repite ejercicio.
-  for (const [a, b] of pares) {
-    for (const m of ARRIBA_SIN_SEGUIDOS) {
-      if (a.resumen.musculos[m] && b.resumen.musculos[m]) duras.push(v('H2', b.fecha, `${m} como principal dos días seguidos (${a.fecha} y ${b.fecha})`))
-    }
-    if (a.resumen.musculos.Espalda && b.resumen.musculos.Espalda) {
-      const ta = a.resumen.tiposEspalda
-      const tb = b.resumen.tiposEspalda
-      const alterna = ta.length === 1 && tb.length === 1 && ta[0] !== tb[0]
-      const repetido = a.resumen.idsEspalda.find(id => b.resumen.idsEspalda.includes(id))
-      if (!alterna) duras.push(v('H2', b.fecha, `Espalda dos días seguidos sin alternar tracción horizontal y vertical (${a.fecha} y ${b.fecha})`))
-      else if (repetido) duras.push(v('H2', b.fecha, `Espalda dos días seguidos con el mismo ejercicio: ${nombre(repetido)}`))
-    }
-  }
+  // H1, H2 y H7 (días seguidos): conflictosPar.
+  for (const [a, b] of pares) duras.push(...conflictosPar(a, b))
 
   // H3: cada sesión planificada con algo de abajo y algo de arriba (salvo soloArriba).
   for (const d of lista) {
@@ -91,10 +98,7 @@ export function auditarSemana({ dias = [], respuestas = null, prioridades = null
   const sinTraccion = fuerza.filter(d => d.resumen.traccion === 0)
   if (sinTraccion.length > 1) duras.push(v('H6', null, `Días de gimnasio sin tracción: ${sinTraccion.map(d => d.fecha).join(', ')}`))
 
-  // H7: nada con carga en la espalda baja en días seguidos; un día con bisagra no lleva remo con esa carga.
-  for (const [a, b] of pares) {
-    if (a.resumen.espaldaBaja && b.resumen.espaldaBaja) duras.push(v('H7', b.fecha, `Carga en la espalda baja dos días seguidos (${a.fecha} y ${b.fecha})`))
-  }
+  // H7 (el resto): un día con bisagra no lleva remo con carga en la espalda baja.
   for (const d of fuerza) {
     if (d.resumen.bisagra && d.resumen.remoEspaldaBaja) duras.push(v('H7', d.fecha, 'Bisagra y remo con carga en la espalda baja el mismo día'))
   }

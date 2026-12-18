@@ -1,4 +1,4 @@
-Última actualización: 2026-12-18 · commit be6046a
+Última actualización: 2026-12-18 · commit 4b2eed1
 
 # Lógica Técnica — My Workout
 
@@ -35,6 +35,7 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
 28. Pares y descanso en el registro
 29. Rutinas del plan: armarRutinaPlan
 30. Mi semana: semanas guardadas, armado automático y sesiones del plan
+31. Reglas del entrenador y auditor
 
 ---
 
@@ -782,7 +783,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
   | dias — "¿Cuántos días por semana podés entrenar?" (ayuda "Cuentan gimnasio, running y clases") | `dias` | 1 a 7 (`CANTIDADES_DIAS`). Por defecto `diasDe(r)`: `dias` si es válido; si no, `diasDeSemana(semana)` (días que no son Descanso ni Extra); si no hay, 4 (`CANTIDAD_DEFAULT`) | entero de 1 a 7 |
   | semana — "¿Qué querés hacer cada día?" | `semana: { lun…dom }`, `clases: { dia: tipo }`, `caminata: { dia: true }` | por día: gimnasio, running, running_largo, clase, extra, descanso. Clase: tipo de `CLASES` (`data/clases.js`) u "Otra" con texto (hasta 30 caracteres). Gimnasio: toggle "+ Caminata" | los 7 días con una opción válida; al menos uno que no sea Descanso; cada Clase con su tipo |
   | minutos — "¿Cuánto dura tu sesión de gimnasio?" | `minutos` | 30, 45, 60, 75, 90 | obligatorio |
-  | prioridades — "¿Querés enfocarte en alguna parte del cuerpo?" | `prioridades` | hasta 2 claves de `ZONAS` (`utils/weekPlan/musculos.js`: gluteos, piernas, espalda, pecho, hombros, brazos, abdomen, cada una con sus `grupos` del catálogo) o `[]` = "Todo el cuerpo por igual" (excluyente). `elegirZona` (agrega o saca; con 2 elegidas no agrega), `elegirTodoElCuerpo` (`[]`), `normalizePrioridades` (claves válidas, sin repetir, hasta 2) | opcional (sin responder, `[]`) |
+  | prioridades — "¿Querés enfocarte en alguna parte del cuerpo?" | `prioridades` | hasta 2 claves de `ZONAS` (`utils/weekPlan/musculos.js`: gluteos = Glúteos + Abductores, piernas = Cuádriceps + Isquios + Aductores + Gemelos, espalda, pecho, hombros, brazos = Bíceps + Tríceps, abdomen = Abdominales + Core & Estabilidad; sección 31) o `[]` = "Todo el cuerpo por igual" (excluyente). `elegirZona` (agrega o saca; con 2 elegidas no agrega), `elegirTodoElCuerpo` (`[]`), `normalizePrioridades` (claves válidas, sin repetir, hasta 2) | opcional (sin responder, `[]`) |
   | evitar — "¿Algo que quieras evitar?" | `evitar: { espalda }` | toggle "Peso en la espalda baja" (saca los ejercicios con `cargaLumbar`: `cua_01`, `isq_01`) | opcional |
 
 - **Sin pregunta de equipamiento**: las rutinas del plan se van a armar siempre con "Solo básico" (lo hace un paso posterior).
@@ -1104,3 +1105,42 @@ Desde el 17/12 es la tarjeta "Hoy" (sección 15); PlanCard y `progresoSemana` se
 - `utils/weekPlan/versionCorta.test.js`: `aplicarCorta` ida y vuelta, no quita ejercicios con series, respeta "Cambiar" y agregados, combinado con "Con máquinas".
 - `pages/MiSemana.test.js`: días, hechos, hoy, rutina, piernas, caminata, ejercicios y botones, "Cambiar este día", "solo esta semana" y sin términos técnicos.
 - `components/registro/FuerzaFlowBaja.test.js` y `utils/returnRoutine.test.js`: baja automática (14 días no; 15, 30 y 60 sí; la segunda sesión no; un ejercicio sin hacer hace un mes no baja si hubo otra fuerza en 14 días; también lo agregado por el generador).
+
+## 31. Reglas del entrenador y auditor
+
+`utils/weekPlan/musculos.js` (modelo) y `utils/weekPlan/auditor.js` (`auditarSemana`), funciones puras. El auditor **solo informa**: no cambia el armado del plan (`armarSemana`, `armarRutinaPlan`) ni ninguna pantalla, y todavía no lo llama nadie. Tests: `utils/weekPlan/auditor.test.js`.
+
+### Modelo (`musculos.js`)
+
+- **`ZONAS`** (claves de `respuestas.prioridades`): gluteos = Glúteos + Abductores · piernas = Cuádriceps + Isquios + Aductores + Gemelos · espalda · pecho · hombros · brazos = Bíceps + Tríceps · abdomen = Abdominales + Core & Estabilidad. Ningún grupo está en dos zonas.
+- **`MAYORES`** = Glúteos, Cuádriceps, Isquios, Espalda, Pecho, Hombros. **`MENORES`** = Gemelos, Abductores, Aductores, Bíceps, Tríceps, Core (`grupoDe`: Abdominales y Core & Estabilidad son Core).
+- **`ABAJO`** = Glúteos, Isquios, Cuádriceps, Abductores, Aductores, Gemelos. **`ARRIBA`** = Espalda, Pecho, Hombros, Bíceps, Tríceps. Se mira el `muscle` del ejercicio; `secondary` no cuenta.
+- **`patronPiernas(ex)`**, según el `pattern` del catálogo (`PATRON_PIERNAS`):
+  - `'cadera'`: `empuje_cadera` (hip thrust, puentes), `bisagra` (peso muerto, B-stance, swing, hiperextensiones, landmine RDL), `extension_cadera` (patada de glúteo, reverse frog), `curl_femoral` (curl acostado, fitball, nordic).
+  - `'rodilla'`: `sentadilla` (sentadillas, prensa, hack, goblet, isométrica, sumo), `zancada` (búlgaras, step-ups, zancadas, estocadas), `extension_rodilla` (extensión de cuádriceps).
+  - `'liviano'`: `abduccion`, `aduccion`, `gemelos`.
+  - Cualquier otro (`salto`, `carga`, core, movilidad, los de arriba): `null`.
+- **`tipoArriba(ex)`**: `traccion_horizontal` (remos) → `'traccion_horizontal'`; `traccion_vertical` (jalón, dominadas) → `'traccion_vertical'`; `empuje_horizontal`, `empuje_vertical` y `aperturas` (press de pecho y de hombros, flexiones, aperturas, cruces) → `'empuje'`; los fondos (`pattern 'triceps'` con "Fondos" en el nombre) → `'empuje'`. El resto (`deltoides_posterior`: face pull y vuelo posterior; `elevacion_lateral`; bíceps; tríceps de aislamiento) → `null`.
+- **`pesado(ex)`**: `level` A o B (el campo del catálogo se llama `level`).
+- **`normalizarSesion(s)`** → `{ planificada, ejercicios: [{ id, series }] }`. Rutina del plan (`{ ids }` o un array de ids): planificada, 3 series por ejercicio (`SERIES_PLAN`). `{ ejercicios: [{ id, series? }] }`: como venga. Entrenamiento hecho (`{ exercises: [{ exerciseId, sets }] }`): no planificada, series reales (las que tienen reps o peso).
+- **`resumirSesion(sesiones)`** (una sesión o las de un día): `musculos` (`{ músculo: series }`, solo los principales: un músculo cuenta con **2 series o más**, `SERIES_PRINCIPAL`), `piernasPesado` (`'cadera'`, `'rodilla'`, los dos o ninguno: un ejercicio pesado de ese patrón con 2+ series), `traccion` y `empuje` (series), `bisagra`, `espaldaBaja` (algo con `cargaEspaldaBaja`), `remoEspaldaBaja`, `tiposEspalda` e `idsEspalda` (los ejercicios de Espalda), `abajo` / `arriba`, `ids`, `fuerza`.
+
+### Auditor (`auditarSemana({ dias, respuestas, prioridades })`)
+
+- `dias`: `[{ fecha, tipo, sesiones, soloArriba? }]` (tipo: gimnasio, running, running_largo, clase, extra o descanso; sesiones: la planificada o las hechas, en cualquier forma de `normalizarSesion`). `prioridades`: claves de `ZONAS` (si no viene, `respuestas.prioridades`).
+- Devuelve `{ duras: [], blandas: [] }`, cada violación `{ codigo, dia (fecha, o null si es de la semana), detalle }` con texto legible.
+- Todo cuenta lo planificado y lo hecho, también las sesiones libres. Un "día de gimnasio" es un día con algún ejercicio con series (`resumen.fuerza`), sea del plan o hecho. "Seguidos" = fechas consecutivas dentro de la semana.
+- **Duras**:
+  - **H1 piernas por patrón**: en días con fuerza seguidos, nunca `'cadera'` pesado + `'cadera'` pesado ni `'rodilla'` pesado + `'rodilla'` pesado.
+  - **H2 arriba por músculo**: Pecho, Hombros, Bíceps y Tríceps no van como principales en días seguidos. Espalda sí, solo si cada día tiene un solo tipo de tracción y alternan (horizontal ↔ vertical) y no repite ejercicio. Core y los secundarios no cuentan.
+  - **H3 abajo y arriba**: cada sesión planificada tiene al menos un ejercicio de `ABAJO` y uno de `ARRIBA`, salvo `soloArriba`.
+  - **H4 cobertura**: con 2+ días de gimnasio, cada mayor aparece como principal al menos una vez.
+  - **H5 prioridades**: cada zona prioritaria en al menos 2 días no seguidos, si la semana tiene 2+ días de gimnasio no seguidos.
+  - **H6 tracción**: series de tracción ≥ series de empuje en la semana, y tracción en todos los días de gimnasio menos uno como máximo.
+  - **H7 espalda baja**: nada con `cargaEspaldaBaja` en días seguidos; un día con bisagra no lleva un remo con `cargaEspaldaBaja`.
+  - **H8 sin repetidos**: ningún ejercicio repetido entre las sesiones planificadas de la semana (las hechas no cuentan).
+- **Blandas** (no bloquean):
+  - **S1 largo**: el día antes y el día después de un running_largo, sin piernas pesadas.
+  - **S2 menores**: con 3+ días de gimnasio, cada menor al menos una vez (como principal); Gemelos 2 veces si la semana tiene running o running_largo.
+  - **S3 volumen**: cada zona prioritaria con 9 a 12 series semanales (`VOLUMEN_PRIORIDAD`, series de sus músculos principales); Glúteos con 14 o menos si hay running (`GLUTEOS_MAX_CON_RUNNING`); cada mayor con al menos 3 (`MAYOR_MIN_SERIES`).
+  - **S4 frecuencia**: con 3+ días de gimnasio, cada mayor en 2 días.

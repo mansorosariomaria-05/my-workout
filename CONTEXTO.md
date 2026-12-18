@@ -1,4 +1,4 @@
-Última actualización: 2026-12-18 · commit be6046a
+Última actualización: 2026-12-18 · commit 4b2eed1
 
 # Contexto técnico — My Workout
 
@@ -130,7 +130,8 @@ src/
     superseries.js             # Pares del registro de fuerza (armarGrupos) y descanso entre series (descansoPorDefecto)
     planAnswers.js             # Cuestionario del plan: opciones, validaciones, semana sugerida, conversión v1, sync con el perfil, borrador
     weekPlan/propuesta.js      # REPARTO y propuestaSemana: semana sugerida según objetivo y cantidad de días (1 a 7)
-    weekPlan/musculos.js       # ZONAS: partes del cuerpo de la pregunta de prioridad (claves de respuestas.prioridades)
+    weekPlan/musculos.js       # Modelo muscular: ZONAS (prioridades del cuestionario), mayores/menores, abajo/arriba, patrón de piernas, tracción/empuje, resumen de una sesión
+    weekPlan/auditor.js        # auditarSemana: reglas del entrenador (duras H1–H8, blandas S1–S4) sobre una semana planificada y hecha. Solo informa; todavía no lo usa ninguna pantalla ni el armado
     weekPlan/semana.js         # armarSemana: la semana del plan (días, fechas y sesiones de gimnasio) desde las respuestas
     weekPlan/semanasPlan.js    # Semanas guardadas (lógica pura): armado, rehacer desde hoy, ediciones, hechos, versión corta, interruptor Con máquinas
     weekPlan/rutinas.js        # armarRutinaPlan: ejercicios de cada sesión de gimnasio del plan (plantillas, principales por bloque de 6 semanas, accesorios que rotan)
@@ -280,7 +281,7 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
   2. `dias` — "¿Cuántos días por semana podés entrenar?" (ayuda: "Cuentan gimnasio, running y clases"): 1 a 7. Por defecto, los días de la semana guardada que no son Descanso ni Extra; si no hay, 4. Con el objetivo, decide la semana sugerida (tabla de reparto en `LOGICA_TECNICA.md` sección 25).
   3. `semana` — "¿Qué querés hacer cada día?": para cada día de lun a dom, Gimnasio · Running · Running largo · Clase · Extra · Descanso. Clase pide el tipo (`CLASES` de `data/clases.js` u "Otra" con texto) → `clases: { mie: 'Strong' }`. Gimnasio tiene el toggle "+ Caminata" → `caminata: { lun: true }`. Arranca con la **semana sugerida** (`propuestaSemana`, `utils/weekPlan/propuesta.js`); si se cambia el objetivo o la cantidad de días y la semana no se tocó, se vuelve a sugerir; si se tocó, se mantiene y aparece "Usar la semana sugerida". Hace falta al menos un día que no sea Descanso. Aviso que no bloquea con exactamente 2 días de Gimnasio seguidos (también Dom → Lun): "Tus piernas descansan mejor con un día en el medio".
   4. `minutos` — "¿Cuánto dura tu sesión de gimnasio?": 30 · 45 · 60 · 75 · 90.
-  5. `prioridades` — "¿Querés enfocarte en alguna parte del cuerpo?": Glúteos · Piernas · Espalda · Pecho · Hombros · Brazos · Abdomen (hasta 2) o "Todo el cuerpo por igual" (excluyente) → `['gluteos', 'piernas']` o `[]` (claves de `ZONAS`, `utils/weekPlan/musculos.js`). Sin responder, `[]`. Se dice "parte del cuerpo" y no "zona" porque "zona" es un término prohibido en pantalla. Por ahora las rutinas no lo usan.
+  5. `prioridades` — "¿Querés enfocarte en alguna parte del cuerpo?": Glúteos · Piernas · Espalda · Pecho · Hombros · Brazos · Abdomen (hasta 2) o "Todo el cuerpo por igual" (excluyente) → `['gluteos', 'piernas']` o `[]` (claves de `ZONAS`, `utils/weekPlan/musculos.js`: Glúteos = Glúteos + Abductores; Piernas = Cuádriceps + Isquios + Aductores + Gemelos; Brazos = Bíceps + Tríceps; Abdomen = Abdominales + Core & Estabilidad). Sin responder, `[]`. Se dice "parte del cuerpo" y no "zona" porque "zona" es un término prohibido en pantalla. Por ahora las rutinas no lo usan.
   6. `evitar` — "¿Algo que quieras evitar?" (opcional): toggle "Peso en la espalda baja" (`evitar.espalda`, saca los ejercicios con `cargaLumbar`) y "Ejercicios que no hacés": buscador sobre los ejercicios de fuerza de la biblioteca que agrega o quita de `data/never` (`getNeverList` / `toggleNever`, se guarda al tocar), con chips con ✕.
 - **Sin pregunta de equipamiento**: las rutinas del plan se van a armar siempre con "Solo básico".
 - **Revisión**: muestra también "N días por semana" y las partes del cuerpo elegidas (o "Todo el cuerpo por igual").

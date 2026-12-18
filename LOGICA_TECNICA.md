@@ -1,4 +1,4 @@
-Última actualización: 2026-12-18 · commit f95f805
+Última actualización: 2026-12-18 · commit be6046a
 
 # Lógica Técnica — My Workout
 
@@ -774,46 +774,53 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 
 `utils/planAnswers.js` (lógica pura), `utils/weekPlan/propuesta.js` (semana sugerida), `components/plan/PlanWizard.jsx`, `pages/PlanCuestionario.jsx` (ruta `/plan/cuestionario`, fuera de `Layout`), `hooks/usePlan.js`, `components/inicio/PlanCard.jsx`, `services/db.js` (`getPlan`, `savePlanAnswers`, `getNeverList`, `toggleNever`), `services/planSync.js`. Guarda respuestas, sincroniza el perfil y rehace la semana actual desde hoy (sección 30).
 
-- **4 preguntas** (`planSteps()`, una por pantalla, en este orden, sin términos técnicos):
+- **6 preguntas** (`planSteps()`, una por pantalla, en este orden, sin términos técnicos):
 
   | Paso | Campo | Valores | Validación (`validateStep`) |
   |---|---|---|---|
   | objetivo — "¿Qué querés lograr?" | `objetivo` | grasa "Perder grasa", fuerza "Ganar fuerza sin dejar el cardio", musculo "Ganar músculo", resistencia "Correr más / tener más aire", salud "Estar saludable" | obligatorio |
+  | dias — "¿Cuántos días por semana podés entrenar?" (ayuda "Cuentan gimnasio, running y clases") | `dias` | 1 a 7 (`CANTIDADES_DIAS`). Por defecto `diasDe(r)`: `dias` si es válido; si no, `diasDeSemana(semana)` (días que no son Descanso ni Extra); si no hay, 4 (`CANTIDAD_DEFAULT`) | entero de 1 a 7 |
   | semana — "¿Qué querés hacer cada día?" | `semana: { lun…dom }`, `clases: { dia: tipo }`, `caminata: { dia: true }` | por día: gimnasio, running, running_largo, clase, extra, descanso. Clase: tipo de `CLASES` (`data/clases.js`) u "Otra" con texto (hasta 30 caracteres). Gimnasio: toggle "+ Caminata" | los 7 días con una opción válida; al menos uno que no sea Descanso; cada Clase con su tipo |
   | minutos — "¿Cuánto dura tu sesión de gimnasio?" | `minutos` | 30, 45, 60, 75, 90 | obligatorio |
+  | prioridades — "¿Querés enfocarte en alguna parte del cuerpo?" | `prioridades` | hasta 2 claves de `ZONAS` (`utils/weekPlan/musculos.js`: gluteos, piernas, espalda, pecho, hombros, brazos, abdomen, cada una con sus `grupos` del catálogo) o `[]` = "Todo el cuerpo por igual" (excluyente). `elegirZona` (agrega o saca; con 2 elegidas no agrega), `elegirTodoElCuerpo` (`[]`), `normalizePrioridades` (claves válidas, sin repetir, hasta 2) | opcional (sin responder, `[]`) |
   | evitar — "¿Algo que quieras evitar?" | `evitar: { espalda }` | toggle "Peso en la espalda baja" (saca los ejercicios con `cargaLumbar`: `cua_01`, `isq_01`) | opcional |
 
 - **Sin pregunta de equipamiento**: las rutinas del plan se van a armar siempre con "Solo básico" (lo hace un paso posterior).
 - **"Ejercicios que no hacés"** (paso evitar): buscador (desde 2 letras, sin tildes, hasta 8 resultados) sobre los ejercicios de `tipo: 'fuerza'` de la biblioteca. Tocar uno lo agrega a `users/{uid}/data/never` con `toggleNever`; los elegidos se muestran como chips con ✕ (lo quitan). Se guarda al tocar, no con "Guardar respuestas"; la pantalla se actualiza enseguida y vuelve atrás si la escritura falla. `PlanCuestionario` lee la lista con `getNeverList`. No va en `respuestas`.
 - **Semana sugerida en el asistente**:
-  - Al elegir el objetivo (`elegirObjetivo`): si no hay semana o la semana es exactamente la sugerida para el objetivo anterior (`esSemanaSugerida`: mismos días, misma caminata y sin clases), se vuelve a sugerir para el nuevo. Si se tocó a mano, se mantiene.
+  - Al elegir el objetivo (`elegirObjetivo`) o la cantidad de días (`elegirDias`): si no hay semana o la semana es exactamente la sugerida para el objetivo y la cantidad anteriores (`esSemanaSugerida(r, objetivo, dias)`: mismos días, misma caminata y sin clases), se vuelve a sugerir (`semanaSugerida(objetivo, dias)`). Si se tocó a mano, se mantiene.
+  - "Zona" está en `TERMINOS_PROHIBIDOS` (`utils/correr/textos.js`): la pregunta dice "parte del cuerpo" y la revisión, "Enfoque".
+  - Revisión (`stepSummary`): `dias` → "N días por semana" ("1 día por semana"); `prioridades` → las etiquetas separadas por " · " o "Todo el cuerpo por igual".
   - Si la semana no es la sugerida, aparece el botón "Usar la semana sugerida" (`usarSemanaSugerida`: semana y caminata sugeridas, sin clases).
   - `elegirActividad`: al cambiar un día, se borra su clase si deja de ser Clase y su caminata si deja de ser Gimnasio.
   - Aviso que no bloquea (`avisoGimnasiosSeguidos`): con exactamente 2 días de Gimnasio y seguidos, contando Dom → Lun: "Tus piernas descansan mejor con un día en el medio".
-- **`propuestaSemana(objetivo, cantidad = 4, diasPosibles = todos)`** → `{ semana, caminata }` (función pura, `utils/weekPlan/propuesta.js`). Reparto de gimnasio (G) y cardio (C) según objetivo y cantidad de sesiones (`REPARTO`):
+- **`propuestaSemana(objetivo, cantidad = 4, diasPosibles = todos)`** → `{ semana, caminata }` (función pura, `utils/weekPlan/propuesta.js`). La cantidad es `respuestas.dias`. Reparto de gimnasio (G) y cardio (C) según objetivo y cantidad de días (`REPARTO`, filas 1 a 6; `repartoSesiones`):
 
-  | cant | grasa | fuerza | musculo | resistencia | salud |
+  | cant | musculo | resistencia | fuerza | grasa | salud |
   |---|---|---|---|---|---|
-  | 2 | 2G | 2G | 2G | 1G+1C | 2G |
-  | 3 | 2G+1C | 2G+1C | 3G | 1G+2C | 2G+1C |
-  | 4 | 2G+2C | 2G+2C | 3G+1C | 2G+2C | 2G+2C |
-  | 5 | 3G+2C | 3G+2C | 4G+1C | 2G+3C | 3G+2C |
-  | 6 | 3G+3C | 3G+3C | 4G+2C | 2G+4C | 3G+3C |
+  | 1 | 1G | 1C | 1G | 1G | 1G |
+  | 2 | 2G | 1G+1C | 1G+1C | 2G | 2G |
+  | 3 | 3G | 1G+2C | 2G+1C | 2G+1C | 2G+1C |
+  | 4 | 3G+1C | 2G+2C | 2G+2C | 3G+1C | 2G+2C |
+  | 5 | 4G+1C | 2G+3C | 3G+2C | 3G+2C | 3G+2C |
+  | 6 | 4G+2C | 2G+4C | 4G+2C | 4G+2C | 3G+3C |
+  | 7 | la fila de 6 + 1 día Extra | | | | |
 
-  - Cardio: con C ≥ 2, uno es Running largo y el resto Running; con C = 1, Running. Además, siempre un día Extra si queda un día posible libre.
-  - Solo usa los días de `diasPosibles` (el resto, Descanso). Si la cantidad supera esos días, se usan todos ellos. Con 1 sesión: 1 G (resistencia: 1 C); con más de 6, la fila de 6.
+  - Cardio: con C ≥ 2, uno es Running largo y el resto Running; con C = 1, Running.
+  - Extra: solo si después de ubicar todo quedan 2 o más días posibles libres (así siempre queda al menos 1 Descanso con 1 a 6 días), salvo con 7 días (`CANTIDAD_MAX`): ahí va en el día que queda.
+  - Solo usa los días de `diasPosibles` (el resto, Descanso). Si la cantidad supera esos días, se usa la fila de esa cantidad de días. Con más de 7, la de 7.
   - Ubicación, en este orden:
     a) Running largo: sábado; si no se puede, domingo; si no, el último día posible.
     b) Gimnasio: entre todas las combinaciones de días libres gana, en este orden: no usar el día antes del largo (si se puede); la mayor separación mínima entre gimnasios (circular, Dom → Lun; con 2 días, nunca seguidos si se puede); no dejar 3 días seguidos de entrenamiento (si se puede); y en empate, los más tempranos.
     c) Running restantes, de a uno: sin 3 días seguidos de entrenamiento (si se puede), no el día antes del largo, mejor el día después de un gimnasio; en empate, el más temprano.
-    d) Extra: un día libre que no sea el anterior al largo (si se puede); en empate, el último de la semana.
+    d) Extra (con 2+ días libres o con 7 días): un día libre que no sea el anterior al largo (si se puede); en empate, el último de la semana.
     e) "Días seguidos de entrenamiento" cuenta Gimnasio, Running y Running largo (no Extra), también Dom → Lun.
     f) `caminata: true` en cada Gimnasio si la semana no tiene Running ni Running largo.
   - Ejemplo (fuerza, 4): Lun Gimnasio · Mar Running · Jue Gimnasio · Sáb Running largo · Dom Extra; el resto Descanso.
-- **Documento**: `{ version: 2, respuestas: { objetivo, semana, clases, caminata, minutos, evitar: { espalda } }, actualizadoEl }` en `users/{uid}/data/plan` (`planDoc`, `PLAN_VERSION = 2`). `normalizeRespuestas` devuelve siempre esas claves: `semana` con los 7 días (un valor que no es válido queda Descanso), `clases` solo en días de Clase (texto sin espacios sobrantes), `caminata` solo en días de Gimnasio. Se guarda con merge; como el merge de Firestore también mezcla mapas, `savePlanAnswers` manda `deleteField()` en los días de `clases` y `caminata` que no van. Los campos viejos (respuestas v1, plan de carrera: `estado`, `motorVersion`, `generadoEl`, `factibilidad`, `semanas`) quedan en Firestore sin leerse.
+- **Documento**: `{ version: 2, respuestas: { objetivo, dias, semana, clases, caminata, minutos, prioridades, evitar: { espalda } }, actualizadoEl }` en `users/{uid}/data/plan` (`planDoc`, `PLAN_VERSION = 2`). `normalizeRespuestas` devuelve siempre esas claves: `semana` con los 7 días (un valor que no es válido queda Descanso), `clases` solo en días de Clase (texto sin espacios sobrantes), `caminata` solo en días de Gimnasio, `dias` = `diasDe` y `prioridades` = `normalizePrioridades`. Respuestas viejas sin `dias` ni `prioridades` (antes del 18-12-2026): se completan al leer (`initialRespuestas`, `normalizeRespuestas`), sin migrar Firestore. Se guarda con merge; como el merge de Firestore también mezcla mapas, `savePlanAnswers` manda `deleteField()` en los días de `clases` y `caminata` que no van. Los campos viejos (respuestas v1, plan de carrera: `estado`, `motorVersion`, `generadoEl`, `factibilidad`, `semanas`) quedan en Firestore sin leerse.
 - **Conversión de respuestas v1** (`esRespuestaV1`, `convertirV1`; la usan `initialRespuestas`, `normalizeRespuestas` y `profileSyncFor`; no se migra Firestore):
   - `objetivoPrincipal` (`OBJETIVO_V1`): reducir_grasa → grasa; fuerza y carrera → fuerza; masa → musculo; resistencia y hiit → resistencia; salud, movilidad y volver → salud.
-  - `diasDisponibles` → `semana = propuestaSemana(objetivo, cantidad de esos días, esos días)` (sin días: la sugerida por defecto).
+  - `diasDisponibles` → `semana = propuestaSemana(objetivo, cantidad de esos días, esos días)` (sin días: la sugerida por defecto); `dias` = los días de esa semana que no son Descanso ni Extra; `prioridades: []`.
   - `carrera.diaLarga` → ese día es Running largo (se intercambia con el día que la sugerida había elegido).
   - `actividadesFijas` de tipo clase → Clase ese día con su tipo (los deportes no se convierten).
   - `minutosPorSesion` → `minutos`.

@@ -1,4 +1,4 @@
-Última actualización: 2026-12-18 · commit f95f805
+Última actualización: 2026-12-18 · commit be6046a
 
 # Contexto técnico — My Workout
 
@@ -12,7 +12,7 @@ PWA móvil de registro de entrenamientos personales (React 18 + Vite 5 + Tailwin
 - Registrar sesiones de **Fuerza** (ejercicios, series, reps/segundos, peso), **Cardio** y **Clase**.
 - Ver sugerencias de **progresión de carga** por ejercicio (doble progresión).
 - Ver en el Inicio qué toca **hoy** según el plan semanal (tarjeta "Hoy"), la semana y el progreso de sesiones.
-- Responder el **cuestionario del plan** (4 preguntas: objetivo, qué hacer cada día, duración de la sesión y qué evitar). Todavía no se genera ningún plan: el plan semanal es el próximo paso. (El plan de carrera se eliminó el 17/12, reemplazado por el plan semanal.)
+- Responder el **cuestionario del plan** (6 preguntas: objetivo, cuántos días por semana, qué hacer cada día, duración de la sesión, parte del cuerpo prioritaria y qué evitar). Todavía no se genera ningún plan: el plan semanal es el próximo paso. (El plan de carrera se eliminó el 17/12, reemplazado por el plan semanal.)
 - Consultar su **historial** (calendario mensual + lista de sesiones) y su **progreso** (una pantalla con scroll + detalle de running).
 - Usar una **biblioteca de ejercicios** (110: 92 de fuerza, 7 de pliometría y 11 de movilidad), **5 rutinas pre-armadas**, un **generador de rutinas**, rutinas propias y ejercicios propios.
 
@@ -129,7 +129,8 @@ src/
     optionalFields.js          # Fatiga / duración sin cargar → null
     superseries.js             # Pares del registro de fuerza (armarGrupos) y descanso entre series (descansoPorDefecto)
     planAnswers.js             # Cuestionario del plan: opciones, validaciones, semana sugerida, conversión v1, sync con el perfil, borrador
-    weekPlan/propuesta.js      # propuestaSemana: semana sugerida según objetivo y cantidad de sesiones
+    weekPlan/propuesta.js      # REPARTO y propuestaSemana: semana sugerida según objetivo y cantidad de días (1 a 7)
+    weekPlan/musculos.js       # ZONAS: partes del cuerpo de la pregunta de prioridad (claves de respuestas.prioridades)
     weekPlan/semana.js         # armarSemana: la semana del plan (días, fechas y sesiones de gimnasio) desde las respuestas
     weekPlan/semanasPlan.js    # Semanas guardadas (lógica pura): armado, rehacer desde hoy, ediciones, hechos, versión corta, interruptor Con máquinas
     weekPlan/rutinas.js        # armarRutinaPlan: ejercicios de cada sesión de gimnasio del plan (plantillas, principales por bloque de 6 semanas, accesorios que rotan)
@@ -274,13 +275,16 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
 - Una pregunta por pantalla, con el diseño, la barra de progreso y el botón volver de `BasicDataWizard`. "Salir" deja el borrador. Sin términos técnicos.
 - Al final, "Revisá tus respuestas": todo resumido, con "Editar" en cada una. Recién ahí se guarda.
 - Arranca con las respuestas guardadas (las v1 convertidas). Si hay un borrador (`plan_draft_{uid}`, se escribe desde el primer cambio), ofrece "Continuar" o "Empezar de nuevo".
-- **4 preguntas** (`respuestas.*`, detalle en `LOGICA_TECNICA.md` sección 25):
+- **6 preguntas** (`respuestas.*`, detalle en `LOGICA_TECNICA.md` sección 25):
   1. `objetivo` — "¿Qué querés lograr?": Perder grasa (`grasa`) · Ganar fuerza sin dejar el cardio (`fuerza`) · Ganar músculo (`musculo`) · Correr más / tener más aire (`resistencia`) · Estar saludable (`salud`).
-  2. `semana` — "¿Qué querés hacer cada día?": para cada día de lun a dom, Gimnasio · Running · Running largo · Clase · Extra · Descanso. Clase pide el tipo (`CLASES` de `data/clases.js` u "Otra" con texto) → `clases: { mie: 'Strong' }`. Gimnasio tiene el toggle "+ Caminata" → `caminata: { lun: true }`. Arranca con la **semana sugerida** (`propuestaSemana`, `utils/weekPlan/propuesta.js`); si se cambia el objetivo y la semana no se tocó, se vuelve a sugerir; si se tocó, se mantiene y aparece "Usar la semana sugerida". Hace falta al menos un día que no sea Descanso. Aviso que no bloquea con exactamente 2 días de Gimnasio seguidos (también Dom → Lun): "Tus piernas descansan mejor con un día en el medio".
-  3. `minutos` — "¿Cuánto dura tu sesión de gimnasio?": 30 · 45 · 60 · 75 · 90.
-  4. `evitar` — "¿Algo que quieras evitar?" (opcional): toggle "Peso en la espalda baja" (`evitar.espalda`, saca los ejercicios con `cargaLumbar`) y "Ejercicios que no hacés": buscador sobre los ejercicios de fuerza de la biblioteca que agrega o quita de `data/never` (`getNeverList` / `toggleNever`, se guarda al tocar), con chips con ✕.
+  2. `dias` — "¿Cuántos días por semana podés entrenar?" (ayuda: "Cuentan gimnasio, running y clases"): 1 a 7. Por defecto, los días de la semana guardada que no son Descanso ni Extra; si no hay, 4. Con el objetivo, decide la semana sugerida (tabla de reparto en `LOGICA_TECNICA.md` sección 25).
+  3. `semana` — "¿Qué querés hacer cada día?": para cada día de lun a dom, Gimnasio · Running · Running largo · Clase · Extra · Descanso. Clase pide el tipo (`CLASES` de `data/clases.js` u "Otra" con texto) → `clases: { mie: 'Strong' }`. Gimnasio tiene el toggle "+ Caminata" → `caminata: { lun: true }`. Arranca con la **semana sugerida** (`propuestaSemana`, `utils/weekPlan/propuesta.js`); si se cambia el objetivo o la cantidad de días y la semana no se tocó, se vuelve a sugerir; si se tocó, se mantiene y aparece "Usar la semana sugerida". Hace falta al menos un día que no sea Descanso. Aviso que no bloquea con exactamente 2 días de Gimnasio seguidos (también Dom → Lun): "Tus piernas descansan mejor con un día en el medio".
+  4. `minutos` — "¿Cuánto dura tu sesión de gimnasio?": 30 · 45 · 60 · 75 · 90.
+  5. `prioridades` — "¿Querés enfocarte en alguna parte del cuerpo?": Glúteos · Piernas · Espalda · Pecho · Hombros · Brazos · Abdomen (hasta 2) o "Todo el cuerpo por igual" (excluyente) → `['gluteos', 'piernas']` o `[]` (claves de `ZONAS`, `utils/weekPlan/musculos.js`). Sin responder, `[]`. Se dice "parte del cuerpo" y no "zona" porque "zona" es un término prohibido en pantalla. Por ahora las rutinas no lo usan.
+  6. `evitar` — "¿Algo que quieras evitar?" (opcional): toggle "Peso en la espalda baja" (`evitar.espalda`, saca los ejercicios con `cargaLumbar`) y "Ejercicios que no hacés": buscador sobre los ejercicios de fuerza de la biblioteca que agrega o quita de `data/never` (`getNeverList` / `toggleNever`, se guarda al tocar), con chips con ✕.
 - **Sin pregunta de equipamiento**: las rutinas del plan se van a armar siempre con "Solo básico".
-- **Datos**: `data/plan` = `{ version: 2, respuestas: { objetivo, semana, clases, caminata, minutos, evitar: { espalda } }, bloque, semanas }`. Los ejercicios evitados quedan en `data/never`. `bloque` y `semanas` son de "Mi semana" (abajo).
+- **Revisión**: muestra también "N días por semana" y las partes del cuerpo elegidas (o "Todo el cuerpo por igual").
+- **Datos**: `data/plan` = `{ version: 2, respuestas: { objetivo, dias, semana, clases, caminata, minutos, prioridades, evitar: { espalda } }, bloque, semanas }`. Las respuestas guardadas antes del 18-12-2026 no tienen `dias` ni `prioridades`: se completan al leer (días de la semana guardada y `[]`). Los ejercicios evitados quedan en `data/never`. `bloque` y `semanas` son de "Mi semana" (abajo).
 
 ### Mi semana (`/plan`)
 

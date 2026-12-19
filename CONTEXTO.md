@@ -1,4 +1,4 @@
-Última actualización: 2026-12-18 · commit 9b6d454
+Última actualización: 2026-12-18 · commit be95a6d
 
 # Contexto técnico — My Workout
 
@@ -11,8 +11,8 @@ Describe la app tal como está en el código, para que cualquier instancia de Cl
 PWA móvil de registro de entrenamientos personales (React 18 + Vite 5 + Tailwind + Firebase 10: Auth con Google y Firestore con caché persistente; hosting en Firebase, proyecto `my-workout-ro`). El usuario puede:
 - Registrar sesiones de **Fuerza** (ejercicios, series, reps/segundos, peso), **Cardio** y **Clase**.
 - Ver sugerencias de **progresión de carga** por ejercicio (doble progresión).
-- Ver en el Inicio qué toca **hoy** según el plan semanal (tarjeta "Hoy"), la semana y el progreso de sesiones.
-- Responder el **cuestionario del plan** (6 preguntas: objetivo, cuántos días por semana, qué hacer cada día, duración de la sesión, parte del cuerpo prioritaria y qué evitar). Al guardar se genera el plan semanal con el motor de focos. (El plan de carrera se eliminó el 17/12, reemplazado por el plan semanal.)
+- Ver en el Inicio los **días de la semana** que entrenó (tilde verde) y la **sugerencia del día**.
+- Elegir en Configuración cuántos **días por semana** quiere entrenar y **qué evitar**.
 - Consultar su **historial** (calendario mensual + lista de sesiones) y su **progreso** (una pantalla con scroll + detalle de running).
 - Usar una **biblioteca de ejercicios** (110: 92 de fuerza, 7 de pliometría y 11 de movilidad), **5 rutinas pre-armadas**, un **generador de rutinas**, rutinas propias y ejercicios propios.
 
@@ -27,10 +27,8 @@ src/
   assets/logo-full.png         # (assets/valencia-portada.jpg existe pero nadie la importa)
 
   pages/                       # Wrappers finos de cada ruta
-    Inicio.jsx                 # Home: Hoy, tira de la semana, anillo + racha, frase, último entrenamiento, avisos y modales
+    Inicio.jsx                 # Home: anillo + racha, frase, días de la semana, sugerencia del día, último entrenamiento, avisos y modales
     Registro.jsx               # WorkoutWizard (lee location.state)
-    PlanCuestionario.jsx       # /plan/cuestionario (sin barra inferior): carga, borrador y guardado de las respuestas (rehace la semana desde hoy)
-    MiSemana.jsx               # /plan: "Mi semana" (7 días, hechos, rutina del día, Empezar / Versión corta, Cambiar este día)
     Rutinas.jsx                # → components/rutinas/RutinasPage.jsx
     Historial.jsx              # → components/historial/HistorialPage.jsx
     Progreso.jsx               # → components/progreso/ProgresoPage.jsx
@@ -52,8 +50,8 @@ src/
       GeneradorTab.jsx         # Generador por patrón (routineGenerator.js)
     inicio/
       HeroPortada.jsx          # Saludo con fondo degradado (120 px); ícono a Configuración
-      HoyCard.jsx              # Tarjeta "Hoy" (estado de estadoHoy)
-      PlanSemanal.jsx          # "Plan semanal": tira, ✏️ (Solo esta semana / Todas las semanas), semana desplegada y tarjeta del día
+      WeekCalendar.jsx         # Días de la semana con tilde verde en los entrenados; ‹ › y detalle al tocar
+      DailySuggestionCard.jsx  # Sugerencia del día: regreso, descanso, cardio, fuerza y "Rutina de Fuerza"
       DiaDetalle.jsx           # WorkoutDetailBlock (detalle de un entrenamiento) y entrenamientosDelDia
       AnilloSemana.jsx         # Anillo "Esta semana" + tarjeta de racha
     progreso/                  # Ver "Pantalla Progreso"
@@ -65,7 +63,7 @@ src/
       HistorialPage.jsx · MonthCalendar.jsx · SessionList.jsx
     icons/WorkoutIcons.jsx     # Íconos por tipo de workout (WorkoutIcon)
     ui/
-      Button.jsx · Card.jsx · FlipCard.jsx · Modal.jsx     # (no existe RestTimer.jsx)
+      Button.jsx · Card.jsx · FlipCard.jsx · Modal.jsx · Toggle.jsx     # (no existe RestTimer.jsx)
       DateInput.jsx            # Fecha que se ve bien en iOS: vacía con texto guía, abre hace 30 años
     layout/
       Layout.jsx               # Shell: <main> con pb-24 + BottomNav
@@ -75,8 +73,7 @@ src/
       Onboarding.jsx           # 5 pasos de datos básicos
       BasicDataWizard.jsx      # Asistente de un paso por campo (onboarding y datos faltantes)
       MissingDataScreen.jsx    # Pide solo los datos básicos que faltan
-    configuracion/ConfigPage.jsx
-    plan/PlanWizard.jsx        # Cuestionario "Generar plan": una pregunta por pantalla + revisión
+    configuracion/ConfigPage.jsx · QueEvitar.jsx
     SplashScreen.jsx
 
   context/
@@ -90,36 +87,35 @@ src/
     useDeload.js               # { isActive, shouldSuggestDeload }
     useExercises.js            # exercises.js + ejercicios propios
     useOnlineStatus.js
-    usePlan.js                 # data/plan con caché local (plan_cache_{uid}); publicarPlan avisa a todas las pantallas
-    useSemanaPlan.js           # Armado automático de la semana del plan (en Layout) y lista never (useNeverIds)
+    useDailySuggestion.js      # Sugerencia del día con su caché (Inicio)
+    useExclusiones.js          # "Qué evitar": lista never y espalda baja (sugerencia, generador, Configuración)
+    usePlanGuardado.js         # data/plan del plan eliminado, solo lectura, con caché local
 
   services/
     db.js                      # Todas las operaciones Firestore
     auth.js                    # Google sign-in
-    planSync.js                # Respuestas del cuestionario y semanas del plan: armado automático, rehacer desde hoy, editar un día
 
   data/
     exercises.js               # 110 ejercicios, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS, EXERCISE_ALIASES, canonicalExerciseId, EXERCISE_NOMBRES_ANTERIORES
-    exerciseMetadata.js        # Clasificación anatómica por id (Fases 2 y 2b). Desde la Fase 3 la usan el auditor, los focos, el filtro de espalda y el nombre de las sesiones
+    exerciseMetadata.js        # Clasificación anatómica por id (Fases 2 y 2b). La usan el filtro de espalda y el nombre de las sesiones
     exerciseSources.js         # Fuentes de esa clasificación
     routines.js                # 5 rutinas pre-armadas
     frases.js                  # FRASES_PRE / FRASES_POST
-    clases.js                  # CLASES (registro de clase y actividades fijas del plan)
+    clases.js                  # CLASES (registro de clase)
 
   utils/
     progression.js             # REP_RANGES, getProgressionAdvice (aproximación, escalera, doble progresión, freno por esfuerzo), opciones + peso / + reps, Epley, bono por salto
-    listosParaSubir.js         # Ejercicios de la semana del plan con "+ peso" disponible (Mi semana, tarjeta Hoy)
+    dailySuggestion.js         # computeDailySuggestion, alternativa de fuerza y cachés del día
     weights.js                 # STANDARD_WEIGHTS, getNextWeight, floorWeight, applyDeloadMultiplier
     progressSet.js             # Serie de progreso (serie verde), precarga tal cual, "+ Serie", limpieza al guardar
     routineGenerator.js        # generateRoutine / generateRoutineDetailed / routineNotices, MUSCLE_BLOCKS
-    returnRoutine.js           # Baja automática de pesos después de un parate (15+ días sin fuerza)
+    returnRoutine.js           # Baja automática de pesos después de un parate (15+ días sin fuerza) y rutina de regreso
     reentry.js                 # Modo regreso por ejercicio (parate 14+ días)
     inactivity.js              # getInactivityInfo(profile)
     streak.js                  # REAL_WORKOUT_TYPES, computeStreak
     streakView.js              # listStreaks, mensajes, getCutNotice
     homeNotices.js             # Cola de avisos de Inicio
     prUtils.js                 # detectPRs / detectImprovements (resumen post-guardado, historial)
-    weekRotation.js            # weekNumber / pickForWeek: rotación semanal determinista (sin uso aún; para el plan semanal)
     progressStats.js           # Récords, cansancio (getFatigueStatus), objetivo semanal, semanas 3+
     progressView.js · progressOverview.js · viewPeriod.js · delta.js · strengthProgress.js
     running.js                 # Running: carreras válidas, ritmo, récords, conclusión
@@ -130,17 +126,9 @@ src/
     exerciseUnit.js            # getExerciseUnit: 'reps' | 'secs'
     sessionDuration.js         # Duración real de la sesión de fuerza
     optionalFields.js          # Fatiga / duración sin cargar → null
-    superseries.js             # Pares del registro de fuerza (armarGrupos por posición; armarGruposPlan con los pares de la rutina del plan) y descanso entre series (descansoPorDefecto)
-    planAnswers.js             # Cuestionario del plan: opciones, validaciones, semana sugerida, conversión v1, sync con el perfil, borrador
-    weekPlan/propuesta.js      # REPARTO y propuestaSemana: semana sugerida según objetivo y cantidad de días (1 a 7)
-    weekPlan/musculos.js       # Modelo muscular: ZONAS, mayores/menores, abajo/arriba, patrón de piernas, tracción/empuje, resumen de una sesión con series directas y exposición
-    weekPlan/auditor.js        # auditarSemana: reglas del entrenador (duras H1–H8, blandas S1–S6, con gravedad, ejercicios y sugerencia) sobre una semana planificada y hecha. Solo informa; lo usan asignarFocos y elegirEjerciciosSemana
-    weekPlan/focos.js          # Focos de la semana (A, B, C, D, S1, S2, FA, FAP, FB y las versiones sin espalda AN, BN, BP, BL, CN) y asignarFocos: qué trabaja cada día de gimnasio, sin violaciones duras
-    weekPlan/ejerciciosFoco.js # elegirEjerciciosFoco / elegirEjerciciosSemana: ejercicios de cada foco (huecos, minutos, tracción ≥ empuje, pares) fijos por bloque de 6 semanas (contado desde plan.inicio), auditados. Lo usa construirSemana (básica y con máquinas)
-    weekPlan/semana.js         # armarSemana: la semana del plan (días, fechas y tipos) desde las respuestas
-    weekPlan/semanasPlan.js    # Semanas guardadas (lógica pura): construirSemana (focos + ejercicios del bloque), rehacer desde hoy, ediciones, hechos, versión corta, interruptor Con máquinas, etiqueta del foco
-    weekPlan/rutinas.js        # Bloque de 6 semanas y estancamiento de los principales (sinMejora)
-    correr/                    # Reglas de running conservadas para el plan semanal: regla del 10 %, ritmos, textos (ver "Reglas de running conservadas")
+    superseries.js             # Pares del registro de fuerza (armarGrupos, por posición) y descanso entre series (descansoPorDefecto)
+    planGuardado.js            # Lo que se lee del plan eliminado: mínimos de la racha y espalda baja
+    exclusiones.js             # Lectura de la lista never con estado y texto de aviso
     workoutSave.js · draftQueue.js · draftResolution.js · workoutCache.js · withTimeout.js
     workoutOrder.js            # compareWorkoutsDesc: fecha y, a igual fecha, momento de creación
     profileLoad.js             # Estados de carga del perfil + screenFor
@@ -162,13 +150,11 @@ docs/biblioteca/
 ```
 users/{uid}/
   data/profile           → perfil (ver tabla de campos)
-  data/settings          → { deloadActive, deloadsCompleted, restTimerSeconds, coverUrl }
-  data/plan              → { version: 2, respuestas, actualizadoEl, inicio, bloque, semanas } (cuestionario y Mi semana)
-                           (documentos v1: respuestas viejas que se convierten al leer; + estado, motorVersion,
-                           generadoEl, factibilidad, semanas del plan de carrera: sin uso)
+  data/settings          → { deloadActive, deloadsCompleted, restTimerSeconds, coverUrl, evitarEspalda? }
+  data/plan              → plan semanal eliminado: solo lectura (racha de esas semanas y espalda baja)
   data/achievements      → SIN USO desde 2026-12-14 (logros eliminados). Los datos quedan; nadie los lee ni escribe
   data/favorites         → { ids: [...] }   (sin UI: nadie lo lee ni escribe hoy)
-  data/never             → { ids: [...] }   ("Ejercicios que no hacés" del cuestionario del plan)
+  data/never             → { ids: [...] }   ("Ejercicios que no hacés", en Configuración)
   data/workoutInProgress → entrenamiento en curso (respaldo del localStorage)
   workouts/{id}          → entrenamientos (ID generado en el cliente + setDoc)
   customRoutines/{id}    → rutinas propias (orderBy createdAt desc)
@@ -239,7 +225,7 @@ Fatiga y duraciones son opcionales: sin cargar se guardan `null` y ningún cálc
 | 4 | ¿Cuánto pesás? | `pesoKg` | número de 30 a 250, hasta 1 decimal (acepta coma) | "Mis datos" |
 | 5 | ¿Cuánto medís? | `alturaCm` | entero de 120 a 230 | "Mis datos" |
 
-`fechaNacimiento`, `pesoKg` y `alturaCm` todavía no los usa ningún cálculo (quedan para el plan).
+`fechaNacimiento`, `pesoKg` y `alturaCm` todavía no los usa ningún cálculo.
 
 **Pantalla de datos faltantes** (`MissingDataScreen.jsx`, decidida en `App.jsx` después de `screenFor`, sin tocarlo):
 - Aparece si la pantalla es `app` (perfil `ready` con `onboardingDone`) y `missingBasicFields(profile)` no está vacío.
@@ -253,12 +239,12 @@ Fatiga y duraciones son opcionales: sin cargar se guardan `null` y ningún cálc
 |---|---|---|
 | `objetivo` | Nadie desde el 17/12: el descanso entre series depende del ejercicio (`utils/superseries.js`) | — |
 | `nivel` | Solo la baja automática de pesos (`returnRoutine.js`: +5 % si empieza con "principiante") | sin el +5 % |
-| `diasSemana` | Anillo de Inicio sin plan, objetivo semanal de Progreso | 3 |
+| `diasSemana` | Anillo de Inicio, sugerencia del día, objetivo semanal de Progreso. Se elige en Configuración (1 a 7) | 3 |
 | `lesiones` / `lesionesYes` | Nadie: quedan en perfiles viejos; ya nada los escribe | — |
 
-El **cuestionario del plan** escribe al guardar (ver "Cuestionario del plan") `diasSemana` (días que no son Descanso ni Extra) y `objetivo`. Desde el 17-12-2026 ya no escribe `nivel`, `lesiones` ni `lesionesYes` (quedan los valores viejos). Configuración no los edita. Quien todavía no respondió el cuestionario sigue con los valores de la tabla (o los que eligió antes en "Mi perfil").
+`diasSemana` es el único de la tabla que se puede editar. Quien respondió el cuestionario del plan conserva el que le quedó guardado.
 
-**Campos sin uso** (quedan en Firestore de perfiles viejos; la app no los lee ni los escribe): `objectives`, `tiposPreferidos`, `sesionesFuerzaObjetivo`, `equipamiento`, `pausa`. (No confundir `profile.tipoRutina` con `respuestas.tipoRutina` del cuestionario del plan.) `tipoRutina` solo lo lee `getTrainedMusclesRecovery` (useWorkouts), que nadie llama.
+**Campos sin uso** (quedan en Firestore de perfiles viejos; la app no los lee ni los escribe): `objectives`, `tiposPreferidos`, `sesionesFuerzaObjetivo`, `equipamiento`, `pausa`. `tipoRutina` solo lo lee `getTrainedMusclesRecovery` (useWorkouts), que nadie llama.
 
 **Otros campos**:
 
@@ -271,76 +257,21 @@ El **cuestionario del plan** escribe al guardar (ver "Cuestionario del plan") `d
 
 **Configuración** (`ConfigPage.jsx`):
 - **Mis datos** (arriba): nombre, sexo, fecha de nacimiento (con la edad calculada), peso y altura. Usa las mismas validaciones que el onboarding y guarda solo esos 5 campos.
-- **Plan**: botón "Editar mi plan", que abre el cuestionario. La sección "Mi perfil" (objetivo, nivel, días por semana y lesiones) ya no existe.
+- **Días por semana** (1 a 7, `profile.diasSemana`) y **Qué evitar** (`QueEvitar.jsx`): "Evitar peso en la espalda baja" (`settings.evitarEspalda`) y "Ejercicios que no hacés" (`data/never`, con buscador). La sección "Mi perfil" ya no existe.
 - Ya no edita objectives, tipos preferidos, sesiones de fuerza, tipo de rutina ni equipamiento.
 - Además: semana de descarga; segundos de descanso (`settings.restTimerSeconds`, que hoy nadie usa para el timer); exportar/importar JSON; cerrar sesión.
 
-**Settings**: `deloadActive`, `deloadsCompleted` (legacy: ya no se incrementa ni se lee), `restTimerSeconds` (default 90), `coverUrl` (sin uso).
+**Settings**: `deloadActive`, `deloadsCompleted` (legacy: ya no se incrementa ni se lee), `restTimerSeconds` (default 90), `coverUrl` (sin uso), `evitarEspalda` (si falta, lo elegido en el cuestionario del plan).
 
 ---
 
-## Cuestionario del plan ("Generar plan")
+## Plan semanal (eliminado)
 
-Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/PlanWizard.jsx`), fuera de `Layout` (sin barra inferior). Se abre desde la tarjeta del Inicio ("Empezar" / "Editar respuestas") y desde Configuración → "Editar mi plan"; al terminar o salir vuelve a donde estaba. Al guardar se guardan las respuestas (`guardarRespuestas`, `services/planSync.js`) y se sincronizan campos del perfil. Además, la semana actual del plan se rehace desde hoy (ver "Mi semana").
+Eliminado el 18/12/2026: el cuestionario, "Mi semana", el motor de focos, las sesiones del plan y las reglas de running conservadas para él. El código completo está en la etiqueta de git `con-plan-semanal` (commit `7d0c1c3`).
 
-- Una pregunta por pantalla, con el diseño, la barra de progreso y el botón volver de `BasicDataWizard`. "Salir" deja el borrador. Sin términos técnicos.
-- Al final, "Revisá tus respuestas": todo resumido, con "Editar" en cada una. Recién ahí se guarda.
-- Arranca con las respuestas guardadas (las v1 convertidas). Si hay un borrador (`plan_draft_{uid}`, se escribe desde el primer cambio), ofrece "Continuar" o "Empezar de nuevo".
-- **6 preguntas** (`respuestas.*`, detalle en `LOGICA_TECNICA.md` sección 25):
-  1. `objetivo` — "¿Qué querés lograr?": Perder grasa (`grasa`) · Ganar fuerza sin dejar el cardio (`fuerza`) · Ganar músculo (`musculo`) · Correr más / tener más aire (`resistencia`) · Estar saludable (`salud`).
-  2. `dias` — "¿Cuántos días por semana podés entrenar?" (ayuda: "Cuentan gimnasio, running y clases"): 1 a 7. Por defecto, los días de la semana guardada que no son Descanso ni Extra; si no hay, 4. Con el objetivo, decide la semana sugerida (tabla de reparto en `LOGICA_TECNICA.md` sección 25).
-  3. `semana` — "¿Qué querés hacer cada día?": para cada día de lun a dom, Gimnasio · Running · Running largo · Clase · Extra · Descanso. Clase pide el tipo (`CLASES` de `data/clases.js` u "Otra" con texto) → `clases: { mie: 'Strong' }`. Gimnasio tiene el toggle "+ Caminata" → `caminata: { lun: true }`. Arranca con la **semana sugerida** (`propuestaSemana`, `utils/weekPlan/propuesta.js`); si se cambia el objetivo o la cantidad de días y la semana no se tocó, se vuelve a sugerir; si se tocó, se mantiene y aparece "Usar la semana sugerida". Hace falta al menos un día que no sea Descanso. Aviso que no bloquea con exactamente 2 días de Gimnasio seguidos (también Dom → Lun): "Tus piernas descansan mejor con un día en el medio".
-  4. `minutos` — "¿Cuánto dura tu sesión de gimnasio?": 30 · 45 · 60 · 75 · 90.
-  5. `prioridades` — "¿Querés enfocarte en alguna parte del cuerpo?": Glúteos · Piernas · Espalda · Pecho · Hombros · Brazos · Abdomen (hasta 2) o "Todo el cuerpo por igual" (excluyente) → `['gluteos', 'piernas']` o `[]` (claves de `ZONAS`, `utils/weekPlan/musculos.js`: Glúteos = Glúteos + Abductores; Piernas = Cuádriceps + Isquios + Aductores + Gemelos; Brazos = Bíceps + Tríceps; Abdomen = Abdominales + Core & Estabilidad). Sin responder, `[]`. Se dice "parte del cuerpo" y no "zona" porque "zona" es un término prohibido en pantalla. Por ahora las rutinas no lo usan.
-  6. `evitar` — "¿Algo que quieras evitar?" (opcional): toggle "Peso en la espalda baja" (`evitar.espalda`, saca los ejercicios con `cargaLumbar`) y "Ejercicios que no hacés": buscador sobre los ejercicios de fuerza de la biblioteca que agrega o quita de `data/never` (`getNeverList` / `toggleNever`, se guarda al tocar), con chips con ✕.
-- **Sin pregunta de equipamiento**: las rutinas del plan se van a armar siempre con "Solo básico".
-- **Revisión**: muestra también "N días por semana" y las partes del cuerpo elegidas (o "Todo el cuerpo por igual").
-- **Datos**: `data/plan` = `{ version: 2, respuestas: { objetivo, dias, semana, clases, caminata, minutos, prioridades, evitar: { espalda } }, bloque, semanas }`. Las respuestas guardadas antes del 18-12-2026 no tienen `dias` ni `prioridades`: se completan al leer (días de la semana guardada y `[]`). Los ejercicios evitados quedan en `data/never`. `bloque` y `semanas` son de "Mi semana" (abajo).
-
-### Mi semana (`/plan`)
-
-- **Datos**: `semanas` = `{ [lunes]: { dias (armarSemana), rutinas: { [dia]: { foco, principal, nombre, ids, series, huecos, principales, pares, corta, maquinas: { ids, series, huecos, pares } } }, ediciones: { [dia]: tipo }, origen, reglas: 4, aviso } }`, solo las últimas 8; `bloque` = ejercicios de cada foco en el bloque de 6 semanas (`{ numero, inicio, ejercicios, anterior }`). Las rutinas viejas (con `plantilla`) y el bloque viejo (principales por plantilla) se siguen leyendo; el bloque viejo se convierte reusando sus principales si encajan en un foco. Se escriben con `savePlanSemanas` (`mergeFields`: nunca tocan las respuestas).
-- **Revisión de semanas v4**. Solo se revisan las pendientes de la semana actual. Inicio y Mi semana ocultan las propuestas incompatibles sin escribir datos. "Actualizar rutinas pendientes" está en Mi semana siempre que quede gimnasio sin entrenar (hoy incluido, si no hay fuerza registrada hoy): regenera desde hoy conservando las ediciones semanales y lo entrenado. No se replanifica al registrar.
-- **Fase 3, modelo muscular y recuperación (cerrada, 18/12/2026)**. Espalda nunca 3 días seguidos, focos sin espalda, conteo en series directas y exposición, prioridades que ya no dejan semanas sin plan. Se mide con `node scripts/simular-semanas.mjs` (fotos en `scripts/fotos/`). Detalle: LOGICA_TECNICA.md, sección 36; especificación: `docs/ESPECIFICACION_MOTOR.md` v1.1.
-- **Duración adaptada**. Si el motor recurre a 30 minutos, guarda minutosSolicitados y minutosGenerados en cada rutina afectada. Inicio, Hoy, Mi semana y el registro muestran la reducción. Se conserva la preferencia del cuestionario y el interruptor de versión corta sigue siendo independiente.
-- **Fase 1, validación final**. Antes de guardar, se auditan las sesiones nuevas con las series prescritas y todas las combinaciones alcanzables de corta y máquinas. Si falla el armado se intenta una selección común básica y luego una sesión más corta. Sin solución, se muestra “Planificación no disponible” con una explicación. Las restricciones se mantienen. Ver LOGICA_TECNICA.md, sección 34.
-- **Descanso sugerido**. El día conserva su tipo original. Inicio, Hoy y Mi semana muestran descanso y dejan de exigir la sesión en el anillo y la racha. Las semanas cerradas anteriores mantienen sus mínimos.
-- **Exclusiones**. Solo se genera con lista confirmada (incluso vacía) o caché válida de Firestore. Ante error se ofrece reintentar. El cuestionario espera la escritura de las exclusiones.
-- **Caso de referencia del 17 al 19/12/2026**. La regeneración explícita del ejemplo permite espalda consecutiva por alternancia de dirección. H2 y H6 siguen vigentes. Registrar el jueves no replanifica automáticamente el viernes. La regresión y las decisiones pendientes están en la sección 34.
-- **Armado automático**: al abrir la app (`useSemanaPlan` en `Layout`), con respuestas y sin la semana de este lunes, se arma con `construirSemana`: `armarSemana` (tipos de día) → `asignarFocos` (foco de cada día de gimnasio que falta, con las sesiones de fuerza ya hechas y el domingo anterior) → `elegirEjerciciosSemana` (ejercicios del bloque, auditados; básica y con máquinas, con los mismos principales), con evitar espalda, never, minutos, prioridades y workouts reales. Si existe, no se rehace, salvo que tenga reglas viejas (`reglas` < 4): entonces se rearma una vez desde hoy sin tocar los días entrenados. Al guardar el cuestionario se rehace desde hoy: los días pasados y los días con entrenamientos quedan como estaban.
-- **Pantalla**: "Mi semana" y fechas ("lun 14 – dom 20 dic"); los 7 días con tipo, ✓ si está hecho (fuerza → Gimnasio, cardio Running → Running/Running largo, clase → Clase) y hoy resaltado. Gimnasio: nombre de la sesión (el del foco), el foco de las piernas (Cadera · Rodilla · Liviano · Solo tren superior), "+ Caminata"; al tocar, ejercicios con sus series y "Empezar" / "Versión corta". Arriba de la lista, si `asignarFocos` sugirió descanso o una sesión más liviana, una línea simple ("Esta semana: 3 sesiones para que tus piernas descansen"). "Cambiar este día" (solo esta semana, en `ediciones`; si pasa a Gimnasio se arma su rutina). "Editar mi plan" → `/plan/cuestionario`. Sin respuestas, `/plan` lleva al cuestionario.
-- **Sesión del plan**: `/registro` con `state: { type: 'fuerza', plan: { lunes, dia, corta } }`. FuerzaFlow carga la rutina con la precarga de siempre, con la cantidad de series de la rutina (4 en el principal de abajo a 75/90 min), y en los pares que eligió el motor (no por posición: los saltos del principio no corren los pares; las rutinas viejas, por posición). Interruptor "Con máquinas" (solo sesiones del plan, apagado): cambia solo los accesorios, ida y vuelta, sin tocar principales, saltos ni ejercicios con series cargadas. Interruptor "Versión corta" (debajo, mismo estilo; apagado salvo que la sesión se abra corta): los dos primeros pares (sin perder la zona prioritaria de la sesión: si no quedó, cambia un accesorio o se suma al final) o la rutina completa, sin quitar ejercicios con series cargadas y combinable con "Con máquinas". El entrenamiento guardado lleva `planDia: { lunes, dia, nombre }` y se titula con el nombre de esa sesión del plan (Historial, detalle del día, resumen, Inicio).
-- **Respuestas v1** (cuestionario viejo de 10 preguntas): se convierten al leer, sin migrar Firestore (objetivo, días disponibles → semana sugerida con esos días, día de la larga, clases fijas, minutos, lesión de espalda → `evitar.espalda`). Los campos viejos (equipamiento, nivel, plazo, lesiones, etc.) quedan en Firestore sin leerse.
-- Al guardar escribe `data/plan` y el perfil: `diasSemana` (días que no son Descanso ni Extra) y `objetivo` (fuerza → 'Ganar fuerza', musculo → 'Ganar masa muscular', grasa → 'Tonificar', resistencia → 'Mejorar resistencia', salud → 'Bienestar general'; hoy no lo lee ningún cálculo). Ya no escribe `nivel`, `lesiones` ni `lesionesYes`.
-- Preguntas eliminadas el 17/12: objetivos secundarios, plazo, días disponibles, tipo de rutina, nivel, equipamiento, lesiones, actividades fijas y cardio preferido (y antes, la rama de carrera). `utils/lesiones.js` se eliminó.
-- **Semana del plan** (`construirSemana` en `semanasPlan.js`, desde el 18-12-2026 con el motor de focos; sin plantillas fijas ni piernas fuertes / suaves):
-  - `armarSemana` (`semana.js`) solo arma los 7 días con su fecha y tipo (clase, caminata, días antes del inicio).
-  - **Focos** (`asignarFocos`, `focos.js`): a cada día de gimnasio que falta (desde hoy y desde el inicio del plan) le da un foco (A cadera, B rodilla, C cadera, D liviano, S1 / S2 solo tren superior, FA / FB cuerpo completo) sin violaciones duras del auditor, contando las sesiones de fuerza ya hechas esta semana y el domingo anterior. Si hace falta, sugiere descanso (aviso en Mi semana).
-  - **Ejercicios** (`elegirEjerciciosSemana` / `elegirEjerciciosFoco`, `ejerciciosFoco.js`): los de cada foco, fijos dentro del bloque de 6 semanas contado desde `plan.inicio` (semanas 1-6 = bloque 1, 7-12 = bloque 2), sin repetir en la semana (ni lo ya hecho), auditados; básica y con máquinas.
-  - **Minutos** (`EJERCICIOS_POR_MINUTOS`, la única tabla): 30 → 4 · 45 → 5 · 60 → 6 · 75 → 6 · 90 → 7, más los saltos.
-  - Vale para el armado automático, "Solo esta semana" / "Cambiar este día" y "Editar mi plan". Los días entrenados no cambian. Detalle: `LOGICA_TECNICA.md` secciones 27, 29, 30, 32 y 33.
-- **Inicio del plan** (`data/plan.inicio`, 'YYYY-MM-DD'): se guarda la primera vez que se guarda el cuestionario (hoy). Editar el plan después ("Editar mi plan" o ✏️ "Todas las semanas") no lo cambia. Planes viejos sin inicio: la fecha guardada más vieja del documento (`creadoEl` o `actualizadoEl`; nunca después de la primera semana guardada) o, si no hay, el lunes de la primera semana guardada; se guarda una vez al abrir la app (`asegurarInicio`) para que no cambie con las ediciones.
-- **Primera semana parcial**: en la semana del inicio, los días anteriores al inicio quedan fuera del plan (`antesDelPlan: true`, sin rutina ni sesión):
-  - no cuentan en las planificadas ni en la extra, y no son "incumplidos";
-  - en la tira se ven solo con la letra (sin ícono ni apagado de día pasado) y ✓ si se entrenó; en la semana desplegada y en la tarjeta del día dicen "Antes de empezar tu plan" y lo que se hizo, si hubo;
-  - la tarjeta Hoy nunca ofrece como pendiente una sesión de esos días;
-  - el anillo cuenta hechas / planificadas solo desde el inicio;
-  - racha: el mínimo de esa semana es el menor entre 3 y las planificadas desde el inicio (con 0, la semana es neutra); los días entrenados antes del inicio cuentan igual para llegar al mínimo;
-  - "Solo esta semana" no deja cambiarlos. Si el plan empezó un lunes, nada cambia.
-- **Semanas armadas con las reglas viejas** (sin `reglas: 3`): al abrir la app se rearman una vez desde hoy (sin tocar días pasados ni entrenados, conservando las ediciones de "solo esta semana").
-
-## Plan de carrera (eliminado)
-
-Eliminado el 17/12, reemplazado por el plan semanal: el motor (`utils/planEngine/`), `/plan/plazo` (lleva a `/plan/cuestionario`; `/plan` ahora es "Mi semana"), las carreras intermedias, `progresoSemana` y la regeneración automática del Inicio. Los campos viejos de `data/plan` (`semanas`, `factibilidad`, `estado`, `motorVersion`, `generadoEl`) quedan en Firestore sin uso: no se leen ni se borran.
-
-## Reglas de running conservadas (`utils/correr/`)
-
-Lo que se va a reutilizar en el plan semanal, sacado del motor de carrera y sin nada que dependa de una carrera (todavía no lo usa ninguna pantalla):
-- `constantes.js`: regla del 10 % (`PROGRESION_MAX = 1.10`, `VENTANA_DIAS = 30`, `REF_SEMANAS = 4`) y ritmos (`RITMO_*`).
-- `historial.js`: `corridasReales`, `referencias` (larga de los últimos 30 días y km por semana de las últimas 4, desde el historial real; sin historial, 0), `round1`, `floor1`.
-- `ritmos.js`: ritmo base (mediana de 60 días de Running, sin competencias), rangos corta/larga, `formatRitmo`, `ritmoTexto`.
-- `textos.js`: `TERMINOS_PROHIBIDOS` (jerga que no puede aparecer en pantalla) y `EJERCICIOS_POR_MINUTOS`.
-- Tests: `correr.test.js`. Detalle: `LOGICA_TECNICA.md`, sección 26.
+- Los datos de `data/plan` quedan en Firestore; no se escriben ni se borran. La app lee dos cosas (`utils/planGuardado.js`): el mínimo de la racha de las semanas que tuvieron plan y el "Peso en la espalda baja" elegido en el cuestionario.
+- Los entrenamientos hechos desde el plan conservan su nombre (`planDia.nombre`).
+- Las rutas `/plan…` llevan al Inicio. El plan de carrera anterior se había eliminado el 17/12.
 
 ## Biblioteca de ejercicios (`data/exercises.js`)
 
@@ -359,16 +290,16 @@ Lo que se va a reutilizar en el plan semanal, sacado del motor de carrera y sin 
 **110 ejercicios, 14 grupos** (`MUSCLE_GROUPS`, en este orden): Glúteos 12 · Isquios 8 · Cuádriceps 12 · Abductores 8 · Aductores 4 · Gemelos 8 · Espalda 7 · Pecho 5 · Hombros 5 · Tríceps 6 · Bíceps 4 · Abdominales 12 · Core & Estabilidad 8 · Movilidad 11. `STRENGTH_MUSCLE_GROUPS` es la misma lista sin "Movilidad".
 
 - **Campos `tipo` y `runner`**: `exercises` se exporta con `tipo: 'fuerza'` y `runner: false` por defecto. `getExerciseTipo(ex)` (`utils/exerciseTipo.js`) devuelve 'fuerza' si falta el campo (ejercicios propios, datos viejos). 92 de fuerza, 7 de pliometría, 11 de movilidad.
-- **Campo `cargaLumbar`** (opcional, por defecto false): `true` en los 6 con carga externa alta sobre la columna: `cua_01`, `isq_01`, `glut_03`, `esp_02`, `cor_05` y `cor_06`. El plan, el generador y ✨ Sugerencia los sacan si el plan tiene `evitar.espalda` ("Peso en la espalda baja").
+- **Campo `cargaLumbar`** (opcional, por defecto false): `true` en los 6 con carga externa alta sobre la columna: `cua_01`, `isq_01`, `glut_03`, `esp_02`, `cor_05` y `cor_06`. La sugerencia del día, el generador y ✨ Sugerencia los sacan con "Evitar peso en la espalda baja".
 - **Campo `cargaEspaldaBaja`** (opcional, por defecto false): carga sostenida sobre la espalda baja. Lo llevan todas las bisagras (`glut_03` Kettlebell swing, `isq_01` Peso muerto convencional, `isq_02` Peso muerto B-stance, `hiperextensiones` Hiperextensiones, `landmine-rdl` Landmine RDL) y el remo inclinado sin apoyo `esp_02` Remo con barra. No lo llevan Remo polea baja, Remo con Mancuerna (una mano apoyada), Remo en prono (pecho apoyado) ni los jalones. Nunca van dos seguidos en una rutina generada ni en el mismo par del registro.
 - **Pliometría** (`tipo: 'pliometria'`, nivel B, `pattern: 'salto'`, runner, conservan su músculo y cuentan en la recuperación): `pli_01` Pogos (saltos de tobillo) · Gemelos · secs; `pli_02` Saltos en sentadilla · Cuádriceps; `pli_03` Saltos al cajón · Cuádriceps · Cajón; `pli_04` Skater (salto lateral a una pierna) · Glúteos · unilateral; `pli_05` Zancadas con salto · Cuádriceps · unilateral; `pli_06` Bounds (zancadas saltadas largas) · Glúteos; `pli_07` Skipping · Gemelos · secs. Todos Sin equipamiento salvo `pli_03`.
 - **Movilidad** (`tipo: 'movilidad'`, músculo "Movilidad", nivel C, secs, Sin equipamiento, `pattern: 'movilidad'`): `mov_01` 90/90 de cadera · `mov_02` Estiramiento de flexor de cadera en rodilla · `mov_03` Movilidad de tobillo en pared · `mov_04` Rotación torácica en cuadrupedia · `mov_05` Gato-vaca · `mov_06` Paloma · `mov_07` Estiramiento de isquios · `mov_08` Estiramiento de cuádriceps de pie · `mov_09` Estiramiento de gemelo y sóleo en pared · `mov_10` Apertura de pecho en pared · `mov_11` Estiramiento de hombro cruzado. Todos menos Gato-vaca son unilaterales y llevan "(por lado)" en el nombre.
 - **Corredores** (`runner: true`, 18): nuevos `gem_05` Elevación de talones a una pierna y `gem_06` Elevación de tibial anterior (fuerza, Gemelos, nivel C, pattern dorsiflexion); además `isq_08`, `adu_01`, `glut_04`, `glut_05`, `glut_02`, `isq_02`, `gem_02`, `gem_03`, `cor_06` y los 7 de pliometría.
-- **Decisión: pliometría y movilidad no entran en las rutinas automáticas** (generador y sus bloques, ✨ Sugerencia y rutinas del plan). Se registran a mano ("Agregar ejercicio" y "Cambiar" en FuerzaFlow) y quedan para el plan futuro. No tienen progresión (ni serie verde ni sugerencias de subir). `gem_05` es de fuerza y entra en el generador; `gem_06` se registra a mano (no trabaja el gemelo).
+- **Decisión: pliometría y movilidad no entran en las rutinas automáticas** (generador y sus bloques, ✨ Sugerencia y sugerencia del día). Se registran a mano ("Agregar ejercicio" y "Cambiar" en FuerzaFlow). No tienen progresión (ni serie verde ni sugerencias de subir). `gem_05` es de fuerza y entra en el generador; `gem_06` se registra a mano (no trabaja el gemelo).
 - **"Movilidad" no es un músculo entrenado**: no va a `muscleGroups` del workout ni cuenta para recuperación, punto "entrenado recientemente", músculos de la semana o días sin entrenar (`isTrainedMuscle`).
 - **Biblioteca**: filtro por tipo Todos / Fuerza / Pliometría / Movilidad / Corredores (`matchesTipoFilter`).
 - **20 por tiempo** (`unit: 'secs'`): `cua_07`, `adu_01`, `obl_03`, `cor_01`, `cor_04`, `cor_05`, `cor_06`, `pli_01`, `pli_07` y los 11 de movilidad.
-- **Clasificación ampliada (Fases 2 y 2b, cerradas)**: músculos principales, secundarios y estabilizadores, patrón anatómico, familia, columna, equipo, región, conteo por lado, vías de progresión, alternativas por id y fuentes, en `data/exerciseMetadata.js`. Desde la Fase 3 la usan el plan, el filtro de espalda y los nombres de sesión. Informes en `docs/biblioteca/` (se generan con `node scripts/generar-biblioteca.mjs`). Detalle: LOGICA_TECNICA.md, sección 35.
+- **Clasificación ampliada (Fases 2 y 2b, cerradas)**: músculos principales, secundarios y estabilizadores, patrón anatómico, familia, columna, equipo, región, conteo por lado, vías de progresión, alternativas por id y fuentes, en `data/exerciseMetadata.js`. La usan el filtro de espalda y los nombres de sesión. Informes en `docs/biblioteca/` (se generan con `node scripts/generar-biblioteca.mjs`). Detalle: LOGICA_TECNICA.md, sección 35.
 - **Nombres anteriores** (`EXERCISE_NOMBRES_ANTERIORES`): 10 ejercicios renombrados con el mismo id. El nombre viejo se reconoce en el historial, en los `alt` y en los buscadores; Firestore no se reescribe. Tabla en LOGICA_TECNICA.md, sección 35.
 - **Alias** (`EXERCISE_ALIASES`): `glut_11`→`glut_02`, `glut_12`→`glut_05`, `hom_07`→`hom_03`, `bic_05`→`bic_02`, `isq_07`→`isq_06`, `hom_04`→`esp_07`. El historial guarda el id viejo; se traduce al leer (`utils/exerciseAliases.js` en WorkoutsContext, db.js y WorkoutDraftContext).
 - **Decisiones de producto (no marcar como deuda ni como duplicados)**:
@@ -400,7 +331,7 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 - Principal (nivel A/B) por historial de 56 días; accesorios al azar al regenerar.
 - Reglas duras (`hardRulesOk`): nunca repite `pattern` consecutivo, nunca dos con `cargaEspaldaBaja` seguidos y nunca dos unilaterales de tren inferior seguidos; compuestos antes que aislados; core al final.
 - Desempate (regla blanda, solo a igual prioridad): preferir el mismo equipamiento que el ejercicio anterior (`sameEquip`), para no cambiar de lugar en el gimnasio.
-- **Filtro de espalda**: `GeneradorTab` y el generador y ✨ Sugerencia de `FuerzaFlow` leen el plan guardado (`usePlan` + `normalizeRespuestas`) y, con `evitar.espalda`, pasan `evitarEspalda: true`: se excluyen los 6 `cargaLumbar` (entre ellos Sentadilla Libre y Peso muerto convencional). La lista `never` se respeta como antes (la pasan la rutina de regreso y la sugerencia diaria; estas pantallas no la pasan).
+- **Excluidos** (`useExclusiones`): la sugerencia del día, la rutina de regreso, `GeneradorTab`, y el generador y ✨ Sugerencia de `FuerzaFlow` no usan los "Ejercicios que no hacés" ni, con "Evitar peso en la espalda baja", los 6 `cargaLumbar` (entre ellos Sentadilla Libre y Peso muerto convencional). Si la lista no se pudo leer, se genera igual y se avisa en pantalla.
 - Reparto de `count` por bloque: `floor(count/bloques)` + resto a los primeros.
 - Grupos (`MUSCLE_BLOCKS`): Piernas · Tracción · Empuje · Brazos, plantillas de 6 huecos por patrón.
 - Cantidad 3–6 sin grupos, 3–8 con grupos; por defecto 4.
@@ -441,7 +372,6 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 - **Precarga = última sesión real tal cual** (mismas series, pesos y reps). Las sesiones viejas con series `isExtra` se precargan completas; la marca se ignora.
 - **Freno por esfuerzo**: si la última sesión de fuerza (cualquier ejercicio) tuvo esfuerzo 9 o 10 (`rpe`; en las viejas, `fatigue`), ningún ejercicio ofrece "+ peso": solo "+ reps" (o nada si no aplica), con el texto "Tu última sesión fue muy exigente: hoy sumá repeticiones".
 - **Series que bajan de peso** (sin orden, p. ej. 25·23·21): "+ peso" sube la última serie al menos hasta el peso de la serie anterior (21 → 23), nunca por debajo.
-- **Listos para subir**: en Mi semana, al lado de cada ejercicio de la rutina con "+ peso" disponible, "Podés subir a X kg"; en la tarjeta Hoy (gimnasio o pendiente), "Hoy podés subir peso en N ejercicios". Mismo cálculo que la serie verde (`listosParaSubir`), se hace al mostrar (no se guarda en el plan); no aparece después de un parate largo (baja de pesos) ni con el freno.
 - **Serie de progreso** (serie verde): cuando corresponde progresar, la sugerencia se aplica sobre UNA serie que ya existe, la que indica `getProgressionAdvice` (`setIndex`); nunca se agrega una fila.
   - Las series de aproximación (las del principio con peso ≤ 80 % del más alto) no cuentan ni reciben sugerencia.
   - Series de trabajo con el mismo peso: doble progresión (2 sesiones con el promedio en el techo + bono por salto; 1 en modo regreso) → la última serie.
@@ -459,30 +389,19 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 
 ## Inicio (`pages/Inicio.jsx`)
 
-Alrededor del plan (17/12). La lógica es pura en `utils/weekPlan/inicioPlan.js` (`estadoHoy`, `tiraSemana`, `anilloSemana`), sobre la semana guardada del plan (sección "Mi semana") y el historial. Orden de arriba hacia abajo (`InicioBloques`):
-1. **Saludo y fecha** (HeroPortada). Justo debajo, si hay un borrador con contenido, el aviso **"¿Continuás donde lo dejaste?"** (Continuar / Descartar; ya no es un modal). Después, el banner "Semana de descarga activa" si `settings.deloadActive`.
-2. **Anillo "Esta semana" + "Racha semanal"** (`AnilloSemana`, 2 tarjetas de 140 px lado a lado):
-   - Con plan: sesiones planificadas hechas / planificadas (sin contar la extra). Completo → número dorado con 🏅; si además hizo la extra, ⭐.
-   - Sin plan: días entrenados sobre `diasSemana`, como antes. La racha sigue igual (FlipCard; dorso "Tus mejores rachas").
+Orden de arriba hacia abajo (`InicioBloques`):
+1. **Saludo y fecha** (HeroPortada). Justo debajo, si hay un borrador con contenido, el aviso **"¿Continuás donde lo dejaste?"** (Continuar / Descartar; no es un modal). Después, el banner "Semana de descarga activa" si `settings.deloadActive`.
+2. **Anillo "Esta semana" + "Racha semanal"** (`AnilloSemana`, 2 tarjetas de 140 px lado a lado): días entrenados sobre `diasSemana`; racha con dorso "Tus mejores rachas".
 3. **FraseDiariaCard**: frase pre o post entrenamiento del día.
-4. **Plan semanal** (`PlanSemanal`):
-   - Arriba a la izquierda, gris y chico, "Plan semanal" y un ✏️ que abre un menú: **"Solo esta semana"** (hoja con los 7 días y el selector de tipo; la lógica de "Cambiar este día": se guarda en las ediciones de la semana, un día que pasa a Gimnasio arma su rutina y el plan base no cambia; los días que ya pasaron o con entrenamiento registrado no se pueden cambiar) y **"Todas las semanas"** (`/plan/cuestionario` directo en "¿Qué querés hacer cada día?"; al guardar vuelve al Inicio).
-   - Tira L M X J V S D con el ícono del tipo y ✓ si está hecho; hoy resaltado; los días que ya pasaron, con el ícono apagado (gris y poca opacidad) y el ✓ visible si se entrenó.
-   - Flecha ⌄ gris dentro de la tira, debajo de la D: despliega debajo la semana completa (una fila por día: día, tipo, rutina, "+ Caminata", ✓; pasados apagados). Abierta, la flecha gira (⌃). Solo para ver.
-   - Tocar un día abre debajo su **tarjeta** (solo para ver): si no pasó (u hoy sin entrenamiento), lo planificado (gimnasio: rutina, foco de las piernas — Cadera, Rodilla, Liviano o Solo tren superior —, "+ Caminata" y los ejercicios en pares con sus series; los demás tipos con una línea corta); si pasó o tiene entrenamiento, lo que se hizo (el detalle del día) o "No registraste entrenamiento" y lo planificado apagado. Entre la tarjeta y la semana desplegada hay una sola abierta; tocar el mismo día la cierra.
-   - Sin plan: sin título, ✏️ ni flecha; solo la tira con los días entrenados.
-5. **Tarjeta "Hoy"** (`HoyCard`):
-   - **Gimnasio**: "HOY", "[nombre de la rutina] · N ejercicios", "+ Caminata al final" si corresponde y "Empezar" (la versión corta se elige en el registro).
-   - **Running / Running largo**: "Running" o "Running largo" (lugar reservado para una línea de objetivo) y "Registrar" (cardio con Running precargado; el largo con "Salida larga").
-   - **Clase**: "Clase · Strong" y "Registrar" (clase precargada).
-   - **Extra**: "Día extra (opcional)" con "Gimnasio corto" (versión corta de la próxima sesión de gimnasio pendiente o, si no hay, de la última de la semana; no marca hecho ese día) y "Running suave".
-   - **Descanso**: "Hoy descansás".
-   - **Ya hecho hoy**: "¡Listo por hoy! ✓" y "Próxima: [día] · [tipo o rutina]".
-   - **Pendiente**: si hoy es Descanso o Extra y quedó un gimnasio anterior de la semana sin hacer, "Te quedó pendiente [rutina] del [día]" · "Hacerla hoy".
-   - **Sin plan**: "Iniciar plan" · "Contanos tu objetivo y armamos tu semana" · "Empezar" → `/plan/cuestionario`.
+4. **Días de la semana** (`WeekCalendar`): L a D con tilde verde en los días con algún entrenamiento; hoy con aro violeta. Sin nada planificado ni editable. ‹ › pasan a semanas anteriores; tocar un día con tilde abre el detalle.
+5. **Sugerencia del día** (`DailySuggestionCard`, `useDailySuggestion`):
+   - Ya entrenó hoy: "¡Ya entrenaste! 💪".
+   - 15+ días sin fuerza: **Rutina de regreso** (full body) con "Empezar" y "Hoy no". Los pesos los baja el registro.
+   - Descanso (cumplió sus días de la semana, o 3 días seguidos), cardio o clase, o una rutina de fuerza (prearmada o generada) según lo entrenado.
+   - Con descanso o cardio, el botón "Rutina de Fuerza" muestra una alternativa.
+   - Respeta "Qué evitar". Se mantiene igual durante el día.
 6. **Último entrenamiento** (`UltimoEntrenamiento`): lo de siempre y, al tocarlo, se despliega el detalle de cada entrenamiento de esa fecha (fuerza: ejercicios con series y músculos; cardio: km, tiempo, ritmo y esfuerzo; clase: tipo, duración y esfuerzo); se cierra al volver a tocarlo.
 
-Se sacaron el 17/12: la sugerencia diaria, la tarjeta "Rutina de regreso", PlanCard, WeekCalendar y el banner de los lunes "Entrenaste el sábado…". La tarjeta Hoy ya no tiene "Versión corta" ni "Ver mi semana".
 
 Modales (`homeNotices.js`, uno por vez, cada uno una vez por carga de la app), en este orden de prioridad:
 1. Racha cortada.
@@ -495,8 +414,8 @@ El historial se recarga al volver la app a primer plano y al cambiar el día (ch
 
 ## Baja automática de pesos después de un parate (`utils/returnRoutine.js`)
 
-- Con **15 días o más** desde el último entrenamiento de FUERZA (de cualquier ejercicio; cardio, clase y tabata no cuentan), la precarga de cada ejercicio de esa sesión baja el peso. Vale para cualquier sesión de fuerza: plan, generador, pre-armada o a mano.
-- Porcentaje (`getReturnReductionPct`, el de la ex rutina de regreso): 15–28 días 10 %, 29–56 días 15 %, 57+ días 20 %; +5 % si `nivel` es principiante y +5 % si el parate fue por enfermedad o lesión.
+- Con **15 días o más** desde el último entrenamiento de FUERZA (de cualquier ejercicio; cardio, clase y tabata no cuentan), la precarga de cada ejercicio de esa sesión baja el peso. Vale para cualquier sesión de fuerza: sugerencia del día, generador, pre-armada o a mano.
+- Porcentaje (`getReturnReductionPct`): 15–28 días 10 %, 29–56 días 15 %, 57+ días 20 %; +5 % si `nivel` es principiante y +5 % si el parate fue por enfermedad o lesión.
 - Cartel arriba del registro: "Volvés después de N días: bajamos los pesos un X %". Los pesos se editan como siempre.
 - Solo la primera sesión: al guardarla ya hay un entrenamiento de fuerza reciente. El modo regreso de la progresión (`reentry.js`) no cambia.
 
@@ -505,7 +424,7 @@ El historial se recarga al volver la app a primer plano y al cambiar el día (ch
 ## Racha
 
 - **Racha semanal** (`computeStreak` en `utils/streak.js`, vía `useStreak`): semanas lunes–domingo seguidas que llegaron a su mínimo. Días que cuentan: días distintos con entrenamiento real (`REAL_WORKOUT_TYPES`: fuerza, cardio, clase, tabata).
-  - **Mínimo de cada semana**: el menor entre 3 y las sesiones planificadas de esa semana en `data/plan.semanas` (sin la extra; en la semana del inicio, solo desde el inicio). Sin plan guardado para esa semana, 3. Con 0 planificadas, la semana es neutra (no suma ni corta).
+  - **Mínimo de cada semana**: 3, aunque en Configuración se elijan menos días. Las semanas que tuvieron plan conservan el suyo (el menor entre 3 y las sesiones planificadas; con 0, la semana es neutra), así ninguna racha vieja cambia.
   - Días ≥ mínimo: suma 1. Días < mínimo (0, 1 o 2): corta. Ya no hay semanas neutras de 1 o 2 días.
   - Justificadas guardadas en `profile.semanasJustificadas` (viaje, enfermedad, lesión; 'otro' no): no cortan, hasta 3 seguidas.
   - La semana en curso nunca corta y suma recién cuando llega a su mínimo.
@@ -575,11 +494,12 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 | `workout_in_progress_{uid}` | Entrenamiento en curso |
 | `workout_draft_{uid}` | Cola offline de workouts sin confirmar |
 | `workout_start_ts` | Inicio del cronómetro de sesión |
-| `daily_strength_alt_{uid}` | Alternativa de fuerza cacheada |
+| `daily_suggestion_{uid}` | Sugerencia del día |
+| `daily_strength_alt_{uid}` | Alternativa de fuerza del día |
+| `regreso_dismissed_{uid}` | Fecha del "Hoy no" de la rutina de regreso |
 | `weekly_summary_{lunes}` | Resumen semanal ya mostrado |
 | `post_frase_{fecha}` | Frase del día |
-| `plan_draft_{uid}` | Borrador del cuestionario del plan (`{ step, respuestas, savedAt }`) |
-| `plan_cache_{uid}` | Último `data/plan` leído o guardado, con las semanas (tarjeta del Inicio, Mi semana, registro y cuestionario al instante) |
+| `plan_cache_{uid}` | Último `data/plan` leído (plan eliminado; para la racha) |
 
 ---
 
@@ -601,12 +521,12 @@ Fechas de workouts: strings `'YYYY-MM-DD'` en hora local, comparadas como string
 
 ## Pendiente / no implementado
 
-- **Plan semanal**: las semanas y rutinas del plan se arman con el motor de focos (ver "Mi semana"). Las reglas de running a reutilizar están en `utils/correr/`.
-- **Reglas de frecuencia por músculo/objetivo**: no existen fuera del plan semanal (que ubica gimnasio, running y clases).
+- **Plan semanal**: no existe (ver "Plan semanal (eliminado)").
+- **Reglas de frecuencia por músculo/objetivo**: no existen.
 - **Uso de `fechaNacimiento`, `pesoKg` y `alturaCm`**: se piden y se guardan, pero ningún cálculo los usa todavía.
 - **Series y reps por objetivo**: no existen (`OBJETIVO_PARAMS` se borró el 17/12; el descanso depende del ejercicio).
-- **Favoritos**: no hay UI para marcarlos. La lista `never` se edita solo desde el cuestionario del plan ("Ejercicios que no hacés").
+- **Favoritos**: no hay UI para marcarlos.
 - **`settings.restTimerSeconds`**: se edita en Configuración pero el timer usa el objetivo.
 - **Esfuerzo por ejercicio**: en fuerza solo existe el esfuerzo de la sesión (`rpe`), no por ejercicio.
 - **Técnica de carrera** (drills de running): no hay ejercicios ni categoría.
-- **Plan con pliometría, movilidad y corredores**: los ejercicios existen (ver Biblioteca), pero solo se registran a mano.
+- **Rutinas con pliometría, movilidad y corredores**: los ejercicios existen (ver Biblioteca), pero solo se registran a mano.

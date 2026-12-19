@@ -1,4 +1,4 @@
-Última actualización: 2026-12-18 · commit 753a76f
+Última actualización: 2026-12-18 · commit 9b6d454
 
 # Lógica Técnica — My Workout
 
@@ -38,6 +38,9 @@ Reglas, fórmulas, umbrales y nombres de funciones/archivos de la app tal como e
 31. Reglas del entrenador y auditor
 32. Focos de la semana
 33. Ejercicios del bloque
+34. Fase 1. Validación final y recuperación
+35. Biblioteca: modelo de clasificación
+36. Fase 3: modelo muscular y recuperación
 
 ---
 
@@ -409,7 +412,7 @@ Archivos: `context/WorkoutsContext.jsx` (estado único), `utils/workoutSave.js`,
 - **Etiquetas del catálogo**: `pattern` (25 valores: 23 de fuerza más `salto` y `movilidad`), `unilateral` y `level` (A compuesto pesado, B compuesto secundario, C aislado, D core).
   - `PATTERN_REGION`: inferior, superior o core; `salto` → inferior, `movilidad` → movilidad.
   - `PATTERN_ZONE`: rodilla, posterior, abductores, aductores, gemelos, empuje, tracción o core; `salto` → pliometria, `movilidad` → movilidad. Los dos patrones nuevos solo existen para que todo patrón tenga región y zona: no los usa ningún generador.
-- **Filtro de espalda** (`evitarEspalda`, `excludedIds`): con `true`, los ejercicios con `cargaLumbar` (`CARGA_LUMBAR_IDS`: `cua_01` Sentadilla Libre, `isq_01` Peso muerto convencional) se suman a los excluidos, junto con `neverIds`. `GeneradorTab` y `FuerzaFlow` (generador inline y ✨ Sugerencia) lo toman de `normalizeRespuestas(plan.respuestas).evitar.espalda` (`usePlan`; acepta respuestas v1). La lista `never` se respeta como antes: la pasan la rutina de regreso y la sugerencia diaria; estas dos pantallas no la pasan.
+- **Filtro de espalda** (`evitarEspalda`, `excludedIds`): con `true`, los ejercicios con `cargaLumbar` (`CARGA_LUMBAR_IDS`: los 6 de la sección 36) se suman a los excluidos, junto con `neverIds`. `GeneradorTab` y `FuerzaFlow` (generador inline y ✨ Sugerencia) lo toman de `normalizeRespuestas(plan.respuestas).evitar.espalda` (`usePlan`; acepta respuestas v1). La lista `never` se respeta como antes: la pasan la rutina de regreso y la sugerencia diaria; estas dos pantallas no la pasan.
 - **`historyScore`**: sesiones de fuerza con ese ejercicio en los 56 días anteriores a `referenceDate` (por defecto, hoy).
 - **Reparto de `count`**: `floor(count/bloques)` a cada bloque y el resto, de a 1, a los primeros. Los grupos van antes que los músculos sueltos. Un pool agotado deja la cuota incompleta y no se redistribuye.
 - **Músculo suelto**:
@@ -656,11 +659,11 @@ Cálculos puros: `utils/progressStats.js`, `progressView.js`, `progressOverview.
 - **`groupSessionsByMonth`**: grupos por `YYYY-MM` desc, con `{ key, label: 'Noviembre 2026', count, sessions }`.
 - **`findPRWorkouts`**: la regla de `detectPRs` contra sesiones de fecha estrictamente anterior, en una pasada cronológica.
 - **`SessionList`**: notas en 2 líneas y nivel de esfuerzo por sesión (`getFatigueLevel`: < 5, 5 a < 7, ≥ 7). Título de fuerza = `nombreSesion(w.exercises)`; el subtítulo sigue siendo `muscleGroups`.
-- **`nombreSesion(exercises)`** (`utils/sessionName.js`): nombre de un entrenamiento de fuerza por sus músculos. Se calcula al mostrar; no se guarda.
-  - Series por músculo (`originalMuscle ?? muscle`): `sets.length`, o 1 si no hay series cargadas (rutina generada, donde `sets` es un número). Movilidad no cuenta.
+- **`nombreSesion(exercises)`** (`utils/sessionName.js`): nombre de un entrenamiento de fuerza por sus ejercicios principales (Fase 3). Se calcula al mostrar; no se guarda.
+  - Principal = fuerza, nivel A o B y multiarticular. En cada bloque (abajo, arriba, core) manda el músculo de los principales; si no hay ninguno, el de más series directas. Los saltos, isométricos, aislamientos y niveles C y D no definen el nombre. Músculo: el original si se reemplazó por otro grupo; si no, el del catálogo. Movilidad no cuenta.
   - Abajo = Glúteos, Isquios, Cuádriceps, Abductores, Aductores, Gemelos · Arriba = Espalda, Pecho, Hombros, Tríceps, Bíceps · Core = Abdominales, Core & Estabilidad.
   - Con abajo y arriba: "[abajo top] y [arriba top]". Solo abajo o solo arriba: los dos primeros de ese grupo (o uno). Core solo si no hay ningún otro músculo (hasta dos).
-  - Orden: más series; en empate, el que aparece primero en la lista (en una rutina del plan, el orden de la rutina: Hip Thrust + Jalón + Step-up + Press hombros + B-stance + Gemelos sigue dando "Glúteos y Espalda"). Sin ejercicios válidos: "Fuerza".
+  - En empate, el que aparece primero en la lista. Sin ejercicios válidos: "Fuerza".
   - Se usa en `SessionCard` (historial y "Últimas sesiones" de Progreso), "Último entrenamiento" y detalle del día (`DiaDetalle`: tarjeta del día del Plan semanal y último entrenamiento desplegado) de Inicio, el aviso de entrenamiento en curso, `WorkoutSummary` y el nombre de la rutina del generador (GeneradorTab y FuerzaFlow). No se usa donde "Fuerza" es una categoría (gráficos, porcentajes, colores, filtros, `PeriodResume`, `StrengthCard`).
   - Tests: `utils/sessionName.test.js`.
 - **`MonthCalendar`**: color por tipo; el detalle del día se abre en un modal.
@@ -766,7 +769,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
 
 **Biblioteca de ejercicios (`src/data/exercises.js`)**
 - Ids, prefijos y los pares abd_04/glut_08 y abd_02/glut_patada_lateral **no son deuda**: son decisiones de producto (ver `CONTEXTO.md` → Biblioteca de ejercicios).
-- `cargaLumbar` (campo opcional, se lee como false si falta): solo `cua_01` e `isq_01`; lo usa el filtro de espalda del generador (sección 14). `cargaEspaldaBaja` (opcional): las 5 bisagras y `esp_02` Remo con barra; lo usan `hardRulesOk` y los pares (sección 28).
+- `cargaLumbar` (campo opcional, se lee como false si falta): `cua_01`, `isq_01`, `glut_03`, `esp_02`, `cor_05` y `cor_06`; lo usan el plan y el filtro de espalda del generador (sección 14). `cargaEspaldaBaja` (opcional): las 5 bisagras y `esp_02` Remo con barra; lo usan `hardRulesOk` y los pares (sección 28).
 - Comparten músculo, patrón y equipo, sin una decisión tomada: `glut_01`/`glut_02`, `cua_02`/`cua_09`, `cua_04`/`cua_05`, `bic_02`/`bic_03`.
 - Los `muscles` de las rutinas pre-armadas (`src/data/routines.js`) no reflejan que esos ejercicios pasaron a Abductores (se dejó así a propósito por la sugerencia diaria).
 
@@ -785,7 +788,7 @@ Solo el listado; nada de esto se corrigió. Las líneas corresponden al commit d
   | semana — "¿Qué querés hacer cada día?" | `semana: { lun…dom }`, `clases: { dia: tipo }`, `caminata: { dia: true }` | por día: gimnasio, running, running_largo, clase, extra, descanso. Clase: tipo de `CLASES` (`data/clases.js`) u "Otra" con texto (hasta 30 caracteres). Gimnasio: toggle "+ Caminata" | los 7 días con una opción válida; al menos uno que no sea Descanso; cada Clase con su tipo |
   | minutos — "¿Cuánto dura tu sesión de gimnasio?" | `minutos` | 30, 45, 60, 75, 90 | obligatorio |
   | prioridades — "¿Querés enfocarte en alguna parte del cuerpo?" | `prioridades` | hasta 2 claves de `ZONAS` (`utils/weekPlan/musculos.js`: gluteos = Glúteos + Abductores, piernas = Cuádriceps + Isquios + Aductores + Gemelos, espalda, pecho, hombros, brazos = Bíceps + Tríceps, abdomen = Abdominales + Core & Estabilidad; sección 31) o `[]` = "Todo el cuerpo por igual" (excluyente). `elegirZona` (agrega o saca; con 2 elegidas no agrega), `elegirTodoElCuerpo` (`[]`), `normalizePrioridades` (claves válidas, sin repetir, hasta 2) | opcional (sin responder, `[]`) |
-  | evitar — "¿Algo que quieras evitar?" | `evitar: { espalda }` | toggle "Peso en la espalda baja" (saca los ejercicios con `cargaLumbar`: `cua_01`, `isq_01`) | opcional |
+  | evitar — "¿Algo que quieras evitar?" | `evitar: { espalda }` | toggle "Peso en la espalda baja" (saca los 6 ejercicios con `cargaLumbar`, sección 36) | opcional |
 
 - **Sin pregunta de equipamiento**: las rutinas del plan se van a armar siempre con "Solo básico" (lo hace un paso posterior).
 - **"Ejercicios que no hacés"** (paso evitar): buscador (desde 2 letras, sin tildes, hasta 8 resultados) sobre los ejercicios de `tipo: 'fuerza'` de la biblioteca. Tocar uno lo agrega a `users/{uid}/data/never` con `toggleNever`; los elegidos se muestran como chips con ✕ (lo quitan). Se guarda al tocar, no con "Guardar respuestas"; la pantalla espera la escritura y conserva las respuestas y ofrece reintentar el cambio si falla. `PlanCuestionario` lee la lista con `getNeverList`. No va en `respuestas`.
@@ -1085,27 +1088,29 @@ Desde el 17/12 es la tarjeta "Hoy" (sección 15); PlanCard y `progresoSemana` se
 - **`tipoArriba(ex)`**: `traccion_horizontal` (remos) → `'traccion_horizontal'`; `traccion_vertical` (jalón, dominadas) → `'traccion_vertical'`; `empuje_horizontal`, `empuje_vertical` y `aperturas` (press de pecho y de hombros, flexiones, aperturas, cruces) → `'empuje'`; los fondos (`pattern 'triceps'` con "Fondos" en el nombre) → `'empuje'`. El resto (`deltoides_posterior`: face pull y vuelo posterior; `elevacion_lateral`; bíceps; tríceps de aislamiento) → `null`.
 - **`pesado(ex)`**: `level` A o B (el campo del catálogo se llama `level`).
 - **`normalizarSesion(s)`** → `{ planificada, ejercicios: [{ id, series }] }`. Rutina del plan (`{ ids }` o un array de ids): planificada, 3 series por ejercicio (`SERIES_PLAN`). `{ ejercicios: [{ id, series? }] }`: como venga. Entrenamiento hecho (`{ exercises: [{ exerciseId, sets }] }`): no planificada, series reales (las que tienen reps o peso).
-- **`resumirSesion(sesiones)`** (una sesión o las de un día): `musculos` (`{ músculo: series }`, solo los principales: un músculo cuenta con **2 series o más**, `SERIES_PRINCIPAL`), `piernasPesado` (`'cadera'`, `'rodilla'`, los dos o ninguno: un ejercicio pesado de ese patrón con 2+ series), `traccion` y `empuje` (series), `bisagra`, `espaldaBaja` (algo con `cargaEspaldaBaja`), `remoEspaldaBaja`, `tiposEspalda` e `idsEspalda` (los ejercicios de Espalda), `abajo` / `arriba`, `ids`, `fuerza`.
+- **`resumirSesion(sesiones)`** (una sesión o las de un día): `musculos` (series directas por grupo; es principal con **2 o más**, `SERIES_PRINCIPAL`), `exposicion` (principal 1, secundario 0,5 por serie), `categorias` (series por la categoría de pantalla, para H2 de arriba y los focos), `trabajo`, `piernasPesado`, `traccion`, `empuje`, `bisagra`, `espaldaBaja`, `remoEspaldaBaja`, `tiposEspalda`, `idsEspalda`, `abajo` / `arriba`, `ids` y `fuerza`. `seriesZona` y `exposicionZona` suman por zona; `gruposDeEjercicio` (`exerciseModel.js`) da los grupos de cada ejercicio.
 
 ### Auditor (`auditarSemana({ dias, respuestas, prioridades, diaAnterior, diaSiguiente })`)
 
 - `dias`: `[{ fecha, tipo, sesiones, soloArriba? }]` (tipo: gimnasio, running, running_largo, clase, extra o descanso; sesiones: la planificada o las hechas, en cualquier forma de `normalizarSesion`). `prioridades`: claves de `ZONAS` (si no viene, `respuestas.prioridades`).
-- Devuelve `{ duras: [], blandas: [] }`, cada violación `{ codigo, dia (fecha, o null si es de la semana), detalle }` con texto legible.
+- Devuelve `{ duras: [], blandas: [] }`. Cada violación: `{ codigo, gravedad, dias, ejercicios, detalle, sugerencia, dia }` (`dia`: la fecha, o null si es de la semana). `GRAVEDAD_BLANDA`: S1, S5, S6, H5 y H6 = 3; S3 y S4 = 2; S2 = 1.
 - Todo cuenta lo planificado y lo hecho, también las sesiones libres. Un "día de gimnasio" es un día con algún ejercicio con series (`resumen.fuerza`), sea del plan o hecho. "Seguidos" = fechas consecutivas. `diaAnterior` / `diaSiguiente` (opcionales, `{ fecha, sesiones }`): el domingo de la semana anterior y el lunes de la siguiente, con sus sesiones de fuerza hechas o planificadas; entran solo en las reglas de días seguidos (H1, H2, H7, en `conflictosPar(a, b)`) y solo si su fecha es la del día de al lado. Las reglas de la semana (H3–H6, H8 y las blandas) no los cuentan.
 - **Duras**:
   - **H1 piernas por patrón**: en días con fuerza seguidos, nunca `'cadera'` pesado + `'cadera'` pesado ni `'rodilla'` pesado + `'rodilla'` pesado.
-  - **H2 arriba por músculo**: Pecho, Hombros, Bíceps y Tríceps no van como principales en días seguidos. Espalda sí, solo si cada día tiene un solo tipo de tracción y alternan (horizontal ↔ vertical) y no repite ejercicio. Core y los secundarios no cuentan.
+  - **H2 arriba por músculo**: Pecho, Hombros, Bíceps y Tríceps no van como principales en días seguidos. Espalda puede ir 2 días seguidos si cada día tiene un solo tipo de tracción, alternan y no repite ejercicio; nunca 3 o más (`ESPALDA_MAX_SEGUIDOS` = 2, contando los días previos de `diaAnterior.anterior`).
   - **H3 abajo y arriba**: cada sesión planificada tiene al menos un ejercicio de `ABAJO` y uno de `ARRIBA`, salvo `soloArriba`.
   - **H4 cobertura**: con 2+ días de gimnasio, cada mayor aparece como principal al menos una vez.
-  - **H5 prioridades**: cada zona prioritaria en al menos 2 días no seguidos, si la semana tiene 2+ días de gimnasio no seguidos.
-  - **H6 tracción**: series de tracción ≥ series de empuje en la semana, y tracción en todos los días de gimnasio menos uno como máximo.
-  - **H7 espalda baja**: nada con `cargaEspaldaBaja` en días seguidos; un día con bisagra no lleva un remo con `cargaEspaldaBaja`.
+  - **H5 prioridades**: cada zona prioritaria en al menos 2 días no seguidos, si la semana tiene 2+ días de gimnasio no seguidos. Si no hay forma de cumplirla sin romper otra dura, pasa a blanda (`prioridadesLimitadas`).
+  - **H6 tracción**: series de tracción ≥ series de empuje en la semana, y tracción en al menos `ceil(N / 2)` de los N días de gimnasio. El saldo es blando si el empuje de más ya está entrenado y las sesiones planificadas tienen tracción ≥ empuje.
+  - **H7 espalda baja**: nada con `cargaEspaldaBaja` o demanda lumbar alta en los metadatos (suma `cua_01`) en días seguidos; un día con bisagra no lleva un remo que cargue la espalda baja.
   - **H8 sin repetidos**: ningún ejercicio repetido entre las sesiones planificadas de la semana (las hechas no cuentan).
 - **Blandas** (no bloquean):
   - **S1 largo**: el día antes y el día después de un running_largo, sin piernas pesadas.
   - **S2 menores**: con 3+ días de gimnasio, cada menor al menos una vez (como principal); Gemelos 2 veces si la semana tiene running o running_largo.
-  - **S3 volumen**: cada zona prioritaria con 9 a 12 series semanales (`VOLUMEN_PRIORIDAD`, series de sus músculos principales); Glúteos con 14 o menos si hay running (`GLUTEOS_MAX_CON_RUNNING`); cada mayor con al menos 3 (`MAYOR_MIN_SERIES`).
+  - **S3 volumen**: exposición semanal por zona prioritaria (`VOLUMEN_PRIORIDAD`: glúteos, piernas y abdomen 12–17, espalda 9–12, pecho 10–14, hombros 18–24, brazos 17–23); Glúteos hasta 15 con running (`GLUTEOS_MAX_CON_RUNNING`); cada mayor al menos 4,5 (`MAYOR_MIN_EXPOSICION`).
   - **S4 frecuencia**: con 3+ días de gimnasio, cada mayor en 2 días.
+  - **S5 carga seguida**: un mayor con exposición de 6 o más (`EXPOSICION_ALTA`) en dos días seguidos.
+  - **S6 espalda seguida**: espalda como principal en 2 días seguidos.
 
 ## 32. Focos de la semana
 
@@ -1123,6 +1128,12 @@ Desde el 17/12 es la tarjeta "Hoy" (sección 15); PlanCard y `progresoSemana` se
 | S2 · Solo arriba | Hombros + brazos + espalda + core (`soloArriba`) | Hombros y Brazos |
 | FA · Cuerpo completo | Cadera pesado + rodilla liviano; arriba tracción + press de hombros | `nombreSesion` de sus ejercicios |
 | FB · Cuerpo completo | Rodilla pesado + cadera liviano; arriba pecho + tracción vertical | `nombreSesion` de sus ejercicios |
+| FAP · Cuerpo completo | FA con pecho + remo y hombros sin empuje. Solo con prioridad de pecho | Glúteos y Pecho |
+| AN · A sin espalda | Core en lugar del remo | Glúteos y Pecho |
+| BN · B sin espalda | Core en lugar de la tracción | Cuádriceps y Hombros |
+| BP · B sin espalda, con pecho | Pecho en lugar de hombros, si el día anterior ya los llevó | Cuádriceps y Pecho |
+| BL · B sin espalda, hombros sin empuje | Laterales o vuelo posterior. Solo con prioridad de pecho | Cuádriceps y Hombros |
+| CN · C sin espalda | Bíceps + tríceps | Isquios y Brazos |
 
 Cada foco tiene `composiciones`: ejercicios representativos (3 series cada uno) con los que el auditor evalúa una sesión planificada antes de que exista la rutina real. D y S1 tienen una segunda composición para cuando aparecen dos veces (reemplazos). Las primeras composiciones no comparten ejercicios entre focos que pueden caer en la misma semana; la segunda D y los extras los cuida H8 (una combinación que repite se descarta). FA lleva el press de hombros y FB el pecho (un empuje y una tracción cada uno): así cumplen H4 en semanas de 2 días, H6 (tracción ≥ empuje) y H2 si van seguidos; son las composiciones que arma `elegirEjerciciosFoco` (sección 33).
 
@@ -1133,7 +1144,7 @@ Total de días de gimnasio de la semana (hechos + los que faltan): 1 → FA o FB
 ### Asignación (`asignarFocos({ dias, hechos, diaAnterior, diaSiguiente, prioridades, semanaNumero })`)
 
 - `dias`: la semana completa `[{ fecha, tipo }]` (para ver running_largo y días seguidos). Los que faltan son los de gimnasio sin entrenamiento hecho (y sin `pendiente: false`). `hechos`: `[{ fecha, sesiones }]` o entrenamientos `{ date, exercises }`, resumidos con `musculos.js`. `diaAnterior` / `diaSiguiente`: como en el auditor (domingo anterior, lunes siguiente si se conoce).
-- Prueba todas las permutaciones de los focos que faltan sobre los días que faltan (podando en el camino los choques de días seguidos, `conflictosPar`) y evalúa cada una con `auditarSemana` completo, con las sesiones planificadas representadas por la composición del foco. Se queda con 0 duras nuevas (las que ya estaban en lo hecho no se pueden arreglar y no cuentan) y, entre esas, la de menos blandas; después la que pone focos livianos (D, S1, S2) el día antes y el día después del running_largo, la de menos extras y el orden A, B, C, D, S1, S2.
+- Prueba las permutaciones de los focos que faltan, y las versiones sin espalda (`SIN_ESPALDA`), sobre los días que faltan. Poda los choques de días seguidos (`conflictosPar`), las rachas de espalda y la falta de tracción, y evalúa con `auditarSemana` completo. Se queda con 0 duras nuevas (las que ya estaban en lo hecho no cuentan) y ordena por: saldo de H6 sin compensar, cantidad de blandas, gravedad, focos livianos al lado del running_largo, menos focos sin espalda, menos extras y el orden de `ORDEN_FOCOS`.
 - **Prioridades**: para cada zona que no queda en 2 días no seguidos (H5), suma un ejercicio de la zona (`EXTRAS_ZONA`, el primero que no esté ya en la semana y no rompa ninguna dura) en uno o dos días. Esas zonas vuelven en `extras` del día (ej.: `['brazos']`).
 - **Principal A / B**: en orden de fecha (contando lo hecho), la primera vez de un patrón pesado es `'A'` y la segunda `'B'` (A y C son los dos de cadera: uno usa el principal A y el otro el B). D, S1 y S2: `null`.
 - **Sin asignación válida**: cambia uno o más focos por D o S1 (aviso "Cambiamos algún foco por uno más liviano…"); si aun así no entra, uno o más días quedan como `descansoSugerido` (foco `null`) con aviso. Nunca devuelve una semana con violaciones duras.
@@ -1149,8 +1160,8 @@ Para una semana empezada (primera semana parcial o "Rehacer desde hoy"), `dias` 
 |---|---|---|
 | Lun, Mié, Vie | — / Glúteos / Glúteos + Piernas | Lun A (A) · Mié B (A) · Vie C (B) |
 | Lun, Mié, Vie | Espalda + Brazos | Lun A (A) + brazos · Mié B (A) · Vie C (B) |
-| Lun, Mar, Jue, Vie | cualquiera de las anteriores | Lun B (A) · Mar C (A) · Jue A (B) · Vie D |
-| Lun, Mié, Jue, Dom | cualquiera de las anteriores | Lun A (A) · Mié B (A) · Jue C (B) · Dom D |
+| Lun, Mar, Jue, Vie | cualquiera de las anteriores | Lun B (A) · Mar CN (A) · Jue A (B) · Vie D |
+| Lun, Mié, Jue, Dom | cualquiera de las anteriores | Lun A (A) · Mié B (A) · Jue CN (B) · Dom D |
 
 Con 3 días los tres focos son pesados, así que no siempre se puede evitar piernas pesadas al lado del largo (blanda S1); con 4, D cae al lado del largo.
 
@@ -1174,6 +1185,9 @@ Devuelve `{ foco, clave, ids, series: { [id]: n }, principales, nombre, pares: [
 | B | sentadilla o zancada pesada (cuádriceps) · el otro patrón de rodilla · aducción/abducción/extensión de rodilla | press de hombros (principal) · tracción vertical |
 | C | bisagra o curl pesado (isquios) · empuje o extensión de cadera (glúteos) · curl/abducción/aducción | remo (principal) · bíceps o tríceps |
 | D | abducción · gemelos · core | hombros (laterales o vuelo posterior) · bíceps o tríceps |
+| AN | como A | pecho (principal) · core |
+| BN / BP / BL | como B | press de hombros / pecho / laterales o vuelo posterior · core |
+| CN | como C | bíceps · tríceps |
 | FA | cadera pesada · rodilla liviana (o curl si faltan isquios) · curl/abducción/aducción | remo (principal) · press de hombros |
 | FB | rodilla pesada · cadera liviana · abducción/aducción/gemelos | pecho (principal) · tracción vertical |
 | S1 | — | tracción vertical · pecho · face pull · core… |
@@ -1186,9 +1200,9 @@ Devuelve `{ foco, clave, ids, series: { [id]: n }, principales, nombre, pares: [
 
 **Minutos** (`EJERCICIOS_POR_MINUTOS` de `utils/correr/textos.js`, `huecosSesion`): 30 → 4 (2 + 2) · 45 → 5 (3 + 2) · 60 → 6 · 75 → 6 · 90 → 7 (segundo complemento), 3 series cada uno. Con 75 y 90, 4 series en el principal de abajo y en los de zonas prioritarias. Se recorta en este orden: abajo 1, arriba 1, arriba 2, abajo 2, abajo 3, complementos (la tracción no se pierde con los saltos). Es la única tabla (la de las plantillas, 75 → 7 y 90 → 8, se reemplazó).
 
-**Tracción ≥ empuje** en cada sesión con empuje: los focos sin tracción (D) no llevan empuje (ni fondos); en los huecos de tríceps los fondos van últimos; si un empuje tiene 4 series, la tracción sube a 4. Si aun así no alcanza, aviso.
+**Tracción ≥ empuje** se cumple en la semana. Las sesiones con tracción la igualan al empuje (si un empuje tiene 4 series, la tracción sube a 4). En los focos sin espalda el empuje queda en 3 series, y con un margen semanal menor que 3 no se eligen fondos (`sinFondos`). Los focos sin tracción ni empuje previsto (D, CN) no llevan press.
 
-**Espalda baja**: carga en la espalda baja solo en los ejercicios de abajo de C (la bisagra); ningún remo con `cargaEspaldaBaja`. `evitarEspalda` saca los de `cargaLumbar` y `neverIds` los de la lista "nunca".
+**Espalda baja**: carga en la espalda baja solo en los ejercicios de abajo de C y CN (la bisagra); ningún remo que cargue la espalda baja. `evitarEspalda` saca los de `cargaLumbar` (6 ejercicios, sección 36) y `neverIds` los de la lista "nunca".
 
 **Equipo**: principales, saltos y accesorios, solo básico; con `conMaquinas`, los accesorios primero de máquina. **Tracción: básico primero y, si no alcanza, cualquiera** (polea, barra de dominadas): el catálogo tiene solo dos tracciones básicas (Remo con Mancuerna y Remo en prono, horizontales) y ninguna vertical, y sin esto no se pueden cumplir a la vez H2 (espalda alternando), H6 (tracción casi todos los días) y H8 (sin repetir) con 4 a 6 días.
 
@@ -1214,12 +1228,12 @@ Arma las sesiones de la `asignacion` de `asignarFocos` en orden de fecha, sin re
 
 | Día | Foco · nombre | Ejercicios (músculo · series) | Pares |
 |---|---|---|---|
-| Lun | B · Cuádriceps y Hombros | Pogos (Gemelos · 3) · Sentadilla goblet (Cuádriceps · 3) · Press hombros (Hombros · 3) · Estocada en el lugar (Cuádriceps · 3) · Dominadas (Espalda · 3) · Apertura y cierre de piernas con tobilleras (Abductores · 3) | Goblet + Press · Estocada + Dominadas |
-| Mar | C · Isquios y Espalda | Peso muerto B-stance (Isquios · 3) · Remo con Mancuerna (Espalda · 3) · Puente de Glúteo (Glúteos · 3) · Curl mancuernas (Bíceps · 3) · Plancha Copenhague (Aductores · 3) · Elevación de talones de pie (Gemelos · 3) | B-stance + Remo · Puente + Curl |
-| Jue | A · Glúteos y Pecho | Hip Thrust (Glúteos · 3) · Press inclinado mancuernas (Pecho · 3) · Patada de glúteo (Glúteos · 3) · Remo en prono (Espalda · 3) · Abducción en cuadrupedia (Abductores · 3) · Mountain Climber (Abdominales · 3) | Hip Thrust + Press · Patada + Remo |
-| Vie | D · Abductores y Brazos | Hip Abduction de pie con banda (Abductores · 3) · Elevaciones laterales (Hombros · 3) · Elevación de talones sentada (Gemelos · 3) · Copa tríceps (Tríceps · 3) · Reverse Crunch (Abdominales · 3) · Aducción de pie con banda (Aductores · 3) | Abducción + Laterales · Talones + Copa |
+| Lun | B · Cuádriceps y Hombros | Pogos (saltos de tobillo) (Gemelos · 3) · Sentadilla goblet (Cuádriceps · 3) · Press hombros (Hombros · 3) · Estocada en el lugar (Cuádriceps · 3) · Dominadas (Espalda · 3) · Apertura y cierre de piernas con tobilleras (Aductores · 3) | Sentadilla goblet + Press hombros · Estocada en el lugar + Dominadas |
+| Mar | CN · Isquios y Brazos | Peso muerto B-stance (Isquios · 3) · Curl mancuernas (Bíceps · 3) · Puente de Glúteo (Glúteos · 3) · Copa tríceps (Tríceps · 3) · Abducción en cuadrupedia (Abductores · 3) · Elevación de talones de pie (Gemelos · 3) | Peso muerto B-stance + Curl mancuernas · Puente de Glúteo + Copa tríceps |
+| Jue | A · Glúteos y Pecho | Hip Thrust (Glúteos · 3) · Press inclinado mancuernas (Pecho · 3) · Patada de glúteo (Glúteos · 3) · Remo con Mancuerna (Espalda · 3) · Hip Abduction de pie con banda (Abductores · 3) · Mountain Climber (Abdominales · 3) | Hip Thrust + Press inclinado mancuernas · Patada de glúteo + Remo con Mancuerna |
+| Vie | D · Abductores y Brazos | Abducción con banda (Abductores · 3) · Elevaciones laterales (Hombros · 3) · Elevación de talones sentada (Gemelos · 3) · Curl martillo (Bíceps · 3) · Reverse Crunch (Abdominales · 3) · Plancha Copenhague (Aductores · 3) | Abducción con banda + Elevaciones laterales · Elevación de talones sentada + Curl martillo |
 
-Duras: ninguna. Blandas: S3 Glúteos 18 series y Piernas 24 (prioridad, rango 9–12); S4 Cuádriceps, Isquios y Pecho en 1 día.
+Duras: ninguna. Blandas: S3 Glúteos (exposición 25,5 de la zona; 19,5 del músculo con running, máximo 15) y Piernas (30); S4 Cuádriceps, Isquios y Pecho en 1 día.
 
 ### Criterio de aceptación (tests)
 
@@ -1256,15 +1270,17 @@ El jueves suma tres series de glúteos, espalda, hombros, gemelos, isquios y abd
 
 Al rehacer explícitamente desde el viernes se obtiene Espalda y Pecho con Dominadas, Press inclinado mancuernas, Face Pull, Mountain Climber, Reverse Crunch y Giros rusos. El modelo registra una dirección de tracción horizontal el jueves, vertical el viernes y horizontal el sábado, sin repetir el ejercicio de espalda entre vecinos. H2 lo permite y la auditoría del ejemplo queda sin infracciones duras. Eso no confirma la rutina real ni garantiza recuperación suficiente. Con dos sesiones ficticias previas del 8 y 11 de diciembre para esp_01 y pec_02, el esfuerzo 6 permite dos sugerencias de aumento y 9 las frena. Se usa historial por ejercicio y esfuerzo global reciente, sin modelar fatiga muscular localizada.
 
+> Desde la Fase 3 el viernes de este caso es Cuádriceps y Pecho, sin espalda como principal (sección 36). Lo anterior y la propuesta que sigue quedan como antecedente.
+
 ### Propuesta para aprobar en otra fase
 
 H6 exige tracción en al menos dos de tres días y tantas series de tracción como de empuje. H4 exige cubrir seis grupos mayores desde dos días. H5 exige dos estímulos no consecutivos si hay días separados, que aquí solo pueden ser jueves y sábado. H2 permite alternar dirección para espalda incluso tres días consecutivos. La combinación reduce el margen disponible sin obligar por sí sola a entrenar espalda los tres días.
 
 Evaluar primero jueves y sábado como días de tracción, evitando espalda el viernes cuando sea viable. Comparar esa distribución con limitar la excepción H2 a dos días seguidos y ajustar H6 y la cobertura a la disponibilidad efectiva o a una ventana móvil de siete días. Acordar qué regla prevalece en conflictos y cuándo una sesión real divergente debe disparar una propuesta de revisión. Ningún cambio de H2, H6 ni replanificación automática se implementó aquí.
 
-## 35. Biblioteca: modelo de clasificación (Fases 2 y 2b, cerradas)
+## 35. Biblioteca: modelo de clasificación (Fases 2 y 2b, cerradas; conectado en la Fase 3)
 
-Los metadatos anatómicos y biomecánicos de los 110 ejercicios. **Ninguna regla ni pantalla de la app los usa todavía**: el generador, el plan y la progresión siguen leyendo solo `data/exercises.js`.
+Los metadatos anatómicos y biomecánicos de los 110 ejercicios. Desde la Fase 3 los usan el auditor y los focos (series directas, exposición y demanda lumbar), el filtro de espalda y el nombre de las sesiones. La progresión, la duración y las alternativas en pantalla siguen leyendo solo `data/exercises.js`.
 
 - **`data/exerciseMetadata.js`**: `MUSCULOS` (músculos del modelo y la categoría de `MUSCLE_GROUPS` que les corresponde; `[]` si la app no tiene una, como el tibial anterior) y `EXERCISE_METADATA` por id. Guarda solo lo que el catálogo no dice; no repite nombre, `muscle`, nivel, unidad ni marcas de espalda.
 - **`data/exerciseSources.js`**: las fuentes, qué se leyó de cada una (`texto`, `resumen` o `extracto`) y qué respaldan.
@@ -1274,16 +1290,16 @@ Los metadatos anatómicos y biomecánicos de los 110 ejercicios. **Ninguna regla
 
 - `patron` es anatómico; el `pattern` del catálogo es el agrupamiento del motor. Ejemplo: `curl_femoral` es flexión de rodilla en el primero y va con la cadera en el segundo.
 - Principales, secundarios y estabilizadores son papeles, no porcentajes. La movilidad no tiene: dice qué estira.
-- `columna` separa `cargaExterna`, `demandaLumbar` y `tronco`. No reemplaza a `cargaLumbar` ni a `cargaEspaldaBaja`, y ningún valor significa "seguro para una lesión".
+- `columna` separa `cargaExterna`, `demandaLumbar` y `tronco`. `cargaLumbar` (filtro de espalda) = `cargaExterna` alta; H7 suma `demandaLumbar` alta a `cargaEspaldaBaja`. Ningún valor significa "seguro para una lesión".
 - `equipo` es una lista de alternativas; cada una tiene los elementos que hacen falta a la vez.
 - `ejecucion: 'variable'` + `opciones`: el ejercicio admite más de una forma (8 casos). Si cambia la posición, `apoyo` es `'variable'`. Estabilidad y columna son las de la forma más exigente, y la nota lo dice.
 - `decision`: pregunta abierta sobre la clasificación. `aplazado`: cambio del catálogo ya acordado para después; no afecta el estado.
 
-**Atributos para las fases siguientes (Fase 2b).** Son datos listos; hoy no cambian ningún cálculo.
+**Atributos para las fases siguientes (Fase 2b).** Son datos listos; hoy no cambian ningún cálculo, salvo los músculos por grupo.
 
 | Atributo | Qué es | Lo va a usar |
 |---|---|---|
-| `region` | `inferior`, `superior`, `core`, `cuerpo_completo` o `movilidad`. Coincide con `ABAJO` y `ARRIBA` de `weekPlan/musculos.js`. `cor_05` es `cuerpo_completo`; el motor lo trata como core | Fase 3 |
+| `region` | `inferior`, `superior`, `core`, `cuerpo_completo` o `movilidad`. Coincide con `ABAJO` y `ARRIBA` de `weekPlan/musculos.js`. `cor_05` es `cuerpo_completo`; el motor lo trata como core | Sin uso todavía |
 | `porLado` | `true` si cada serie se hace una vez por lado. Unilaterales, asimétricos y variables, siempre; alternados y movilidad, según `unilateral` del catálogo. La duración de la sesión se sigue calculando como antes | Fase 5 |
 | `progresion` | `{ vias, carga, base }`. `vias` va en orden de preferencia; en los de segundos la primera es `tiempo` y no hay `repeticiones`. `carga` es qué se incrementa. `base` es siempre `'heuristica'`. No es la escalera de `utils/progression.js` | Fase 7 |
 | `alternativasIds` | Hasta 3 ids, del más cercano al menos. Mismo tipo, un principal en común y patrón compatible. `[]` si el catálogo no tiene uno. No reemplaza al `alt` del catálogo | Fase 5 y registro |
@@ -1332,13 +1348,56 @@ Los metadatos anatómicos y biomecánicos de los 110 ejercicios. **Ninguna regla
 
 **Informes:** `docs/biblioteca/INVENTARIO.md` y `docs/biblioteca/REFERENCIAS.md`. Se rehacen con `node scripts/generar-biblioteca.mjs` después de editar los metadatos; no se editan a mano.
 
-**Test de regresión** (`data/exerciseMetadata.test.js`): compara con `data/__fixtures__/fase1.json` el catálogo campo por campo, 7 semanas del plan por día, las rutinas del generador y la progresión de cada ejercicio. Si algo cambia, dice dónde: `2 días › jue › rutina › ids › 1: esp_05 → cua_01`. Las únicas diferencias admitidas son los 10 nombres. La referencia se calcula con el código del commit 44abfe3 (`git archive` a una carpeta aparte y `calcularFase1` de `escenariosFase1.js`), no con el actual. Si se cambia a propósito una regla del motor, hay que rehacerla con el código nuevo.
+**Test de regresión** (`data/exerciseMetadata.test.js`): compara con `data/__fixtures__/fase1.json` el catálogo campo por campo y la progresión de cada ejercicio. Las semanas del plan ya no se comparan ahí: la Fase 3 las cambió a propósito y se miden con el simulador (sección 36).
 
-**Pasa a la Fase 3**
+**Quedó pendiente después de la Fase 3**
 
-- Por decidir: reemplazar los `alt` incoherentes o inexistentes por las alternativas propuestas (cambia pantallas).
-- Cambiar `muscle` de `gem_06`, `adu_04` y `abd_02`.
-- Marcas de espalda que faltan (`glut_03`, `esp_02`, `cor_05`, `cor_06`, `abi_02`) y rediseño de "Evitar peso en la espalda", que hoy no cambia el plan semanal.
-- Recién entonces, conectar los metadatos al volumen, la recuperación y la redundancia por `familia`.
+- Por decidir: reemplazar los `alt` incoherentes o inexistentes por las alternativas propuestas (cambia pantallas), incluido el texto secundario y el `alt` de `abd_02`.
+- Redundancia por `familia`, que el motor todavía no mira.
+- `abi_02` no tiene carga externa alta: no entró en el filtro.
+
 
 **Paso aparte** (cambia las rutinas): pasar `gem_01` a pliometría y crear "Tijera cruzada" como ejercicio nuevo.
+
+## 36. Fase 3: modelo muscular y recuperación
+
+Cerrada el 18/12/2026, en 5 etapas. La referencia funcional es `docs/ESPECIFICACION_MOTOR.md` v1.1 (la sección 19 tiene el motivo de cada cambio). `REGLAS_SEMANA` sigue en 4: las semanas guardadas no se rehacen solas.
+
+### Decisiones
+
+1. **Prioridades de pecho y abdomen** (`c893fec`): con pecho, los cuerpos completos usan FAP. Ya no hay semanas sin plan.
+2. **Auditor** (`35ee3ec`): formato nuevo. Una prioridad que no entra en 2 días separados sin romper otra dura queda en `prioridadesLimitadas`, con aviso.
+3. **Catálogo y filtro de espalda** (`fd595a9`): `adu_04` pasa a Cuádriceps; `abd_02`, a Aductores; `gem_06` sigue en Gemelos con `pattern` dorsiflexion, no suma series ni se elige solo. `CARGA_LUMBAR_IDS`: `cua_01`, `isq_01`, `glut_03`, `esp_02`, `cor_05`, `cor_06`.
+4. **Conteo en dos capas** (`a73b940`): series directas y exposición (sección 31). `GRUPO_DE_MUSCULO` traduce los músculos del modelo a los grupos de la app; psoas, rotadores externos de cadera, tibial, peroneos, serrato, flexores del antebrazo y trapecio superior no tienen grupo y no suman.
+5. **Espalda y tracción** (`9b6d454`): H2 con tope de racha, S6, H6 por mitad de días y focos AN, BN, BP, BL y CN.
+
+### Umbrales
+
+El rango de S3 sale de 9–12 series directas multiplicadas por la relación mediana exposición/directas de cada zona: glúteos 1,42 · piernas 1,38 · espalda 1 · pecho 1,19 · hombros 2 · brazos 1,94 · abdomen 1,44. Glúteos con running: 12–14 directas daban 13,5–15 de exposición, por eso 15. Mayor no prioritario: 3 directas daban unos 4,5. S5: 6 de exposición equivale a dos ejercicios directos de 3 series. Son criterios del motor, no datos medidos.
+
+### Rehacer lo pendiente
+
+"Actualizar rutinas pendientes" (`ActualizarRutinas`, Mi semana) está siempre que `hayPendientes(dias, hoy, workouts)`: queda algún día de gimnasio sin entrenar desde hoy, y hoy cuenta mientras no haya fuerza registrada. Un cardio de hoy no lo impide. Llama a `rehacerSemana` con `conservarEdiciones`; los días entrenados no se tocan.
+
+El gimnasio corto del día extra se ofrece solo si no choca con los días de al lado ni arma 3 días seguidos de espalda.
+
+### Simulador
+
+`node scripts/simular-semanas.mjs` arma con el motor real 7 escenarios (E1 es la semana real del 17/12) y las 119 combinaciones de 2 a 6 días, sin prioridades, con pecho y con abdomen. `--guardar foto.json` guarda la medición y `--comparar foto.json` muestra las diferencias. Fotos: `scripts/fotos/antes.json` (antes de la Fase 3) y `scripts/fotos/fase3.json` (al cerrarla). No usa Firebase.
+
+| En 119 semanas | Sin prioridades | Pecho | Abdomen |
+|---|---|---|---|
+| Días perdidos | 0 → 0 | 15 → 0 | 0 → 0 |
+| Semanas sin plan | 0 → 0 | 35 → 0 | 55 → 0 |
+| Espalda 3+ días seguidos | 34 → 0 | 34 → 0 | 24 → 0 |
+| Espalda 2+ días seguidos | 93 → 11 | 69 → 6 | 63 → 11 |
+| Blandas | 301 → 353 | 305 → 437 | 270 → 481 |
+
+Las blandas suben porque S5 y S6 son nuevas y porque hay semanas que antes no tenían plan.
+
+### Límites conocidos
+
+- Las semanas que siguen con espalda 2 días seguidos son las de 2 días de gimnasio pegados y algunas de 6 días.
+- Hombros junto con glúteos, piernas o pecho, en 3 días seguidos: una de las dos prioridades queda una sola vez o en días pegados.
+- Un press de más a mitad de semana todavía puede quitar un día en pocas combinaciones (de 1 a 3 de unas 100 por caso probado).
+- 7 días de gimnasio con prioridad de pecho: no hay una semana completa válida.

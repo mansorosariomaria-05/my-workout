@@ -5,7 +5,7 @@ Especificación y plan de evolución
 
 *Documento de referencia para auditoría, diseño e implementación*
 
-**Versión 1.0 · 18/12/2026**
+**Versión 1.1 · 18/12/2026** (1.0: 18/12/2026, versión inicial)
 
 <table>
 <colgroup>
@@ -102,6 +102,16 @@ El motor debe asignar focos antes de seleccionar ejercicios. Cada día de tren i
 | 4                                | A, B, C y D liviano: abductores, gemelos, core, brazos y hombros.                                                                 |
 | 5–6                              | Como cuatro días, más sesiones de tren superior y core.                                                                           |
 
+**Versiones sin espalda (v1.1).** Reemplazan a A, B o C cuando evitan poner la espalda como principal en días seguidos. Mantienen al menos un ejercicio de abajo y uno de arriba.
+
+| **Foco** | **Versión sin espalda** |
+|---|---|
+| A | Glúteos y Pecho (core en lugar del remo) |
+| B | Cuádriceps y Hombros, o Cuádriceps y Pecho si el día anterior ya llevó hombros |
+| C | Isquios y Brazos |
+
+**Nombre de la sesión (v1.1).** Se define por los ejercicios principales: fuerza, nivel A o B y multiarticulares. Si un bloque no tiene ninguno, cuentan las series directas. Los saltos no definen el nombre.
+
 Las prioridades deben aparecer en al menos dos días no consecutivos cuando la cantidad de sesiones lo permita. Si un foco se repite, cada aparición debe usar un ejercicio principal distinto cuando corresponda.
 
 La cobertura debe comprobarse por músculo real, no inferirse únicamente de etiquetas genéricas como «empuje» o «tracción».
@@ -136,6 +146,13 @@ La biblioteca es una dependencia crítica: si la clasificación es incompleta o 
 
 Separar (1) volumen efectivo para contabilizar el trabajo de un músculo y (2) exposición/fatiga acumulada. La regla actual del auditor indica que un músculo o patrón cuenta para sus reglas con dos series o más; esa condición no debe llevar a ignorar por completo una exposición menor al evaluar recuperación.
 
+**Definición vigente (v1.1).** Cada serie de un ejercicio suma:
+
+- **Series directas:** 1 a cada grupo en el que el ejercicio tiene un músculo principal.
+- **Exposición:** 1 a cada grupo con un músculo principal y 0,5 a cada grupo con un secundario. Un grupo suma una sola vez por serie. Los estabilizadores y los músculos sin grupo en la app no suman.
+
+Las reglas duras usan las series directas (2 o más). El volumen semanal y la carga en días seguidos usan la exposición. El 0,5 es un criterio del motor, no un dato medido.
+
 Ejemplo conceptual: en press de banca, pecho es principal y tríceps/hombro participan como secundarios. Una sesión posterior de tríceps no debe bloquearse automáticamente, pero el motor debe considerar la carga indirecta previa.
 
 # 7. Selección y estructura de cada sesión
@@ -156,6 +173,8 @@ Ejemplo conceptual: en press de banca, pecho es principal y tríceps/hombro part
 
 - Mantener filtros de ejercicios evitados, restricciones y alternativas.
 
+- "Evitar peso en la espalda" excluye los ejercicios con carga externa alta sobre la columna según los metadatos: sentadilla libre, peso muerto convencional, hip thrust unilateral con barra, remo con barra, paseo del granjero y zancada con rotación con disco. *(v1.1)*
+
 # 8. Reglas del auditor
 
 El auditor valida la semana completa, incluyendo sesiones planificadas y realizadas. Debe distinguir reglas duras (bloquean la aceptación) y blandas (se optimizan y se reportan).
@@ -165,12 +184,12 @@ El auditor valida la semana completa, incluyendo sesiones planificadas y realiza
 | **Regla**                    | **Comportamiento esperado**                                                                                                                                                                      |
 |------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **H1 · Piernas por patrón**  | No programar en días consecutivos de gimnasio cadera pesada + cadera pesada ni rodilla pesada + rodilla pesada. Un día pesado puede ir seguido de uno liviano.                                   |
-| **H2 · Tren superior**       | El mismo músculo principal de tren superior no debe ser principal en días consecutivos. La tracción puede aparecer con mayor frecuencia si alterna horizontal/vertical y no repite el ejercicio. |
+| **H2 · Tren superior** | El mismo músculo principal de tren superior no debe ser principal en días consecutivos. Excepción para espalda: puede ser principal en 2 días seguidos si alterna tracción horizontal y vertical sin repetir ejercicio, y nunca en 3 días seguidos o más. *(v1.1)* |
 | **H3 · Inferior + superior** | Cada sesión debe incluir al menos un ejercicio inferior y uno superior, salvo los días previstos solo de tren superior.                                                                          |
 | **H4 · Cobertura**           | Con dos o más días de gimnasio, cubrir como principal glúteos, cuádriceps, isquios, espalda, pecho y hombros al menos una vez.                                                                   |
-| **H5 · Prioridades**         | Cada zona prioritaria debe aparecer en al menos dos días no consecutivos cuando la disponibilidad lo permita.                                                                                    |
-| **H6 · Tracción/empuje**     | Las series de tracción deben ser iguales o superiores a las de empuje; incluir tracción en todos los días de gimnasio menos uno como máximo.                                                     |
-| **H7 · Espalda baja**        | No cargar la espalda baja en días consecutivos. En días con bisagra de cadera, evitar remos que carguen la zona lumbar; preferir remo apoyado o polea.                                           |
+| **H5 · Prioridades** | Cada zona prioritaria debe aparecer en al menos dos días no consecutivos cuando la disponibilidad lo permita. Si otra regla dura lo impide, se informa y no bloquea la semana. *(v1.1)* |
+| **H6 · Tracción/empuje** | Las series de tracción deben ser iguales o superiores a las de empuje en la semana, con tracción en al menos la mitad de los días de gimnasio, redondeando hacia arriba. Si el empuje de más ya se entrenó y lo que falta no lo aumenta, es una advertencia. *(v1.1)* |
+| **H7 · Espalda baja** | No cargar la espalda baja en días consecutivos. En días con bisagra de cadera, evitar remos que carguen la zona lumbar; preferir remo apoyado o polea. La sentadilla libre con barra también cuenta como carga. *(v1.1)* |
 | **H8 · Sin repetidos**       | No repetir el mismo ejercicio dentro del plan semanal; la regla no aplica a sesiones libres.                                                                                                     |
 
 ## Reglas blandas definidas
@@ -179,9 +198,29 @@ El auditor valida la semana completa, incluyendo sesiones planificadas y realiza
 
 - Con tres o más días, trabajar los grupos menores (bíceps, tríceps, gemelos, abductores/aductores y core); gemelos dos veces en semanas con running.
 
-- Orientar prioridades a aproximadamente diez series semanales; glúteos con tope aproximado de 12–14 series en semanas con running; músculos mayores no prioritarios con al menos 3–6 series.
+- Volumen (S3), medido en exposición desde la v1.1. Equivale a las 9 a 12 series directas de la v1.0, convertidas según cuánto trabajo indirecto recibe cada zona:
+
+| **Zona prioritaria** | **Exposición semanal** |
+|---|---|
+| Glúteos | 12–17 |
+| Piernas | 12–17 |
+| Espalda | 9–12 |
+| Pecho | 10–14 |
+| Hombros | 18–24 |
+| Brazos | 17–23 |
+| Abdomen | 12–17 |
+
+- Glúteos con running en la semana: hasta 15 de exposición (antes, 12–14 series). Músculos mayores no prioritarios: al menos 4,5 (unas 3 series directas).
+
+- Carga alta en días seguidos (S5, v1.1): advertir si un músculo mayor recibe 6 o más de exposición en dos días consecutivos.
+
+- Espalda en días seguidos (S6, v1.1): advertir si la espalda es principal en 2 días consecutivos, para evitarlo cuando haya alternativa.
 
 - Buscar frecuencia de dos estímulos semanales para músculos mayores cuando los días disponibles lo permitan.
+
+**Orden para elegir una semana (v1.1).** Cero violaciones duras; después, la menor cantidad y gravedad de blandas; en empates, los focos originales antes que las versiones sin espalda. Gravedad: S1, S5, S6 y las versiones blandas de H5 y H6 valen 3; S3 y S4, 2; S2, 1.
+
+**Formato del informe (v1.1).** Cada violación tiene `codigo`, `gravedad`, `dias`, `ejercicios`, `detalle` y `sugerencia`.
 
 Recomendación de diseño: el informe del auditor debe indicar regla, severidad, día/s afectados, ejercicio/s responsables y sugerencia de reparación. Una semana solo se acepta si tiene cero violaciones duras. Las reglas blandas deben generar métricas y advertencias, no fallos absolutos.
 
@@ -404,3 +443,23 @@ Este documento consolida:
 - La conversación de diseño del 18/12/2026, donde se acordó la filosofía híbrida, la importancia de clasificar ejercicios por músculos/patrones y separar volumen efectivo de exposición/fatiga.
 
 Este documento no reemplaza la auditoría del repositorio ni la guía técnica de implementación. Es la referencia funcional contra la que se evaluará el código.
+
+# 19. Cambios de la versión 1.1
+
+Todos del 18/12/2026, durante la Fase 3. Los umbrales son heurísticos.
+
+| **Cambio** | **Antes (v1.0)** | **Ahora (v1.1)** | **Motivo** |
+|---|---|---|---|
+| H2 · Espalda | Podía ser principal todos los días si alternaba la tracción | Nunca 3 días seguidos; 2 solo alternando | 34 de 119 semanas tenían espalda 3 días seguidos o más |
+| S6 | No existía | Advierte espalda en 2 días seguidos | Que la asignación lo evite si hay alternativa |
+| Focos sin espalda | No existían | Versiones de A, B y C | Sin ellas, H2 y H6 no se cumplían juntas en días seguidos |
+| H6 · Días con tracción | Todos menos uno | La mitad, hacia arriba | La regla anterior obligaba a entrenar espalda casi todos los días |
+| H6 · Empuje ya entrenado | Bloqueaba | Advierte si lo que falta no lo aumenta | Un press de más quitaba sesiones al rehacer la semana |
+| H5 · Prioridades | Bloqueaba siempre | Si otra regla dura lo impide, se informa | Había semanas sin plan por una prioridad imposible de ubicar |
+| H7 | Cinco bisagras y remo con barra | Suma la sentadilla libre | Los metadatos le asignan demanda lumbar alta |
+| Conteo muscular | Series por categoría del ejercicio | Series directas y exposición | El trabajo indirecto no aparecía en ninguna cuenta |
+| S3 | 9–12 series por prioridad | Exposición, con un rango por zona | Mantener la misma exigencia con el conteo nuevo |
+| S5 | No existía | Exposición de 6 o más en dos días seguidos | Detectar fatiga acumulada que las series directas no muestran |
+| Filtro de espalda | Sentadilla libre y peso muerto convencional | Los seis ejercicios de la sección 7 | Faltaban ejercicios con carga alta sobre la columna |
+| Informe del auditor | Código, día y detalle | Suma gravedad, días, ejercicios y sugerencia | Saber qué ejercicio causa el problema y cómo repararlo |
+| Nombre de la sesión | Músculo con más series | Ejercicios principales | Un accesorio o un salto podía dar el nombre |

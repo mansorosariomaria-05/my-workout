@@ -1,4 +1,4 @@
-Última actualización: 2026-12-18 · commit 753a76f
+Última actualización: 2026-12-18 · commit 9b6d454
 
 # Contexto técnico — My Workout
 
@@ -100,7 +100,7 @@ src/
 
   data/
     exercises.js               # 110 ejercicios, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS, EXERCISE_ALIASES, canonicalExerciseId, EXERCISE_NOMBRES_ANTERIORES
-    exerciseMetadata.js        # Clasificación anatómica por id (Fases 2 y 2b, cerradas; la app no la usa todavía)
+    exerciseMetadata.js        # Clasificación anatómica por id (Fases 2 y 2b). Desde la Fase 3 la usan el auditor, los focos, el filtro de espalda y el nombre de las sesiones
     exerciseSources.js         # Fuentes de esa clasificación
     routines.js                # 5 rutinas pre-armadas
     frases.js                  # FRASES_PRE / FRASES_POST
@@ -125,7 +125,7 @@ src/
     running.js                 # Running: carreras válidas, ritmo, récords, conclusión
     historyView.js             # Lista de sesiones, agrupación por mes, marca de PR
     cardio.js                  # Tiempo/ritmo/velocidad de cardio
-    exerciseModel.js           # clasificarEjercicio y alternativasDe: catálogo + metadatos (Fases 2 y 2b, sin conectar)
+    exerciseModel.js           # clasificarEjercicio, alternativasDe (sin conectar) y gruposDeEjercicio: grupos directos y secundarios de cada ejercicio
     exerciseAliases.js         # Traducción de ids viejos a canónicos al leer
     exerciseUnit.js            # getExerciseUnit: 'reps' | 'secs'
     sessionDuration.js         # Duración real de la sesión de fuerza
@@ -133,9 +133,9 @@ src/
     superseries.js             # Pares del registro de fuerza (armarGrupos por posición; armarGruposPlan con los pares de la rutina del plan) y descanso entre series (descansoPorDefecto)
     planAnswers.js             # Cuestionario del plan: opciones, validaciones, semana sugerida, conversión v1, sync con el perfil, borrador
     weekPlan/propuesta.js      # REPARTO y propuestaSemana: semana sugerida según objetivo y cantidad de días (1 a 7)
-    weekPlan/musculos.js       # Modelo muscular: ZONAS (prioridades del cuestionario), mayores/menores, abajo/arriba, patrón de piernas, tracción/empuje, resumen de una sesión
-    weekPlan/auditor.js        # auditarSemana: reglas del entrenador (duras H1–H8, blandas S1–S4) sobre una semana planificada y hecha (con el domingo anterior para los días seguidos). Solo informa; lo usan asignarFocos y elegirEjerciciosSemana al armar la semana
-    weekPlan/focos.js          # Focos de la semana (A, B, C, D, S1, S2, FA, FB) y asignarFocos: qué trabaja cada día de gimnasio, sin violaciones duras. Lo usa construirSemana
+    weekPlan/musculos.js       # Modelo muscular: ZONAS, mayores/menores, abajo/arriba, patrón de piernas, tracción/empuje, resumen de una sesión con series directas y exposición
+    weekPlan/auditor.js        # auditarSemana: reglas del entrenador (duras H1–H8, blandas S1–S6, con gravedad, ejercicios y sugerencia) sobre una semana planificada y hecha. Solo informa; lo usan asignarFocos y elegirEjerciciosSemana
+    weekPlan/focos.js          # Focos de la semana (A, B, C, D, S1, S2, FA, FAP, FB y las versiones sin espalda AN, BN, BP, BL, CN) y asignarFocos: qué trabaja cada día de gimnasio, sin violaciones duras
     weekPlan/ejerciciosFoco.js # elegirEjerciciosFoco / elegirEjerciciosSemana: ejercicios de cada foco (huecos, minutos, tracción ≥ empuje, pares) fijos por bloque de 6 semanas (contado desde plan.inicio), auditados. Lo usa construirSemana (básica y con máquinas)
     weekPlan/semana.js         # armarSemana: la semana del plan (días, fechas y tipos) desde las respuestas
     weekPlan/semanasPlan.js    # Semanas guardadas (lógica pura): construirSemana (focos + ejercicios del bloque), rehacer desde hoy, ediciones, hechos, versión corta, interruptor Con máquinas, etiqueta del foco
@@ -300,7 +300,8 @@ Ruta `/plan/cuestionario` (`pages/PlanCuestionario.jsx` → `components/plan/Pla
 ### Mi semana (`/plan`)
 
 - **Datos**: `semanas` = `{ [lunes]: { dias (armarSemana), rutinas: { [dia]: { foco, principal, nombre, ids, series, huecos, principales, pares, corta, maquinas: { ids, series, huecos, pares } } }, ediciones: { [dia]: tipo }, origen, reglas: 4, aviso } }`, solo las últimas 8; `bloque` = ejercicios de cada foco en el bloque de 6 semanas (`{ numero, inicio, ejercicios, anterior }`). Las rutinas viejas (con `plantilla`) y el bloque viejo (principales por plantilla) se siguen leyendo; el bloque viejo se convierte reusando sus principales si encajan en un foco. Se escriben con `savePlanSemanas` (`mergeFields`: nunca tocan las respuestas).
-- **Revisión de semanas v4**. Solo se revisan las pendientes de la semana actual. Inicio y Mi semana ocultan las propuestas incompatibles sin escribir datos. Desde Mi semana, “Actualizar rutinas pendientes” solicita regenerar desde hoy conservando las ediciones semanales y lo entrenado. No se replanifica al registrar. Los déficits semanales H4, H5 y de balance H6 nunca quedan exentos por existir antes del armado.
+- **Revisión de semanas v4**. Solo se revisan las pendientes de la semana actual. Inicio y Mi semana ocultan las propuestas incompatibles sin escribir datos. "Actualizar rutinas pendientes" está en Mi semana siempre que quede gimnasio sin entrenar (hoy incluido, si no hay fuerza registrada hoy): regenera desde hoy conservando las ediciones semanales y lo entrenado. No se replanifica al registrar.
+- **Fase 3, modelo muscular y recuperación (cerrada, 18/12/2026)**. Espalda nunca 3 días seguidos, focos sin espalda, conteo en series directas y exposición, prioridades que ya no dejan semanas sin plan. Se mide con `node scripts/simular-semanas.mjs` (fotos en `scripts/fotos/`). Detalle: LOGICA_TECNICA.md, sección 36; especificación: `docs/ESPECIFICACION_MOTOR.md` v1.1.
 - **Duración adaptada**. Si el motor recurre a 30 minutos, guarda minutosSolicitados y minutosGenerados en cada rutina afectada. Inicio, Hoy, Mi semana y el registro muestran la reducción. Se conserva la preferencia del cuestionario y el interruptor de versión corta sigue siendo independiente.
 - **Fase 1, validación final**. Antes de guardar, se auditan las sesiones nuevas con las series prescritas y todas las combinaciones alcanzables de corta y máquinas. Si falla el armado se intenta una selección común básica y luego una sesión más corta. Sin solución, se muestra “Planificación no disponible” con una explicación. Las restricciones se mantienen. Ver LOGICA_TECNICA.md, sección 34.
 - **Descanso sugerido**. El día conserva su tipo original. Inicio, Hoy y Mi semana muestran descanso y dejan de exigir la sesión en el anillo y la racha. Las semanas cerradas anteriores mantienen sus mínimos.
@@ -358,16 +359,16 @@ Lo que se va a reutilizar en el plan semanal, sacado del motor de carrera y sin 
 **110 ejercicios, 14 grupos** (`MUSCLE_GROUPS`, en este orden): Glúteos 12 · Isquios 8 · Cuádriceps 12 · Abductores 8 · Aductores 4 · Gemelos 8 · Espalda 7 · Pecho 5 · Hombros 5 · Tríceps 6 · Bíceps 4 · Abdominales 12 · Core & Estabilidad 8 · Movilidad 11. `STRENGTH_MUSCLE_GROUPS` es la misma lista sin "Movilidad".
 
 - **Campos `tipo` y `runner`**: `exercises` se exporta con `tipo: 'fuerza'` y `runner: false` por defecto. `getExerciseTipo(ex)` (`utils/exerciseTipo.js`) devuelve 'fuerza' si falta el campo (ejercicios propios, datos viejos). 92 de fuerza, 7 de pliometría, 11 de movilidad.
-- **Campo `cargaLumbar`** (opcional, por defecto false): `true` solo en `cua_01` Sentadilla Libre e `isq_01` Peso muerto convencional. El generador y ✨ Sugerencia los sacan si el plan tiene `evitar.espalda` ("Peso en la espalda baja").
+- **Campo `cargaLumbar`** (opcional, por defecto false): `true` en los 6 con carga externa alta sobre la columna: `cua_01`, `isq_01`, `glut_03`, `esp_02`, `cor_05` y `cor_06`. El plan, el generador y ✨ Sugerencia los sacan si el plan tiene `evitar.espalda` ("Peso en la espalda baja").
 - **Campo `cargaEspaldaBaja`** (opcional, por defecto false): carga sostenida sobre la espalda baja. Lo llevan todas las bisagras (`glut_03` Kettlebell swing, `isq_01` Peso muerto convencional, `isq_02` Peso muerto B-stance, `hiperextensiones` Hiperextensiones, `landmine-rdl` Landmine RDL) y el remo inclinado sin apoyo `esp_02` Remo con barra. No lo llevan Remo polea baja, Remo con Mancuerna (una mano apoyada), Remo en prono (pecho apoyado) ni los jalones. Nunca van dos seguidos en una rutina generada ni en el mismo par del registro.
 - **Pliometría** (`tipo: 'pliometria'`, nivel B, `pattern: 'salto'`, runner, conservan su músculo y cuentan en la recuperación): `pli_01` Pogos (saltos de tobillo) · Gemelos · secs; `pli_02` Saltos en sentadilla · Cuádriceps; `pli_03` Saltos al cajón · Cuádriceps · Cajón; `pli_04` Skater (salto lateral a una pierna) · Glúteos · unilateral; `pli_05` Zancadas con salto · Cuádriceps · unilateral; `pli_06` Bounds (zancadas saltadas largas) · Glúteos; `pli_07` Skipping · Gemelos · secs. Todos Sin equipamiento salvo `pli_03`.
 - **Movilidad** (`tipo: 'movilidad'`, músculo "Movilidad", nivel C, secs, Sin equipamiento, `pattern: 'movilidad'`): `mov_01` 90/90 de cadera · `mov_02` Estiramiento de flexor de cadera en rodilla · `mov_03` Movilidad de tobillo en pared · `mov_04` Rotación torácica en cuadrupedia · `mov_05` Gato-vaca · `mov_06` Paloma · `mov_07` Estiramiento de isquios · `mov_08` Estiramiento de cuádriceps de pie · `mov_09` Estiramiento de gemelo y sóleo en pared · `mov_10` Apertura de pecho en pared · `mov_11` Estiramiento de hombro cruzado. Todos menos Gato-vaca son unilaterales y llevan "(por lado)" en el nombre.
-- **Corredores** (`runner: true`, 18): nuevos `gem_05` Elevación de talones a una pierna y `gem_06` Elevación de tibial anterior (fuerza, Gemelos, nivel C, pattern gemelos); además `isq_08`, `adu_01`, `glut_04`, `glut_05`, `glut_02`, `isq_02`, `gem_02`, `gem_03`, `cor_06` y los 7 de pliometría.
-- **Decisión: pliometría y movilidad no entran en las rutinas automáticas** (generador y sus bloques, ✨ Sugerencia y rutinas del plan). Se registran a mano ("Agregar ejercicio" y "Cambiar" en FuerzaFlow) y quedan para el plan futuro. No tienen progresión (ni serie verde ni sugerencias de subir). `gem_05` y `gem_06` son de fuerza: sí entran en el generador.
+- **Corredores** (`runner: true`, 18): nuevos `gem_05` Elevación de talones a una pierna y `gem_06` Elevación de tibial anterior (fuerza, Gemelos, nivel C, pattern dorsiflexion); además `isq_08`, `adu_01`, `glut_04`, `glut_05`, `glut_02`, `isq_02`, `gem_02`, `gem_03`, `cor_06` y los 7 de pliometría.
+- **Decisión: pliometría y movilidad no entran en las rutinas automáticas** (generador y sus bloques, ✨ Sugerencia y rutinas del plan). Se registran a mano ("Agregar ejercicio" y "Cambiar" en FuerzaFlow) y quedan para el plan futuro. No tienen progresión (ni serie verde ni sugerencias de subir). `gem_05` es de fuerza y entra en el generador; `gem_06` se registra a mano (no trabaja el gemelo).
 - **"Movilidad" no es un músculo entrenado**: no va a `muscleGroups` del workout ni cuenta para recuperación, punto "entrenado recientemente", músculos de la semana o días sin entrenar (`isTrainedMuscle`).
 - **Biblioteca**: filtro por tipo Todos / Fuerza / Pliometría / Movilidad / Corredores (`matchesTipoFilter`).
 - **20 por tiempo** (`unit: 'secs'`): `cua_07`, `adu_01`, `obl_03`, `cor_01`, `cor_04`, `cor_05`, `cor_06`, `pli_01`, `pli_07` y los 11 de movilidad.
-- **Clasificación ampliada (Fases 2 y 2b, cerradas)**: músculos principales, secundarios y estabilizadores, patrón anatómico, familia, columna, equipo, región, conteo por lado, vías de progresión, alternativas por id y fuentes, en `data/exerciseMetadata.js`. No la usa ninguna regla ni pantalla. Informes en `docs/biblioteca/` (se generan con `node scripts/generar-biblioteca.mjs`). Detalle: LOGICA_TECNICA.md, sección 35.
+- **Clasificación ampliada (Fases 2 y 2b, cerradas)**: músculos principales, secundarios y estabilizadores, patrón anatómico, familia, columna, equipo, región, conteo por lado, vías de progresión, alternativas por id y fuentes, en `data/exerciseMetadata.js`. Desde la Fase 3 la usan el plan, el filtro de espalda y los nombres de sesión. Informes en `docs/biblioteca/` (se generan con `node scripts/generar-biblioteca.mjs`). Detalle: LOGICA_TECNICA.md, sección 35.
 - **Nombres anteriores** (`EXERCISE_NOMBRES_ANTERIORES`): 10 ejercicios renombrados con el mismo id. El nombre viejo se reconoce en el historial, en los `alt` y en los buscadores; Firestore no se reescribe. Tabla en LOGICA_TECNICA.md, sección 35.
 - **Alias** (`EXERCISE_ALIASES`): `glut_11`→`glut_02`, `glut_12`→`glut_05`, `hom_07`→`hom_03`, `bic_05`→`bic_02`, `isq_07`→`isq_06`, `hom_04`→`esp_07`. El historial guarda el id viejo; se traduce al leer (`utils/exerciseAliases.js` en WorkoutsContext, db.js y WorkoutDraftContext).
 - **Decisiones de producto (no marcar como deuda ni como duplicados)**:
@@ -399,7 +400,7 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 - Principal (nivel A/B) por historial de 56 días; accesorios al azar al regenerar.
 - Reglas duras (`hardRulesOk`): nunca repite `pattern` consecutivo, nunca dos con `cargaEspaldaBaja` seguidos y nunca dos unilaterales de tren inferior seguidos; compuestos antes que aislados; core al final.
 - Desempate (regla blanda, solo a igual prioridad): preferir el mismo equipamiento que el ejercicio anterior (`sameEquip`), para no cambiar de lugar en el gimnasio.
-- **Filtro de espalda**: `GeneradorTab` y el generador y ✨ Sugerencia de `FuerzaFlow` leen el plan guardado (`usePlan` + `normalizeRespuestas`) y, con `evitar.espalda`, pasan `evitarEspalda: true`: se excluyen los `cargaLumbar` (Sentadilla Libre y Peso muerto convencional). La lista `never` se respeta como antes (la pasan la rutina de regreso y la sugerencia diaria; estas pantallas no la pasan).
+- **Filtro de espalda**: `GeneradorTab` y el generador y ✨ Sugerencia de `FuerzaFlow` leen el plan guardado (`usePlan` + `normalizeRespuestas`) y, con `evitar.espalda`, pasan `evitarEspalda: true`: se excluyen los 6 `cargaLumbar` (entre ellos Sentadilla Libre y Peso muerto convencional). La lista `never` se respeta como antes (la pasan la rutina de regreso y la sugerencia diaria; estas pantallas no la pasan).
 - Reparto de `count` por bloque: `floor(count/bloques)` + resto a los primeros.
 - Grupos (`MUSCLE_BLOCKS`): Piernas · Tracción · Empuje · Brazos, plantillas de 6 huecos por patrón.
 - Cantidad 3–6 sin grupos, 3–8 con grupos; por defecto 4.
@@ -415,9 +416,9 @@ Entrada: `{ id, level, sets, muscle, alt }`; `alt` es solo display.
 ## Nombre de los entrenamientos de fuerza (`utils/sessionName.js`)
 
 `nombreSesion(exercises)` titula un entrenamiento de fuerza (o una rutina generada) por sus músculos, por ejemplo "Glúteos y Espalda". Se calcula al mostrar: no se guarda ni se migra nada en Firestore.
-- Series por músculo: músculo = `originalMuscle ?? muscle`; cada ejercicio suma sus series (sin series cargadas, como una rutina recién generada, suma 1). Movilidad no cuenta.
+- Define el nombre de cada bloque el músculo de sus ejercicios principales (fuerza, nivel A o B, multiarticulares); si no hay ninguno, el de más series directas. Los saltos y accesorios no lo definen. Movilidad no cuenta.
 - Abajo = Glúteos, Isquios, Cuádriceps, Abductores, Aductores, Gemelos · Arriba = Espalda, Pecho, Hombros, Tríceps, Bíceps · Core = Abdominales, Core & Estabilidad.
-- Nombre: "[abajo con más series] y [arriba con más series]". Sin arriba, los dos de abajo; sin abajo, los dos de arriba; un solo músculo, ese solo. Core solo aparece si no hay ningún otro músculo.
+- Nombre: "[abajo] y [arriba]". Sin arriba, los dos de abajo; sin abajo, los dos de arriba; un solo músculo, ese solo. Core solo aparece si no hay ningún otro músculo.
 - Empates: el que aparece primero en la rutina (la lista de ejercicios). Sin ejercicios válidos: "Fuerza".
 - Dónde se usa: título de la tarjeta del historial y de "Últimas sesiones" de Progreso (`SessionCard`; el subtítulo con la lista de músculos no cambia), "Último entrenamiento" y detalle del día (`WeekCalendar`) en Inicio, el aviso "¿Continuás donde lo dejaste?", el resumen post-guardado (`WorkoutSummary`) y el nombre de la rutina del generador. "Fuerza" como categoría (gráficos, porcentajes por tipo, colores, filtros, `PeriodResume`, `StrengthCard`) no cambia.
 

@@ -1,9 +1,9 @@
-// Focos de la semana: qué trabaja cada día de gimnasio (A, B, C, D, S1, S2, FA, FB) y asignarFocos, que los ubica en los
+// Focos de la semana: qué trabaja cada día de gimnasio (A, B, C, D, S1, S2, FA, FB y A, B, C sin espalda) y asignarFocos, que los ubica en los
 // días de gimnasio que faltan sin romper ninguna regla dura del auditor (auditor.js). Funciones puras. Lo usa
 // construirSemana (semanasPlan.js) para armar la semana del plan. Ver LOGICA_TECNICA.md, "Focos de la semana".
 import { addDays } from '../weeks.js'
 import { nombreSesion } from '../sessionName.js'
-import { auditarSemana, conflictosPar, conResumen } from './auditor.js'
+import { auditarSemana, conflictosPar, conResumen, ESPALDA_MAX_SEGUIDOS, GRAVEDAD_BLANDA } from './auditor.js'
 import { ejercicio, resumirSesion, zonaEn, ZONAS, zonaLabel, SERIES_PLAN } from './musculos.js'
 
 // composiciones: ejercicios representativos del foco (ids del catálogo, SERIES_PLAN series cada uno) con los que el
@@ -49,6 +49,36 @@ export const FOCOS = {
     descripcion: 'Cuerpo completo: cadera pesado y rodilla liviano; arriba tracción (principal) + empuje de hombros.',
     composiciones: [['glut_01', 'cua_07', 'esp_04', 'hom_01']],
   },
+  // A, B y C sin espalda (SIN_ESPALDA): para no poner la espalda como principal en días seguidos. B tiene dos: con hombros
+  // y con pecho (si el día anterior ya llevó hombros). El core que ocupa el lugar de la tracción no va en la composición:
+  // haría ganar a estas versiones en las semanas donde el original alcanza.
+  AN: {
+    key: 'AN', label: 'Cadera (glúteos), sin espalda', nombre: 'Glúteos y Pecho', patron: 'cadera', soloArriba: false,
+    descripcion: 'Abajo: cadera pesado con principal de empuje de cadera. Arriba: pecho. Core en lugar del remo.',
+    composiciones: [['glut_01', 'pec_01']],
+  },
+  BN: {
+    key: 'BN', label: 'Rodilla (cuádriceps), sin espalda', nombre: 'Cuádriceps y Hombros', patron: 'rodilla', soloArriba: false,
+    descripcion: 'Abajo: rodilla pesado. Arriba: hombros. Core en lugar de la tracción.',
+    composiciones: [['cua_09', 'hom_01']],
+  },
+  BP: {
+    key: 'BP', label: 'Rodilla (cuádriceps) con pecho, sin espalda', nombre: 'Cuádriceps y Pecho', patron: 'rodilla', soloArriba: false,
+    descripcion: 'Abajo: rodilla pesado. Arriba: pecho. Core en lugar de la tracción.',
+    composiciones: [['cua_09', 'pec_02']],
+  },
+  // BN con hombros sin empuje: solo con prioridad de pecho (con dos días de pecho y un press de hombros habría más empuje
+  // que tracción). Mismo criterio que FAP.
+  BL: {
+    key: 'BL', label: 'Rodilla (cuádriceps) con hombros sin empuje, sin espalda', nombre: 'Cuádriceps y Hombros', patron: 'rodilla', soloArriba: false,
+    descripcion: 'Abajo: rodilla pesado. Arriba: elevaciones laterales o vuelo posterior. Core en lugar de la tracción.',
+    composiciones: [['cua_09', 'hom_02']],
+  },
+  CN: {
+    key: 'CN', label: 'Cadera (isquios + glúteos), sin espalda', nombre: 'Isquios y Brazos', patron: 'cadera', soloArriba: false,
+    descripcion: 'Abajo: cadera pesado con principal de bisagra o curl. Arriba: bíceps + tríceps.',
+    composiciones: [['isq_02', 'isq_06', 'glut_07', 'bic_02', 'tri_02']],
+  },
   // FA con pecho: solo con prioridad de pecho (FA no lo lleva y sumarle un press dejaría más empuje que tracción). Los
   // hombros van con un ejercicio que no empuja, así se mantienen H4 y H6.
   FAP: {
@@ -62,7 +92,11 @@ export const FOCOS = {
     composiciones: [['cua_09', 'isq_04', 'pec_01', 'esp_03']], // FA lleva los hombros (H4) y FB el pecho: sin H2 si van seguidos
   },
 }
-export const ORDEN_FOCOS = ['A', 'B', 'C', 'D', 'S1', 'S2', 'FA', 'FAP', 'FB']
+export const ORDEN_FOCOS = ['A', 'B', 'C', 'D', 'S1', 'S2', 'FA', 'FAP', 'FB', 'AN', 'BN', 'BP', 'BL', 'CN']
+// Versiones sin espalda de cada foco. asignarFocos las prueba junto con el original.
+export const SIN_ESPALDA = { A: ['AN'], B: ['BN', 'BP', 'BL'], C: ['CN'] }
+const SOLO_CON_PECHO = ['BL']
+const esSinEspalda = (k) => Object.values(SIN_ESPALDA).flat().includes(k)
 const ordenDe = (k) => ORDEN_FOCOS.indexOf(k)
 // Livianos para pegar al running largo (preferencia): sin piernas pesadas.
 export const FOCOS_LIVIANOS = ['D', 'S1', 'S2']
@@ -273,7 +307,8 @@ export function asignarFocos({ dias = [], hechos = [], diaAnterior = null, diaSi
 
 // Búsqueda: todas las formas de poner los focos de `lista` en `fechasPlan` (en orden de fecha, podando los choques
 // entre días seguidos), con extras para las prioridades y el auditor completo en cada hoja. Devuelve la mejor
-// { asignacion, score } con 0 duras nuevas, o null. score: [blandas, preferencia del largo, extras, orden de focos].
+// { asignacion, score } con 0 duras nuevas, o null. score: [H6 sin compensar, blandas, gravedad, preferencia del
+// largo, focos sin espalda, extras, orden de focos].
 function buscar({ semana, hechos, hechosPorFecha, fechasPlan, lista, zonas, limitadas = [], diaAnterior, diaSiguiente, baseKeys }) {
   const fechas = [...fechasPlan].sort()
   const k = fechas.length
@@ -298,13 +333,51 @@ function buscar({ semana, hechos, hechosPorFecha, fechasPlan, lista, zonas, limi
     }
     return cacheRes.get(key)
   }
-  const choca = (a, b) => a && b && a.resumen.fuerza && b.resumen.fuerza && conflictosPar(a, b).some(x => !baseKeys.has(clave(x)))
+  // Los resúmenes salen de cacheRes o de fijo: cada par se compara una sola vez.
+  const cacheChoca = new Map()
+  const choca = (a, b) => {
+    if (!a || !b || !a.resumen.fuerza || !b.resumen.fuerza) return false
+    if (!cacheChoca.has(a)) cacheChoca.set(a, new Map())
+    const de = cacheChoca.get(a)
+    if (!de.has(b)) de.set(b, conflictosPar(a, b).some(x => !baseKeys.has(clave(x))))
+    return de.get(b)
+  }
+  const cacheDias = new Map()
+  const masDias = (fecha, n) => {
+    const key = fecha + n
+    if (!cacheDias.has(key)) cacheDias.set(key, addDays(fecha, n))
+    return cacheDias.get(key)
+  }
 
   let mejor = null
   const elegido = []
   const usados = Array(lista.length).fill(false)
 
+  // Resumen del día de la fecha: el ya elegido, el que no se planifica o null.
+  const resumenDe = (fecha) => {
+    const i = fechas.indexOf(fecha)
+    if (i < 0) return fijo.get(fecha)?.resumen ?? null
+    return i < elegido.length ? resumenPlan(fecha, elegido[i], elegido.slice(0, i).filter(x => x === elegido[i]).length).resumen : null
+  }
+  // Descartes rápidos, para no auditar semanas que ya se sabe que no sirven. La racha de espalda de H2…
+  const rachaLarga = (fecha, resumen) => {
+    if (!resumen.musculos.Espalda) return false
+    let n = 1
+    for (let f = masDias(fecha, -1); resumenDe(f)?.musculos.Espalda; f = masDias(f, -1)) n++
+    for (let f = masDias(fecha, 1); resumenDe(f)?.musculos.Espalda; f = masDias(f, 1)) n++
+    return n > ESPALDA_MAX_SEGUIDOS
+  }
+  // …y H6: ningún extra suma tracción, así que menos tracción que empuje no se puede arreglar.
+  const fechasSemana = [...new Set([...semana.map(d => d.fecha), ...hechosPorFecha.keys()])]
+  const balance = (r) => (r ? r.traccion - r.empuje : 0)
+  const balanceHecho = [...hechosPorFecha.values()].reduce((acc, s) => acc + balance(resumirSesion(s)), 0)
+  const faltaTraccion = () => {
+    const total = fechasSemana.reduce((acc, f) => acc + balance(resumenDe(f)), 0)
+    return total < 0 && total - balanceHecho < 0 // el empuje de más que ya se entrenó no cuenta contra el plan
+  }
+
   const evaluar = () => {
+    if (faltaTraccion()) return
     const variantes = {}
     const asig = elegido.map((foco, i) => {
       const variante = variantes[foco] ?? 0
@@ -314,9 +387,15 @@ function buscar({ semana, hechos, hechosPorFecha, fechasPlan, lista, zonas, limi
     const auditar = (a) => auditarSemana({ dias: semanaParaAuditar({ dias: semana, hechos, asignacion: a }), prioridades: zonas, limitadas, diaAnterior, diaSiguiente })
     const nuevasDuras = (r) => r.duras.filter(x => !baseKeys.has(clave(x)))
     // Extras para las prioridades: cada zona en 2 días no seguidos (si la semana tiene 2+ días de gimnasio no seguidos).
+    // Un extra solo suma ejercicios: puede completar H3, H4 y H5, no arreglar las otras. Sin eso, no probar extras.
+    const inicial = auditar(asig)
+    if (nuevasDuras(inicial).some(x => !['H3', 'H4', 'H5'].includes(x.codigo))) return
+    // Tampoco quita estas blandas: si ya son más que las de la mejor semana, no la supera.
+    const fijas = inicial.blandas.filter(x => ['H6', 'S1', 'S5', 'S6'].includes(x.codigo))
+    if (mejor && comparar([Number(fijas.some(x => x.codigo === 'H6')), fijas.length], mejor.score.slice(0, 2)) > 0) return
     const faltaZona = (r, z) => r.duras.some(x => x.codigo === 'H5' && x.detalle.startsWith(zonaLabel(z)))
     for (const z of zonas) {
-      if (!faltaZona(auditar(asig), z)) continue
+      if (!faltaZona(asig.some(a => a.extras.length) ? auditar(asig) : inicial, z)) continue
       const sinZona = asig.filter(a => !zonaEn(z, resumenPlan(a.fecha, a.foco, a.variante, a.extrasIds).resumen))
       // Ejercicios de la zona que todavía no están en la semana (H8), en el orden de EXTRAS_ZONA.
       const enSemana = new Set(asig.flatMap(a => [...composicionFoco(a.foco, a.variante), ...a.extrasIds]))
@@ -354,11 +433,13 @@ function buscar({ semana, hechos, hechosPorFecha, fechasPlan, lista, zonas, limi
         if (!nuevasDuras(auditar(prueba)).length) { asig.splice(0, asig.length, ...prueba); break }
       }
     }
-    const r = auditar(asig)
+    const r = asig.some(a => a.extras.length) ? auditar(asig) : inicial
     if (nuevasDuras(r).length) return
     const pref = asig.filter(a => pegadoAlLargo(a.fecha) && !FOCOS_LIVIANOS.includes(a.foco)).length
     const extras = asig.reduce((acc, a) => acc + a.extras.length, 0)
-    const score = [r.blandas.length, pref, extras, ...asig.map(a => ordenDe(a.foco))]
+    const gravedad = r.blandas.reduce((acc, x) => acc + (GRAVEDAD_BLANDA[x.codigo] ?? 1), 0)
+    const sinCompensar = Number(r.blandas.some(x => x.codigo === 'H6')) // primero, las que compensan el empuje ya entrenado
+    const score = [sinCompensar, r.blandas.length, gravedad, pref, asig.filter(a => esSinEspalda(a.foco)).length, extras, ...asig.map(a => ordenDe(a.foco))]
     if (!mejor || comparar(score, mejor.score) < 0) mejor = { asignacion: asig, score }
   }
 
@@ -369,21 +450,22 @@ function buscar({ semana, hechos, hechosPorFecha, fechasPlan, lista, zonas, limi
     for (let j = 0; j < lista.length; j++) {
       if (usados[j] || probados.has(lista[j])) continue
       probados.add(lista[j])
-      const foco = lista[j]
-      const variante = elegido.filter(x => x === foco).length
-      const yo = resumenPlan(fecha, foco, variante)
-      const antes = addDays(fecha, -1)
-      const despues = addDays(fecha, 1)
-      const prev = i > 0 && fechas[i - 1] === antes
-        ? resumenPlan(antes, elegido[i - 1], elegido.slice(0, i - 1).filter(x => x === elegido[i - 1]).length)
-        : fijo.get(antes)
-      if (choca(prev, yo)) continue
-      if (!fechas.includes(despues) && choca(yo, fijo.get(despues))) continue
-      usados[j] = true
-      elegido.push(foco)
-      paso(i + 1)
-      elegido.pop()
-      usados[j] = false
+      for (const foco of [lista[j], ...(SIN_ESPALDA[lista[j]] ?? []).filter(f => zonas.includes('pecho') || !SOLO_CON_PECHO.includes(f))]) {
+        const variante = elegido.filter(x => x === foco).length
+        const yo = resumenPlan(fecha, foco, variante)
+        const antes = masDias(fecha, -1)
+        const despues = masDias(fecha, 1)
+        const prev = i > 0 && fechas[i - 1] === antes
+          ? resumenPlan(antes, elegido[i - 1], elegido.slice(0, i - 1).filter(x => x === elegido[i - 1]).length)
+          : fijo.get(antes)
+        if (choca(prev, yo) || rachaLarga(fecha, yo.resumen)) continue
+        if (!fechas.includes(despues) && choca(yo, fijo.get(despues))) continue
+        usados[j] = true
+        elegido.push(foco)
+        paso(i + 1)
+        elegido.pop()
+        usados[j] = false
+      }
     }
   }
   paso(0)

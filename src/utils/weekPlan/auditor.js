@@ -11,8 +11,10 @@
 // hecho (también sesiones libres); H3 y H8 miran solo las planificadas. prioridades: claves de ZONAS (si no viene,
 // respuestas.prioridades). diaAnterior / diaSiguiente (opcionales, { fecha, sesiones }): el domingo de la semana
 // anterior y el lunes de la siguiente; solo entran en las reglas de días seguidos (H1, H2, H7), no en las de la semana.
+// diaAnterior.anterior (opcional): el sábado anterior, solo para la racha de espalda de H2.
 // limitadas: prioridades que esta semana no pueden ir en 2 días sin romper la recuperación (construirSemana): su H5 se
 // informa como blanda.
+// También es blanda la parte de H6 que ya no se puede corregir: empuje de más en lo entrenado.
 import { addDays } from '../weeks.js'
 import {
   ZONAS, MAYORES, MENORES, normalizarSesion, resumirSesion, gruposPrincipales, zonaEn, seriesZona, exposicionZona, ejercicio, zonaLabel,
@@ -32,6 +34,9 @@ export const EXPOSICION_PRIORIDAD = {
 }
 export const GLUTEOS_MAX_CON_RUNNING = 15 // equivale a 12–14 directas
 export const MAYOR_MIN_EXPOSICION = 4.5 // equivale a 3 directas (un ejercicio) más algo de trabajo secundario
+export const ESPALDA_MAX_SEGUIDOS = 2 // H2
+// Gravedad de cada blanda, para elegir entre semanas con la misma cantidad (asignarFocos): primero la recuperación.
+export const GRAVEDAD_BLANDA = { S1: 3, S5: 3, S6: 3, H5: 3, H6: 3, S3: 2, S4: 2, S2: 1 }
 // S5: exposición de un grupo mayor en una sesión que ya es alta (dos ejercicios completos de 3 series).
 export const EXPOSICION_ALTA = 6
 
@@ -91,6 +96,8 @@ export function auditarSemana({ dias = [], respuestas = null, prioridades = null
   const conVecinos = [...(diaAnterior ? [conResumen(diaAnterior, catalogo)] : []), ...lista, ...(diaSiguiente ? [conResumen(diaSiguiente, catalogo)] : [])]
   const pares = conVecinos.slice(1).map((d, i) => [conVecinos[i], d]).filter(([a, b]) => seguidos(a, b) && a.resumen.fuerza && b.resumen.fuerza)
   const conRunning = lista.some(d => d.tipo === 'running' || d.tipo === 'running_largo')
+  // Para la racha de espalda (H2): también el día previo al domingo anterior, si viene (diaAnterior.anterior).
+  const cadena = [...(diaAnterior?.anterior ? [conResumen(diaAnterior.anterior, catalogo)] : []), ...conVecinos]
   const duras = []
   const blandas = []
   const ids = (dias, cumple) => idsCon(dias, cumple, catalogo)
@@ -98,6 +105,21 @@ export function auditarSemana({ dias = [], respuestas = null, prioridades = null
 
   // H1, H2 y H7 (días seguidos): conflictosPar.
   for (const [a, b] of pares) duras.push(...conflictosPar(a, b, catalogo))
+
+  // H2 (espalda): nunca 3 días seguidos o más como principal, aunque alterne el tipo de tracción.
+  const rachas = cadena.reduce((acc, d, i) => {
+    if (!d.resumen.musculos.Espalda) return acc
+    const actual = acc.at(-1)
+    if (actual && i > 0 && actual.at(-1) === cadena[i - 1] && seguidos(cadena[i - 1], d)) actual.push(d)
+    else acc.push([d])
+    return acc
+  }, [])
+  for (const racha of rachas.filter(x => x.length > ESPALDA_MAX_SEGUIDOS)) {
+    duras.push(dura('H2', {
+      dia: racha.at(-1).fecha, dias: fechasDe(racha), ejercicios: [...new Set(racha.flatMap(d => d.resumen.idsEspalda))],
+      detalle: `Espalda como principal ${racha.length} días seguidos (${fechasDe(racha).join(', ')})`, sugerencia: 'Hacer uno de los días del medio sin espalda.',
+    }))
+  }
 
   // H3: cada sesión planificada con algo de abajo y algo de arriba (salvo soloArriba).
   for (const d of lista) {
@@ -131,18 +153,27 @@ export function auditarSemana({ dias = [], respuestas = null, prioridades = null
     }
   }
 
-  // H6: tracción ≥ empuje en la semana, y tracción en todos los días de gimnasio menos uno como máximo.
+  // H6: tracción ≥ empuje en la semana, y tracción en al menos la mitad de los días de gimnasio (hacia arriba).
   const traccion = lista.reduce((acc, d) => acc + d.resumen.traccion, 0)
   const empuje = lista.reduce((acc, d) => acc + d.resumen.empuje, 0)
   if (traccion < empuje) {
-    duras.push(dura('H6', {
+    // Si el empuje de más ya está entrenado y lo planificado no lo aumenta, no bloquea: se informa como blanda.
+    const planificadas = lista.flatMap(d => d.sesiones.filter(s => s.planificada))
+    const plan = resumirSesion(planificadas, { catalogo })
+    const yaEntrenado = planificadas.length > 0 && plan.traccion >= plan.empuje
+    ;(yaEntrenado ? blandas : duras).push((yaEntrenado ? blanda : dura)('H6', {
       dias: fechasDe(lista.filter(d => d.resumen.empuje > d.resumen.traccion)), ejercicios: ids(lista, e => tipoArriba(e) === 'empuje'),
       detalle: `Menos series de tracción (${traccion}) que de empuje (${empuje})`, sugerencia: 'Sumar un remo o un jalón, o sacar un ejercicio de empuje.',
     }))
   }
   const sinTraccion = fuerza.filter(d => d.resumen.traccion === 0)
-  if (sinTraccion.length > 1) {
-    duras.push(dura('H6', { dias: fechasDe(sinTraccion), detalle: `Días de gimnasio sin tracción: ${fechasDe(sinTraccion).join(', ')}`, sugerencia: 'Sumar un remo o un jalón en uno de esos días.' }))
+  const conTraccion = fuerza.length - sinTraccion.length
+  const minTraccion = Math.ceil(fuerza.length / 2)
+  // Si lo ya hecho no alcanza y todos los días planificados llevan tracción, no hay nada que corregir.
+  const planificados = fuerza.filter(d => d.sesiones.some(s => s.planificada))
+  const corregible = !planificados.length || planificados.some(d => d.resumen.traccion === 0)
+  if (conTraccion < minTraccion && corregible) {
+    duras.push(dura('H6', { dias: fechasDe(sinTraccion), detalle: `Tracción en ${conTraccion} de ${fuerza.length} días de gimnasio (mínimo ${minTraccion})`, sugerencia: 'Sumar un remo o un jalón en uno de esos días.' }))
   }
 
   // H7 (el resto): un día con bisagra no lleva remo con carga en la espalda baja.
@@ -236,6 +267,15 @@ export function auditarSemana({ dias = [], respuestas = null, prioridades = null
         detalle: `${m} con mucha carga dos días seguidos (exposición de ${num(x)} y ${num(y)})`, sugerencia: `Separar los dos días o cambiar un ejercicio de ${m} por otro músculo.`,
       }))
     }
+  }
+
+  // S6: espalda como principal dos días seguidos (lo que H2 permite si alterna la tracción).
+  for (const [a, b] of pares) {
+    if (!a.resumen.musculos.Espalda || !b.resumen.musculos.Espalda) continue
+    blandas.push(blanda('S6', {
+      dia: b.fecha, dias: [a.fecha, b.fecha], ejercicios: [...new Set([...a.resumen.idsEspalda, ...b.resumen.idsEspalda])],
+      detalle: `Espalda como principal dos días seguidos (${a.fecha} y ${b.fecha})`, sugerencia: 'Hacer uno de los dos días sin espalda.',
+    }))
   }
 
   return { duras, blandas }

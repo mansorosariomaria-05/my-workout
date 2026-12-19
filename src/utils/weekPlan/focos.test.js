@@ -1,7 +1,7 @@
 // Focos de la semana (focos.js) y el auditor entre semanas (diaAnterior / diaSiguiente).
 import { describe, it, expect } from 'vitest'
 import {
-  FOCOS, ORDEN_FOCOS, EXTRAS_ZONA, focosDeLaSemana, nombreFoco, composicionFoco, focosQueCubre, asignarFocos, semanaParaAuditar,
+  FOCOS, ORDEN_FOCOS, EXTRAS_ZONA, focosDeLaSemana, nombreFoco, composicionFoco, focosQueCubre, asignarFocos, SIN_ESPALDA, semanaParaAuditar,
 } from './focos.js'
 import { auditarSemana } from './auditor.js'
 import { resumirSesion, ejercicio, zonaEn } from './musculos.js'
@@ -23,6 +23,9 @@ const combinaciones = (lista, k) => {
 const auditar = ({ dias, hechos = [], diaAnterior = null, prioridades = [] }, res) =>
   auditarSemana({ dias: semanaParaAuditar({ dias, hechos, asignacion: res.asignacion }), prioridades, diaAnterior })
 
+// Foco original de una versión sin espalda (BN → B).
+const base = (k) => Object.keys(SIN_ESPALDA).find(x => SIN_ESPALDA[x].includes(k)) ?? k
+
 describe('focos', () => {
   it('cantidad de días → focos', () => {
     expect(focosDeLaSemana(1, 0)).toEqual(['FA'])
@@ -39,7 +42,8 @@ describe('focos', () => {
     ])
     for (const k of ['FA', 'FB']) expect(nombreFoco(k)).toMatch(/\S/)
     expect(FOCOS.S1.soloArriba && FOCOS.S2.soloArriba).toBe(true)
-    expect(ORDEN_FOCOS).toEqual(['A', 'B', 'C', 'D', 'S1', 'S2', 'FA', 'FAP', 'FB'])
+    expect(ORDEN_FOCOS).toEqual(['A', 'B', 'C', 'D', 'S1', 'S2', 'FA', 'FAP', 'FB', 'AN', 'BN', 'BP', 'BL', 'CN'])
+    expect(['AN', 'BN', 'BP', 'BL', 'CN'].map(k => nombreFoco(k))).toEqual(['Glúteos y Pecho', 'Cuádriceps y Hombros', 'Cuádriceps y Pecho', 'Cuádriceps y Hombros', 'Isquios y Brazos'])
   })
   it('cada composición respeta su foco', () => {
     const r = (k, v = 0) => resumirSesion({ ids: composicionFoco(k, v) })
@@ -100,20 +104,32 @@ describe('auditor entre semanas (diaAnterior)', () => {
 describe('asignarFocos: ejemplos', () => {
   it('3 días con running largo el sábado: A, B y C sin choques', () => {
     const { asignacion, avisos } = asignarFocos({ dias: semana(['lun', 'mie', 'vie'], 'sab') })
-    expect(asignacion.map(a => a.foco).sort()).toEqual(['A', 'B', 'C'])
+    expect(asignacion.map(a => base(a.foco)).sort()).toEqual(['A', 'B', 'C'])
     expect(avisos).toEqual([])
   })
   it('4 días con running largo el sábado: el viernes (antes del largo) va liviano', () => {
     const { asignacion } = asignarFocos({ dias: semana(['lun', 'mar', 'jue', 'vie'], 'sab') })
     expect(asignacion.find(a => a.fecha === fecha('vie')).foco).toBe('D')
-    expect(asignacion.map(a => a.foco).sort()).toEqual(['A', 'B', 'C', 'D'])
+    expect(asignacion.map(a => base(a.foco)).sort()).toEqual(['A', 'B', 'C', 'D'])
   })
   it('principal A y B: los dos días de cadera (A y C) usan principales distintos', () => {
     const { asignacion } = asignarFocos({ dias: semana(['lun', 'mie', 'vie']) })
-    const cadera = asignacion.filter(a => a.foco === 'A' || a.foco === 'C').map(a => a.principal)
+    const cadera = asignacion.filter(a => ['A', 'C'].includes(base(a.foco))).map(a => a.principal)
     expect(cadera.sort()).toEqual(['A', 'B'])
-    expect(asignacion.find(a => a.foco === 'B').principal).toBe('A')
-    expect(asignacion.find(a => a.foco === 'B').nombre).toBe('Cuádriceps y Hombros')
+    expect(asignacion.find(a => base(a.foco) === 'B').principal).toBe('A')
+    expect(asignacion.find(a => base(a.foco) === 'B').nombre).toBe('Cuádriceps y Hombros')
+  })
+  it('versiones sin espalda: mantienen abajo y arriba, sin espalda como principal', () => {
+    for (const k of Object.values(SIN_ESPALDA).flat()) {
+      const r = resumirSesion({ ids: composicionFoco(k) })
+      expect([r.abajo, r.arriba, r.musculos.Espalda], k).toEqual([true, true, undefined])
+      expect(r.piernasPesado, k).toEqual([FOCOS[k].patron])
+    }
+  })
+  it('3 días seguidos: el del medio va sin espalda; sin días pegados, los focos originales', () => {
+    expect(asignarFocos({ dias: semana(['mie', 'jue', 'vie']) }).asignacion.map(a => a.foco)).toEqual(['A', 'BN', 'C'])
+    const separados = asignarFocos({ dias: semana(['lun', 'mie', 'vie']) }).asignacion.map(a => a.foco)
+    expect([...separados].sort()).toEqual(['A', 'B', 'C'])
   })
   it('prioridades: suma la zona en otro día para que quede en 2 días no seguidos', () => {
     const { asignacion } = asignarFocos({ dias: semana(['mar', 'jue']), prioridades: ['brazos'] })

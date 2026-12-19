@@ -133,9 +133,37 @@ describe('auditor: cada regla dura', () => {
     const lunMar = (def) => auditar(def).duras.filter(x => x.codigo === 'H2' && x.dia === fecha('mar'))
     expect(lunMar({ ...BIEN, mar: ['abd_03', 'esp_06', 'gem_01'] })).toEqual([])
     // ...y el miércoles (remo, horizontal) después de un martes horizontal sí choca.
-    expect(auditar({ ...BIEN, mar: ['abd_03', 'esp_06', 'gem_01'] }).duras.filter(x => x.codigo === 'H2' && x.dia === fecha('mie'))).toHaveLength(1)
+    // y además son 3 días seguidos con espalda.
+    expect(auditar({ ...BIEN, mar: ['abd_03', 'esp_06', 'gem_01'] }).duras.filter(x => x.codigo === 'H2' && x.dia === fecha('mie')).map(x => x.detalle.split(' (')[0]))
+      .toEqual(['Espalda dos días seguidos sin alternar tracción horizontal y vertical', 'Espalda como principal 3 días seguidos'])
     // lun: jalón (vertical) → mar: dominadas (vertical): no.
     expect(lunMar({ ...BIEN, mar: ['abd_03', 'esp_01'] })).toHaveLength(1)
+  })
+  it('H2: espalda 3 días seguidos es dura aunque alterne; S6: 2 días seguidos advierte', () => {
+    const dia = (espalda, resto) => [espalda, ...resto]
+    const tres = { lun: dia('esp_03', ['glut_01', 'pec_01']), mar: dia('esp_06', ['cua_03', 'hom_01']), mie: dia('esp_01', ['isq_06', 'bic_02']) }
+    const r = auditar(tres, [])
+    expect(r.duras.filter(x => x.codigo === 'H2')).toMatchObject([{ dia: fecha('mie'), dias: ['lun', 'mar', 'mie'].map(fecha), ejercicios: ['esp_03', 'esp_06', 'esp_01'] }])
+    const dos = auditar({ ...tres, mie: null }, [])
+    expect(dos.duras.filter(x => x.codigo === 'H2')).toEqual([])
+    expect(dos.blandas.filter(x => x.codigo === 'S6')).toMatchObject([{ gravedad: 'blanda', dias: [fecha('lun'), fecha('mar')] }])
+    // Un día en el medio sin espalda corta la racha.
+    expect(auditar({ ...tres, mar: ['cua_03', 'hom_01'] }, []).blandas.filter(x => x.codigo === 'S6')).toEqual([])
+    // El sábado y el domingo anteriores también cuentan.
+    const diaAnterior = { fecha: addDays(LUNES, -1), sesiones: [hecho([['esp_06', 3]])], anterior: { fecha: addDays(LUNES, -2), sesiones: [hecho([['esp_01', 3]])] } }
+    expect(auditarSemana({ dias: semana({ lun: ['glut_01', 'esp_03'] }), diaAnterior }).duras.filter(x => x.codigo === 'H2')).toHaveLength(1)
+  })
+  it('H6: tracción en la mitad de los días, hacia arriba; el empuje de más ya entrenado no bloquea', () => {
+    const sin = ['glut_07', 'bic_02']
+    const h6 = (def) => auditar(def, []).duras.filter(x => x.codigo === 'H6')
+    expect(h6({ lun: ['glut_01', 'esp_03'], mie: ['cua_03', 'esp_04'], vie: sin, dom: ['cua_08', 'tri_02'] })).toEqual([])
+    expect(h6({ lun: ['glut_01', 'esp_03'], mie: sin, vie: ['cua_08', 'tri_02'] })).toMatchObject([{ detalle: 'Tracción en 1 de 3 días de gimnasio (mínimo 2)' }])
+    const empuje = { hechas: [hecho([['pec_01', 3], ['pec_03', 3], ['esp_04', 3]])] }
+    const r = auditar({ lun: empuje, mie: ['cua_03', 'hom_01', 'esp_03'] }, [])
+    expect(r.duras.filter(x => x.codigo === 'H6')).toEqual([])
+    expect(r.blandas.find(x => x.codigo === 'H6')).toBeTruthy()
+    // Si lo planificado suma más empuje, sí.
+    expect(h6({ lun: empuje, mie: ['cua_03', 'hom_01'] })).not.toEqual([])
   })
   it('H3: sesión planificada sin abajo o sin arriba (salvo soloArriba)', () => {
     const r = auditar({ ...BIEN, vie: ['glut_07', 'cua_08', 'isq_04', 'gem_03', 'adu_02'] })
@@ -255,7 +283,7 @@ describe('formato de las violaciones', () => {
     expect(de('H8')).toMatchObject({ dia: mar, dias: [lun, mar], ejercicios: ['glut_01'] })
     expect(de('S1')).toMatchObject({ dia: vie, dias: [vie, sab], ejercicios: ['cua_03'] })
     expect(de('H5')).toMatchObject({ dia: null, dias: [], ejercicios: [] })
-    expect(de('H6', 'sin tracción').dias).toEqual([mar, fecha('jue'), vie])
+    expect(de('H6', 'días de gimnasio').dias).toEqual([mar, fecha('jue'), vie])
   })
   it('una prioridad limitada informa H5 como blanda', () => {
     const dias = semana({ lun: ['glut_01', 'esp_04'], jue: ['cua_03', 'esp_03'] })

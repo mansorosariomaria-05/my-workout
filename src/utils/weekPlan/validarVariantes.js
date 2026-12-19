@@ -36,7 +36,7 @@ export function validarVariantes({ dias, hechos, diaAnterior, prioridades = [], 
   // locales consumados y las fechas ya entrenadas sin tracción son irreversibles.
   const historicas = new Set(auditar([]).filter(x =>
     (x.dia && ['H1', 'H2', 'H7'].includes(x.codigo)) ||
-    (x.codigo === 'H6' && x.detalle.startsWith('Días de gimnasio sin tracción:'))
+    (x.codigo === 'H6' && x.detalle.startsWith('Tracción en '))
   ).map(clave))
   const vistas = new Set()
   const valida = lista => {
@@ -46,7 +46,8 @@ export function validarVariantes({ dias, hechos, diaAnterior, prioridades = [], 
     return auditar(lista).every(x => historicas.has(clave(x)))
   }
 
-  // H1, H2, H3 y H7 son locales a un día o a dos vecinos.
+  // H1, H2, H3 y H7 son locales a un día o a dos vecinos. La racha de espalda (H2) se mira abajo, con la variante de cada
+  // día que lleva espalda.
   const base = grupos.map(g => g[0])
   for (const [i, grupo] of grupos.entries()) {
     for (const a of grupo) {
@@ -66,6 +67,7 @@ export function validarVariantes({ dias, hechos, diaAnterior, prioridades = [], 
     ...prioridades.map(z => r => Number(zonaEn(z, r))),
     r => r.traccion - r.empuje,
     r => Number(r.traccion > 0),
+    r => -Number(!!r.musculos.Espalda),
   ]
   return indicadores.every(puntuar => valida(grupos.map(g =>
     g.reduce((a, b) => puntuar(resumen.get(a)) <= puntuar(resumen.get(b)) ? a : b))))

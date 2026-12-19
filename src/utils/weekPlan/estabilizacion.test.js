@@ -113,18 +113,19 @@ it('jueves 17 a sábado 19: diferencia entre semana guardada y regeneración exp
     const sesiones = new Map(semana.dias.filter(d => d.fecha > inicio && semana.rutinas[d.dia]).map(d => [d.fecha, semana.rutinas[d.dia]]))
     return auditarSemana({ dias: semanaParaAuditarReal({ dias: semana.dias, hechos: workouts, sesiones }) }).duras
   }
-  expect(evaluar(guardada).map(x => x.codigo)).toEqual(expect.arrayContaining(['H2', 'H4']))
+  expect(evaluar(guardada).map(x => x.codigo)).toEqual(expect.arrayContaining(['H2']))
   const { semana } = rehacerDesdeHoy(ctx)
   expect(semana.dias.slice(0, 3).every(d => d.antesDelPlan)).toBe(true)
   expect(semana.rutinas.jue).toEqual(guardada.rutinas.jue)
-  expect(semana.rutinas.vie.nombre).toBe('Espalda y Pecho')
+  expect(semana.rutinas.vie.nombre).toBe('Cuádriceps y Pecho') // sin espalda: el jueves y el sábado la llevan
   const { ids } = semana.rutinas.vie
   expect(ids).toHaveLength(6)
-  expect(resumirSesion([semana.rutinas.vie]).tiposEspalda).toEqual(['traccion_vertical'])
+  expect(resumirSesion([semana.rutinas.vie]).tiposEspalda).toEqual([])
+  expect(resumirSesion([semana.rutinas.sab]).musculos.Espalda).toBe(3)
   expect(evaluar(semana)).toEqual([])
   const previas = ['2026-12-11', '2026-12-08'].map(d => sesion(d, 'esp_01 pec_02'))
   const subir = rpe => listosParaSubir({ ids, workouts: [{ ...jueves, rpe }, ...previas], today: viernes })
-  expect(Object.keys(subir(6))).toHaveLength(2)
+  expect(Object.keys(subir(6))).toEqual(['pec_02']) // las dominadas ya no van el viernes
   expect(subir(9)).toEqual({})
   expect({ guardada, workouts }).toEqual(copia)
 })
@@ -163,7 +164,9 @@ describe('cierre de fase 1', () => {
     expect(validarVariantes(p, [[opcion(['glut_02', 'esp_01'])]])).toBe(false)
     expect(validarVariantes(p, [[opcion(['glut_02', 'esp_01', 'pec_02'])]])).toBe(true)
     const conDeficit = { ...ctx, hechos: [previas[0]] }
-    expect(validarVariantes(conDeficit, [[opcion(['glut_02', 'bic_01'])]])).toBe(false)
+    // El empuje de más ya entrenado no bloquea si lo que falta no lo aumenta; si lo aumenta, sí.
+    expect(validarVariantes(conDeficit, [[opcion(['glut_02', 'bic_01'])]])).toBe(true)
+    expect(validarVariantes(conDeficit, [[opcion(['glut_02', 'tri_01'])]])).toBe(false)
     expect(validarVariantes(conDeficit, [[opcion(['glut_02', 'esp_01'])]])).toBe(true)
   })
 

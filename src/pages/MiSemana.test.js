@@ -6,8 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 vi.mock('../services/db', () => ({ getPlan: vi.fn(), getNeverList: vi.fn(), savePlanAnswers: vi.fn(), savePlanSemanas: vi.fn() }))
 vi.mock('../context/AuthContext', () => ({ useAuthContext: () => ({ user: { uid: 'u1' } }) }))
 
-const { SemanaLista, textoTipo, AvisoSemana } = await import('./MiSemana.jsx')
-const { armarSemanaPlan, diasDeLaSemana, idsDeSesion, etiquetaFoco } = await import('../utils/weekPlan/semanasPlan.js')
+const { SemanaLista, textoTipo, AvisoSemana, ActualizarRutinas } = await import('./MiSemana.jsx')
+const { armarSemanaPlan, diasDeLaSemana, idsDeSesion, etiquetaFoco, hayPendientes, rehacerDesdeHoy } = await import('../utils/weekPlan/semanasPlan.js')
 const { TERMINOS_PROHIBIDOS } = await import('../utils/correr/textos.js')
 const { exercises } = await import('../data/exercises.js')
 
@@ -110,4 +110,32 @@ it('Mi semana indica la adaptación y oculta el inicio de una rutina en revisió
   const html = lista({ dias, abierto: 'lun' })
   expect(html).toContain('Revisar rutina')
   expect(html).not.toContain('Empezar')
+})
+
+describe('Actualizar rutinas pendientes', () => {
+  const dias = (w) => diasDeLaSemana(semana, LUNES, w)
+  it('disponible si queda gimnasio sin entrenar desde hoy; hoy cuenta mientras no haya fuerza registrada', () => {
+    const [mie, vie] = ['2026-12-16', '2026-12-18']
+    expect(hayPendientes(dias([]), mie, [])).toBe(true)
+    expect(hayPendientes(dias([]), vie, [])).toBe(true)
+    expect(hayPendientes(dias([]), vie, [{ type: 'cardio', date: vie }])).toBe(true)
+    const conFuerza = [{ type: 'fuerza', date: vie }]
+    expect(hayPendientes(dias(conFuerza), vie, conFuerza)).toBe(false)
+    expect(hayPendientes(dias([]), '2026-12-19', [])).toBe(false)
+  })
+  it('el botón se ve sin incompatibilidades; no se ve si no hay nada pendiente', () => {
+    const ver = (props) => renderToStaticMarkup(h(ActualizarRutinas, { onActualizar: () => {}, ...props }))
+    expect(ver({ disponible: true })).toContain('Actualizar rutinas pendientes')
+    expect(ver({ disponible: true })).not.toContain('incompatibles')
+    expect(ver({ incompatible: true })).toContain('incompatibles')
+    expect(ver({ disponible: true, listo: true })).toContain('al día')
+    expect(ver({})).toBe('')
+  })
+  it('hoy con una caminata registrada se rehace; los días entrenados no se tocan', () => {
+    const viejo = { ...semana, rutinas: { ...semana.rutinas, mie: { ...semana.rutinas.mie, nombre: 'Vieja' }, lun: { ...semana.rutinas.lun, nombre: 'Hecha' } } }
+    const w = [{ type: 'fuerza', date: LUNES, exercises: [] }, { type: 'cardio', date: '2026-12-16' }]
+    const r = rehacerDesdeHoy({ guardada: viejo, conservarEdiciones: true, respuestas: RESPUESTAS, lunes: LUNES, hoy: '2026-12-16', workouts: w }).semana
+    expect(r.rutinas.mie.nombre).not.toBe('Vieja')
+    expect(r.rutinas.lun.nombre).toBe('Hecha')
+  })
 })

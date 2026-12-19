@@ -8,7 +8,7 @@ import { armarSemana } from './semana.js'
 import { DIAS_SEMANA } from './propuesta.js'
 import { listosParaSubir } from '../listosParaSubir.js'
 import { addDays } from '../weeks.js'
-import { conflictosPar, conResumen } from './auditor.js'
+import { conflictosPar, ESPALDA_MAX_SEGUIDOS, conResumen } from './auditor.js'
 import {
   semanaGuardada, semanasValidas, diasDeLaSemana, tipoLabel, idsDeSesion, seriesDeRutina, inicioDelPlan, esPlanificado, lunesDelInicio,
 } from './semanasPlan.js'
@@ -71,6 +71,14 @@ export function extraRespetaDescanso(rutina, hoy, dias, workouts) {
   }
   const [ayer, manana] = [vecino(-1), vecino(1)]
   if (extra.resumen.piernasPesado.length && [ayer, manana].some(x => x.tipo === 'running_largo')) return false
+  // Con el extra, la espalda no puede quedar como principal 3 días seguidos (H2).
+  const conEspalda = (dia) => !!dia.resumen.musculos.Espalda
+  if (conEspalda(extra)) {
+    let racha = 1
+    for (let n = -1; conEspalda(vecino(n).dia); n--) racha++
+    for (let n = 1; conEspalda(vecino(n).dia); n++) racha++
+    if (racha > ESPALDA_MAX_SEGUIDOS) return false
+  }
   return !conflictosPar(ayer.dia, extra).length && !conflictosPar(extra, manana.dia).length
 }
 

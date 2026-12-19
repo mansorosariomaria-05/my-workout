@@ -33,12 +33,22 @@ describe('prioridad de pecho o abdomen', () => {
       }
     }
   })
-  for (const prioridades of [['pecho'], ['abdomen'], ['pecho', 'abdomen'], ['gluteos', 'pecho'], ['piernas', 'abdomen'], ['pecho', 'hombros']]) {
+  for (const prioridades of [['pecho'], ['abdomen'], ['pecho', 'abdomen'], ['gluteos', 'pecho'], ['piernas', 'abdomen']]) {
     it(`ninguna de las 119 semanas queda sin plan ni pierde días: ${prioridades.join(' + ')}`, () => {
       const mal = SEMANAS.map(gym => [gym.join(' '), problemas(gym, { prioridades })]).filter(([, p]) => p.length)
       expect(mal).toEqual([])
     })
   }
+  it('pecho + hombros: con 3 días seguidos, una de las dos no puede ir en 2 días separados (H2); se avisa y no se pierden días', () => {
+    const mal = SEMANAS.map(gym => [gym.join(' '), problemas(gym, { prioridades: ['pecho', 'hombros'] })]).filter(([, p]) => p.length)
+    expect(mal.map(([g]) => g)).toEqual(['lun mar mie', 'mar mie jue', 'mie jue vie', 'jue vie sab', 'vie sab dom'])
+    for (const [g] of mal) {
+      const { semana } = armar(g.split(' '), { prioridades: ['pecho', 'hombros'] })
+      expect(Object.keys(semana.rutinas)).toHaveLength(3)
+      expect(semana.prioridadesLimitadas).toHaveLength(1)
+      expect(semana.aviso).toContain('para respetar la recuperación')
+    }
+  })
   it('sesiones cortas, con running largo: tampoco (30 y 45 minutos)', () => {
     const mal = []
     for (const minutos of [30, 45]) for (const prioridades of [['pecho'], ['abdomen'], ['piernas', 'pecho'], ['brazos', 'abdomen']]) {

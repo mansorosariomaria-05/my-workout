@@ -203,11 +203,13 @@ describe('criterio de aceptación', () => {
           semanas++
           const id = `${gym.join(',')} ${minutos}′ running:${running} evitar:${evitarEspalda}`
           expect(r.auditoria.duras, id).toEqual([])
+          const total = (tipo) => r.sesiones.reduce((a, s) => a + series(s, tipo), 0)
+          expect(total('traccion'), id).toBeGreaterThanOrEqual(total('empuje'))
           const todos = r.sesiones.flatMap(s => s.ids)
           expect(new Set(todos).size, id).toBe(todos.length)
           for (const s of r.sesiones) {
             for (const [a, b] of s.pares) expect(parPlanOk(ex(a), ex(b)), `${id} ${a}+${b}`).toBe(true)
-            if (series(s, 'empuje') > 0) expect(series(s, 'traccion'), `${id} ${s.foco}`).toBeGreaterThanOrEqual(series(s, 'empuje'))
+            if (series(s, 'empuje') > 0 && !['AN', 'BN', 'BP'].includes(s.foco)) expect(series(s, 'traccion'), `${id} ${s.foco}`).toBeGreaterThanOrEqual(series(s, 'empuje'))
             expect(s.ids.length, `${id} ${s.foco}`).toBeLessThanOrEqual(cantidadFoco(minutos) + 1)
             if (evitarEspalda) expect(s.ids.filter(x => ex(x).cargaLumbar), id).toEqual([])
           }

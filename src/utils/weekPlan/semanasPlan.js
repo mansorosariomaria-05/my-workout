@@ -165,6 +165,24 @@ const rutinaGuardable = (s, maq, prioridades, minutosSolicitados, minutosGenerad
 // ¿Hay algún entrenamiento registrado esa fecha?
 const hayEntrenamiento = (workouts, fecha) => (workouts ?? []).some(w => w.date === fecha)
 
+// El domingo anterior para las reglas de días seguidos, con el sábado (anterior) para la racha de espalda. null si no se
+// entrenó fuerza o fue antes del plan.
+function diaPrevio(domingo, workouts, inicio) {
+  const dia = (fecha) => {
+    const sesiones = antesDelInicio(fecha, inicio) ? [] : (workouts ?? []).filter(w => w.type === 'fuerza' && w.date === fecha)
+    return sesiones.length ? { fecha, sesiones } : null
+  }
+  const dom = dia(domingo)
+  return dom && { ...dom, anterior: dia(addDays(domingo, -1)) }
+}
+
+const hayFuerza = (workouts, fecha) => (workouts ?? []).some(w => w.type === 'fuerza' && w.date === fecha)
+
+// ¿Se puede usar "Actualizar rutinas pendientes"? Si queda algún día de gimnasio sin entrenar, desde hoy inclusive
+// mientras hoy no haya fuerza registrada. dias: los de diasDeLaSemana.
+export const hayPendientes = (dias, hoy, workouts = []) => dias.some(d => !d.antesDelPlan && !d.hecho && d.fecha >= hoy &&
+  (d.tipo === 'gimnasio' || d.descansoSugerido) && !(d.fecha === hoy && hayFuerza(workouts, hoy)))
+
 // Línea simple de Mi semana cuando asignarFocos sugirió descanso o cambió un foco por uno más liviano.
 export function avisoSemana({ descansos = 0, reemplazo = false, sesiones = 0 }) {
   if (descansos > 0) return `Esta semana: ${sesiones} ${sesiones === 1 ? 'sesión' : 'sesiones'} para que tus piernas descansen`
@@ -205,8 +223,10 @@ export function construirSemana({
   const r = normalizeRespuestas(respuestas)
   const fechas = DIAS_SEMANA.map((_, i) => addDays(lunes, i))
   const hechoGym = (i) => diaHecho('gimnasio', fechas[i], workouts, { lunes, dia: DIAS_SEMANA[i] })
+  // Hoy, un día de gimnasio con otra cosa registrada (una caminata, una clase) todavía se puede rehacer: falta la fuerza.
+  const gimnasioDeHoy = (dia, i) => fechas[i] === hoy && tipoDelDia(guardada, dia) === 'gimnasio' && !hayFuerza(workouts, fechas[i])
   const queda = DIAS_SEMANA.map((dia, i) => !!guardada && (
-    (hoy && fechas[i] < hoy) || hayEntrenamiento(workouts, fechas[i]) || (tipoDelDia(guardada, dia) === 'gimnasio' && hechoGym(i))
+    (hoy && fechas[i] < hoy) || (hayEntrenamiento(workouts, fechas[i]) && !gimnasioDeHoy(dia, i)) || (tipoDelDia(guardada, dia) === 'gimnasio' && hechoGym(i))
   ))
   const edic = Object.fromEntries(Object.entries(ediciones ?? {}).filter(([dia]) => !queda[DIAS_SEMANA.indexOf(dia)]))
   const tipoEf = DIAS_SEMANA.map((dia, i) => (s.dias[i].antesDelPlan ? null : queda[i] ? tipoDelDia(guardada, dia) : (edic[dia] ?? s.dias[i].tipo)))
@@ -216,7 +236,7 @@ export function construirSemana({
   const fuerzaEn = (fecha) => (workouts ?? []).filter(w => w.type === 'fuerza' && w.date === fecha)
   const hechos = fechas.filter(f => !antesDelInicio(f, inicio)).flatMap(f => (fuerzaEn(f).length ? [{ fecha: f, sesiones: fuerzaEn(f) }] : []))
   const domingo = addDays(lunes, -1)
-  const diaAnterior = fuerzaEn(domingo).length && !antesDelInicio(domingo, inicio) ? { fecha: domingo, sesiones: fuerzaEn(domingo) } : null
+  const diaAnterior = diaPrevio(domingo, workouts, inicio)
   const diasFocos = fechas.map((fecha, i) => ({
     fecha, tipo: tipoEf[i] ?? 'descanso',
     pendiente: !queda[i] && (!desde || fecha >= desde) && !(tipoEf[i] === 'gimnasio' && hechoGym(i)),
@@ -394,7 +414,7 @@ export function rangoSemana(lunes) {
 
 // Qué trabajan las piernas en la sesión (tarjeta del día): Cadera, Rodilla, Liviano o Solo tren superior. Rutinas
 // viejas guardadas (con plantilla): cadera_traccion → Cadera, rodilla_empuje → Rodilla, las suaves → Liviano.
-const ETIQUETA_FOCO = { A: 'Cadera', C: 'Cadera', FA: 'Cadera', FAP: 'Cadera', B: 'Rodilla', FB: 'Rodilla', D: 'Liviano', S1: 'Solo tren superior', S2: 'Solo tren superior' }
+const ETIQUETA_FOCO = { A: 'Cadera', C: 'Cadera', FA: 'Cadera', FAP: 'Cadera', AN: 'Cadera', CN: 'Cadera', B: 'Rodilla', BN: 'Rodilla', BP: 'Rodilla', BL: 'Rodilla', FB: 'Rodilla', D: 'Liviano', S1: 'Solo tren superior', S2: 'Solo tren superior' }
 const ETIQUETA_PLANTILLA_VIEJA = { cadera_traccion: 'Cadera', rodilla_empuje: 'Rodilla' }
 export function etiquetaFoco(rutina) {
   if (!rutina) return null
@@ -413,12 +433,11 @@ export function revisarSemanaActual({ plan, lunes, hoy, workouts = [], neverIds 
   const r = normalizeRespuestas(plan.respuestas)
   const fuerza = workouts.filter(w => w.type === 'fuerza' && !antesDelInicio(w.date, inicio))
   const domingo = addDays(lunes, -1)
-  const previas = fuerza.filter(w => w.date === domingo)
   const contexto = {
     dias, neverIds, evitarEspalda: !!r.evitar?.espalda, prioridades: r.prioridades ?? [],
     limitadas: semana.prioridadesLimitadas ?? [],
     hechos: fuerza.filter(w => w.date >= lunes && w.date <= addDays(lunes, 6)),
-    diaAnterior: previas.length ? { fecha: domingo, sesiones: previas } : null,
+    diaAnterior: diaPrevio(domingo, workouts, inicio),
   }
   const opciones = ({ fecha, rutina }) => {
     if (!rutina || !focoValido(rutina.foco) || !Array.isArray(rutina.ids) ||

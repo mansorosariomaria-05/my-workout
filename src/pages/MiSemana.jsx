@@ -11,7 +11,7 @@ import { exercises } from '../data/exercises'
 import { listosParaSubir } from '../utils/listosParaSubir'
 import { formatKg } from '../utils/format'
 import {
-  textoAdaptacion, semanaGuardada, diasDeLaSemana, TIPOS_DIA, tipoLabel, etiquetaFoco, idsDeSesion, seriesDeRutina, rangoSemana, inicioDelPlan,
+  textoAdaptacion, semanaGuardada, diasDeLaSemana, TIPOS_DIA, tipoLabel, etiquetaFoco, idsDeSesion, seriesDeRutina, rangoSemana, inicioDelPlan, hayPendientes,
 } from '../utils/weekPlan/semanasPlan'
 
 const nombreEjercicio = (id) => exercises.find(e => e.id === id)?.name ?? id
@@ -26,6 +26,21 @@ export const textoTipo = (d) => (d.antesDelPlan ? 'Antes de empezar tu plan'
 export function AvisoSemana({ aviso }) {
   if (!aviso) return null
   return <p className="text-app-muted text-xs mb-3 rounded-lg border border-white/10 px-3 py-2 break-words" data-aviso-semana>{aviso}</p>
+}
+
+// "Actualizar rutinas pendientes": rehace los días de gimnasio que faltan con las reglas actuales. Los entrenados no
+// cambian. incompatible: alguna rutina pendiente ya no cumple las reglas.
+export function ActualizarRutinas({ incompatible, disponible, listo, ocupado, onActualizar }) {
+  if (!incompatible && !disponible) return null
+  return (
+    <div className="text-sm mb-3" data-actualizar-rutinas>
+      {incompatible && <p>Hay rutinas pendientes incompatibles con el plan actual.</p>}
+      <button type="button" disabled={ocupado} onClick={onActualizar} className="text-app-purple-light underline">
+        Actualizar rutinas pendientes
+      </button>
+      {listo && !incompatible && <p role="status" className="text-app-muted text-xs mt-1">Listo: las rutinas pendientes están al día.</p>}
+    </div>
+  )
 }
 
 // Lista de los 7 días (sin hooks: la renderizan los tests). onEmpezar(dia, corta), onCambiar(dia, tipo).
@@ -117,6 +132,7 @@ export default function MiSemana() {
   const [cambiando, setCambiando] = useState(null)
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState(null)
+  const [listo, setListo] = useState(false)
 
   if (!plan && !loaded) return <div className="p-6 text-app-muted text-sm animate-pulse-slow">Cargando…</div>
   if (!hasSavedAnswers(plan)) return <Navigate to="/plan/cuestionario" replace state={{ from: '/' }} />
@@ -126,11 +142,13 @@ export default function MiSemana() {
   const subir = listosParaSubir({ ids: dias.flatMap(d => (d.tipo === 'gimnasio' && d.rutina ? idsDeSesion(d.rutina) : [])), workouts, today: todayStr(), profile })
 
   const empezar = (dia, corta) => navigate('/registro', { state: { type: 'fuerza', plan: { lunes, dia, corta } } })
+  const puedeActualizar = !!neverIds && hayPendientes(dias, todayStr(), workouts)
   const actualizar = async () => {
-    if (verificando || guardando || !semana?.requiereActualizacion) return
-    setGuardando(true); setError(null)
+    if (verificando || guardando || !(semana?.requiereActualizacion || puedeActualizar)) return
+    setGuardando(true); setError(null); setListo(false)
     try {
       await rehacerSemana({ uid: user.uid, plan: original, lunes, hoy: todayStr(), neverIds, workouts, conservarEdiciones: true })
+      setListo(true)
     } catch {
       setError('No pudimos actualizar las rutinas. Volvé a intentar.')
     } finally { setGuardando(false) }
@@ -155,14 +173,9 @@ export default function MiSemana() {
         <p className="text-app-muted text-sm animate-pulse-slow">Armando tu semana…</p>
       ) : (
         <>
-        {semana.requiereActualizacion ? (
-          <div className="text-sm mb-3">
-            <p>Hay rutinas pendientes incompatibles con el plan actual.</p>
-            <button type="button" disabled={guardando || verificando} onClick={actualizar} className="text-app-purple-light underline">
-              Actualizar rutinas pendientes
-            </button>
-          </div>
-        ) : <AvisoSemana aviso={semana.aviso} />}
+        {!semana.requiereActualizacion && <AvisoSemana aviso={semana.aviso} />}
+        <ActualizarRutinas incompatible={semana.requiereActualizacion} disponible={puedeActualizar} listo={listo}
+          ocupado={guardando || verificando} onActualizar={actualizar} />
         <SemanaLista dias={dias} hoy={todayStr()} abierto={abierto} onAbrir={(d) => { setAbierto(d); setCambiando(null) }}
           cambiando={cambiando} onCambiando={setCambiando} onEmpezar={empezar} onCambiar={cambiar} guardando={guardando} subir={subir} />
         </>

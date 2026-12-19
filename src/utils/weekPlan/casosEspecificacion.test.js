@@ -8,7 +8,7 @@ import { semanaParaAuditarReal } from './ejerciciosFoco.js'
 import { ejercicio } from './musculos.js'
 import { addDays } from '../weeks.js'
 import { CARGA_LUMBAR_IDS } from '../routineGenerator.js'
-import { respuestas, medir, armarEscenario, ESCENARIOS, LUNES } from '../../../scripts/simular-semanas.mjs'
+import { respuestas, medir, simular, resumenBarrido, armarEscenario, ESCENARIOS, LUNES } from '../../../scripts/simular-semanas.mjs'
 
 const OBJETIVOS_REPARTO = Object.keys(REPARTO)
 const DIAS = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom']
@@ -79,13 +79,19 @@ describe('7 días: el extra es liviano', () => {
       }
     }
   })
-  it('el jueves se entrenó y el sábado es el largo: no ofrece gimnasio, solo Running suave', () => {
+  it('el jueves se entrenó y el sábado es el largo: solo ofrece una sesión sin choques ni piernas pesadas', () => {
     const { semana: tipos, caminata } = propuestaSemana('fuerza', 7)
     const resp = { version: 2, objetivo: 'fuerza', dias: 7, semana: tipos, clases: {}, caminata, minutos: 60, evitar: { espalda: false }, prioridades: [] }
     const { semana } = armarSemanaPlan({ respuestas: resp, lunes: LUNES })
     const workouts = ['lun', 'mar', 'mie', 'jue'].map(d => hecho(d, semana.rutinas[d].ids))
     const e = estadoHoy({ plan: { respuestas: resp, semanas: { [LUNES]: semana } }, lunes: LUNES, hoy: fecha('vie'), workouts })
-    expect(e).toMatchObject({ estado: 'extra', gimnasioCorto: null })
+    expect(e.estado).toBe('extra')
+    if (!e.gimnasioCorto) return
+    const r = semana.rutinas[e.gimnasioCorto.state.plan.dia]
+    const dia = (f, rutina, ids) => conResumen({ fecha: f, sesiones: [{ ids, series: rutina.series }] })
+    const hoy = dia(fecha('vie'), r, idsDeSesion(r, { corta: true }))
+    expect(hoy.resumen.piernasPesado).toEqual([])
+    expect(conflictosPar(dia(fecha('jue'), semana.rutinas.jue, semana.rutinas.jue.ids), hoy)).toEqual([])
   })
   it('sin vecinos que choquen, ofrece la versión corta', () => {
     const resp = respuestas(['lun', 'mie'])
@@ -144,5 +150,33 @@ describe('evitar peso en la espalda en el plan', () => {
     const armar = (evitarEspalda) => ids(armarSemanaPlan({ respuestas: respuestas(gym, { minutos: 90, evitarEspalda }), lunes: LUNES }).semana)
     expect(armar(false).some(id => CARGA_LUMBAR_IDS.includes(id))).toBe(true)
     expect(armar(true).some(id => CARGA_LUMBAR_IDS.includes(id))).toBe(false)
+  })
+})
+
+describe('espalda en días seguidos (Fase 3, etapa 5)', () => {
+  const foto = simular()
+  it('E1: espalda el jueves y el sábado, no el viernes, sin perder días', () => {
+    const m = foto.escenarios.E1
+    expect(m.focos).toEqual({ jue: 'hecho', vie: 'BP', sab: 'C' })
+    expect([m.perdidos, m.sinPlan, m.espalda.racha, m.duras]).toEqual([0, 0, 1, []])
+  })
+  it('E6: pecho en 2 días no seguidos y todos los mayores', () => {
+    expect(foto.escenarios.E6).toMatchObject({ h5: { pecho: true }, h4: [], perdidos: 0, duras: [] })
+  })
+  it('119 semanas: ninguna con espalda 3 días seguidos, ni días perdidos, ni duras; 2 seguidos solo si no hay otra', () => {
+    const max = { 'sin prioridades': 11, pecho: 6, abdomen: 11 }
+    for (const [k, b] of Object.entries(foto.barridos)) {
+      const r = resumenBarrido(b)
+      expect(r, k).toMatchObject({ 'días perdidos': 0, 'semanas sin plan': 0, 'espalda 3+ días seguidos': 0, 'con duras': 0, 'H4 incompleto': 0, 'H5 incompleto': 0 })
+      expect(r['espalda 2+ días seguidos'], k).toBe(max[k])
+    }
+  })
+  it('rehacer a mitad de semana con empuje de más ya entrenado no quita días', () => {
+    const resp = respuestas(['lun', 'mie', 'vie'])
+    const { semana, bloque } = armarSemanaPlan({ respuestas: resp, lunes: LUNES, hoy: LUNES })
+    const lunes = hecho('lun', [...semana.rutinas.lun.ids, 'pec_03'])
+    const r = rehacerDesdeHoy({ guardada: semana, bloque, respuestas: resp, lunes: LUNES, hoy: fecha('mie'), workouts: [lunes] }).semana
+    expect(Object.keys(r.rutinas)).toEqual(['lun', 'mie', 'vie'])
+    expect(r.rutinas.lun).toEqual(semana.rutinas.lun)
   })
 })

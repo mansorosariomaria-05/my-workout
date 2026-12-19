@@ -11,7 +11,6 @@ import {
   problemasAlternativa, regionesDePrincipales, sePuedeHacerCon,
 } from '../utils/exerciseModel.js'
 import { PATTERN_REGION } from '../utils/routineGenerator.js'
-import { ABAJO, ARRIBA } from '../utils/weekPlan/musculos.js'
 import { normalizeExerciseEntry, normalizeInProgress, normalizeRoutine } from '../utils/exerciseAliases.js'
 import { getExerciseUnit } from '../utils/exerciseUnit.js'
 import { resolveExerciseTipo } from '../utils/exerciseTipo.js'
@@ -174,12 +173,14 @@ describe('atributos para las fases siguientes', () => {
     } else if (m.region !== 'movilidad') expect(regionesDePrincipales(m)).toContain(m.region)
   })
 
-  it('region coincide con ABAJO y ARRIBA del motor en todos los que el motor clasifica', () => {
-    const delMotor = (e) => (ABAJO.includes(e.muscle) ? 'inferior' : ARRIBA.includes(e.muscle) ? 'superior' : null)
-    const clasificados = entrenables.filter(([, e]) => delMotor(e))
+  it('region coincide con la del músculo (tren inferior o superior) en todos los que lo tienen', () => {
+    const ABAJO = ['Glúteos', 'Isquios', 'Cuádriceps', 'Abductores', 'Aductores', 'Gemelos']
+    const ARRIBA = ['Espalda', 'Pecho', 'Hombros', 'Bíceps', 'Tríceps']
+    const delMusculo = (e) => (ABAJO.includes(e.muscle) ? 'inferior' : ARRIBA.includes(e.muscle) ? 'superior' : null)
+    const clasificados = entrenables.filter(([, e]) => delMusculo(e))
     expect(clasificados.length).toBeGreaterThan(70)
-    expect(clasificados.filter(([, e, m]) => m.region !== delMotor(e)).map(([id]) => id)).toEqual([])
-    const resto = entrenables.filter(([, e]) => !delMotor(e))
+    expect(clasificados.filter(([, e, m]) => m.region !== delMusculo(e)).map(([id]) => id)).toEqual([])
+    const resto = entrenables.filter(([, e]) => !delMusculo(e))
     expect(resto.filter(([, , m]) => m.region !== 'core').map(([id]) => id)).toEqual(['cor_05'])
   })
 

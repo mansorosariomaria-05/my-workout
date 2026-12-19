@@ -5,11 +5,7 @@ import {
 } from './progression.js'
 import { readEsfuerzo, sessionExtrasToSave } from './optionalFields.js'
 import { esfuerzoDe, getFatigueStatus } from './progressStats.js'
-import { listosParaSubir, textoSubirHoy } from './listosParaSubir.js'
 import { exercises } from '../data/exercises.js'
-import { getExerciseUnit } from './exerciseUnit.js'
-import { hasProgression } from './exerciseTipo.js'
-import { getEquipCategory } from './weights.js'
 
 const S = (...pairs) => ({ date: '2026-12-01', sets: pairs.map(([weight, reps]) => ({ weight, reps })) })
 const hip = (history, opciones, learned = [17, 20, 22.5, 23, 25]) =>
@@ -95,32 +91,5 @@ describe('series que bajan de peso (25·23·21)', () => {
     const sets = [{ weight: 25, reps: 10 }, { weight: 21, reps: 10 }, { weight: 23, reps: 10 }]
     const o = progressOptionsForSet({ sets, index: 2, advice: { pattern: 'mixed', workingStart: 0 }, level: 'A', equip: 'Barra/Mancuerna', learnedWeights: [21, 23, 25] })
     expect(o.weight.weight).toBeGreaterThan(23)
-  })
-})
-
-describe('listos para subir', () => {
-  const ejercicio = exercises.find(e => getExerciseUnit({ exerciseId: e.id, name: e.name }) === 'reps'
-    && hasProgression({ exerciseId: e.id, name: e.name }) && getEquipCategory(e.equip) !== 'bodyweight')
-  const ses = (date, extra = {}) => ({ type: 'fuerza', date, exercises: [{ exerciseId: ejercicio.id, sets: [1, 2, 3].map(() => ({ weight: 20, reps: 20 })) }], ...extra })
-  const HOY = '2026-12-14'
-
-  it('el ejercicio con + peso disponible aparece con el peso al que puede subir', () => {
-    const r = listosParaSubir({ ids: [ejercicio.id, 'no_existe'], workouts: [ses('2026-12-11'), ses('2026-12-08')], today: HOY })
-    expect(Object.keys(r)).toEqual([ejercicio.id])
-    expect(r[ejercicio.id]).toBeGreaterThan(20)
-  })
-  it('con una sola sesión, o con freno por esfuerzo 9-10 (también fatigue vieja), no aparece', () => {
-    expect(listosParaSubir({ ids: [ejercicio.id], workouts: [ses('2026-12-11')], today: HOY })).toEqual({})
-    expect(listosParaSubir({ ids: [ejercicio.id], workouts: [ses('2026-12-11', { rpe: 9 }), ses('2026-12-08')], today: HOY })).toEqual({})
-    expect(listosParaSubir({ ids: [ejercicio.id], workouts: [ses('2026-12-11', { fatigue: 10 }), ses('2026-12-08')], today: HOY })).toEqual({})
-    expect(Object.keys(listosParaSubir({ ids: [ejercicio.id], workouts: [ses('2026-12-11', { rpe: 8 }), ses('2026-12-08')], today: HOY }))).toHaveLength(1)
-  })
-  it('después de un parate largo (baja de pesos) no hay listos', () => {
-    expect(listosParaSubir({ ids: [ejercicio.id], workouts: [ses('2026-11-11'), ses('2026-11-08')], today: HOY })).toEqual({})
-  })
-  it('texto de la tarjeta Hoy', () => {
-    expect(textoSubirHoy(0)).toBeNull()
-    expect(textoSubirHoy(1)).toBe('Hoy podés subir peso en 1 ejercicio')
-    expect(textoSubirHoy(3)).toBe('Hoy podés subir peso en 3 ejercicios')
   })
 })

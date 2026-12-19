@@ -475,7 +475,7 @@ export function orderRoutine(picked) {
 // Opcionales (los usa la rutina de regreso, utils/returnRoutine.js; sin ellos nada cambia):
 // neverIds: exerciseIds a excluir. patternsByMuscle: { [músculo]: patrones permitidos }.
 // referenceDate: 'YYYY-MM-DD' desde la que se cuentan los 56 días del historyScore (por defecto hoy).
-// evitarEspalda: true si el plan tiene evitar.espalda (GeneradorTab y el generador de FuerzaFlow): saca los de CARGA_LUMBAR_IDS.
+// evitarEspalda: "Evitar peso en la espalda baja" (Configuración): saca los de CARGA_LUMBAR_IDS.
 //
 // blocks (opcional): ids de grupos de MUSCLE_BLOCKS ('piernas' | 'traccion' | 'empuje' | 'brazos'). Sin
 // `blocks` el comportamiento es exactamente el de siempre (lo usan dailySuggestion y returnRoutine). Con
@@ -583,7 +583,7 @@ function firstNonEmptyLevel(pool, levelOrder) {
 // currentExercises: exData.sets-shaped entries de la sesión en curso ({ exerciseId, muscle,
 // originalMuscle? }), tal como están en data.exercises.
 // excludeIds: ids ya mostrados en la ronda actual de "Otra", para no repetirlos.
-// evitarEspalda: true si el plan tiene evitar.espalda (saca los de CARGA_LUMBAR_IDS, igual que el generador).
+// evitarEspalda: "Evitar peso en la espalda baja" (saca los de CARGA_LUMBAR_IDS, igual que el generador).
 export function suggestNextExercise({ muscles, currentExercises, workouts, excludeIds = [], evitarEspalda = false }) {
   const current = currentExercises ?? []
 

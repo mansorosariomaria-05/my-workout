@@ -134,7 +134,7 @@ Reemplazos para el `alt` del catálogo cuando no existe o no es coherente. **El 
 - **`cor_03` Bird Dog figura como antiextensión** y trabaja sobre todo extensores y glúteo.
 - **`abi_02` Elevación de piernas colgado:** unos 3000 N de compresión lumbar medidos y ninguna marca de espalda.
 - **Zonas "Superior" e "Inferior" del abdomen:** la evidencia leída no respalda que se entrenen por separado.
-- **"Evitar peso en la espalda" no cambió ninguna de 96 semanas de prueba** (2 a 5 días, 45 a 90 minutos, 6 enfoques). Solo saca `cua_01` e `isq_01`, y el plan no los elige. Sí tiene efecto en el generador.
+- **"Evitar peso en la espalda" no cambió ninguna de 96 semanas de prueba del plan semanal** (eliminado el 18/12/2026; 2 a 5 días, 45 a 90 minutos, 6 enfoques). Solo saca `cua_01` e `isq_01`, y el plan no los elige. Sí tiene efecto en el generador.
 - **`isq_03` Sentadilla con puntas sobre disco** está en Glúteos y la evidencia no respalda al glúteo por encima del cuádriceps. Los dos figuran como principales.
 - **Niveles:** `hom_06` es C aunque es compuesto; `bic_01` es B aunque es de una sola articulación. Se conservan.
 - **Ejercicios propios:** si no se elige músculo, el formulario guarda "Glúteos" y nivel C. Ese dato puede ser un valor por defecto, no una elección.
@@ -182,7 +182,6 @@ Ya está decidido y no depende de la clasificación. No se hizo ahora porque cam
 ### Espalda (Fase 3)
 
 - **Marcas que faltan:** `glut_03` Kettlebell swing · `esp_02` Remo con barra · `cor_05` Paseo del granjero · `cor_06` Paseo de maleta · `abi_02` Elevación de piernas colgado. Los dos últimos y el paseo del granjero no tienen ninguna; el swing y el remo tienen `cargaEspaldaBaja`, pero no `cargaLumbar`.
-- **Rediseñar "Evitar peso en la espalda":** hoy no cambia el plan semanal.
 
 ## D. Campos nuevos
 
@@ -274,8 +273,8 @@ Están en `exerciseMetadata.js` y se leen con `clasificarEjercicio` (`utils/exer
 ## E. Compatibilidad con el motor
 
 - En la Fase 2 solo cambiaron 10 nombres en `exercises.js`. La Fase 3 corrigió el músculo en pantalla de `abd_02` (Aductores) y `adu_04` (Cuádriceps), y el `pattern` de `abd_02` (aducción) y `gem_06` (dorsiflexión). `secondary` sigue siendo texto.
-- Desde la Fase 3 el plan, el filtro "evitar peso en la espalda" y los nombres de las sesiones usan los metadatos. La progresión no.
-- Un test compara los 110 ejercicios y la progresión de cada uno con una referencia calculada con el código de la Fase 1 (commit 44abfe3). Las semanas se comparan con `scripts/simular-semanas.mjs`.
+- Desde la Fase 3, el filtro "evitar peso en la espalda" y los nombres de las sesiones usan los metadatos. La progresión no.
+- Un test compara los 110 ejercicios y la progresión de cada uno con una referencia calculada con el código de la Fase 1 (commit 44abfe3).
 - No se escribió nada en Firestore.
 
 ## F. Recomendaciones para la Fase 3

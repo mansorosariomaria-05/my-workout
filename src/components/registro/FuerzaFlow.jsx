@@ -3,10 +3,9 @@ import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS, coincideNombre, indic
 import { isTrainedMuscle, getExerciseTipo } from '../../utils/exerciseTipo'
 import { builtinRoutines } from '../../data/routines'
 import { getProgressionAdvice, esfuerzoUltimaFuerza, TEXTO_FRENO } from '../../utils/progression'
-import { armarGruposPlan, descansoPorDefecto, TEXTO_PAR } from '../../utils/superseries'
-import { normalizeRespuestas } from '../../utils/planAnswers'
-import { usePlan } from '../../hooks/usePlan'
-import { textoAdaptacion, semanaGuardada, idsDeSesion, aplicarMaquinas, aplicarCorta, seriesDeRutina } from '../../utils/weekPlan/semanasPlan'
+import { armarGrupos, descansoPorDefecto, TEXTO_PAR } from '../../utils/superseries'
+import { useExclusiones } from '../../hooks/useExclusiones'
+import { ERROR_EXCLUSIONES } from '../../utils/exclusiones'
 import { progressOptionsForSet, selectPreloadSets, addCommonSet } from '../../utils/progressSet'
 import {
   generateRoutineDetailed, routineNotices, suggestNextExercise, MUSCLE_BLOCKS, blockedMuscles, toggleGeneratorBlock,
@@ -417,7 +416,7 @@ function ExerciseCard({ ex, exData, onChange, onRemove, onSwapToAlt, onReplace, 
   )
 }
 
-export default function FuerzaFlow({ data, onChange, profile, workoutsHook, deloadHook, initialRoutineId, initialPlan = null, onTimerStart }) {
+export default function FuerzaFlow({ data, onChange, profile, workoutsHook, deloadHook, initialRoutineId, onTimerStart }) {
   const { user } = useAuthContext()
   const [mode, setMode]               = useState(data.mode ?? 'libre')
   const [selectedMuscles, setSelectedMuscles] = useState(data.selectedMuscles ?? [])
@@ -456,18 +455,13 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     return () => { cancelled = true }
   }, [user?.uid])
 
-  // "Peso en la espalda baja" del plan guardado (evitar.espalda): el generador y la sugerencia sacan los de CARGA_LUMBAR_IDS.
-  const { plan, loaded: planLoaded } = usePlan(user?.uid)
-  // Sesión del plan en curso (data.planSesion = { lunes, dia, corta, conMaquinas, nombre }) y su rutina guardada.
-  const planSesion = data.planSesion ?? null
-  const rutinaPlan = planSesion ? (semanaGuardada(plan, planSesion.lunes)?.rutinas?.[planSesion.dia] ?? null) : null
-  const planCargado = useRef(false)
-  const evitarEspalda = normalizeRespuestas(plan?.respuestas).evitar.espalda
+  // Configuración → "Qué evitar": el generador y la sugerencia de ejercicio no los proponen.
+  const { estado: estadoExclusiones, neverIds, evitarEspalda } = useExclusiones()
+  const avisoExclusiones = estadoExclusiones === 'error' && <p role="status" className="text-app-amber text-xs mb-2">{ERROR_EXCLUSIONES}</p>
 
   const exerciseList = data.exercises ?? []
-  // Pares (superseries.js): se recalculan con cada cambio de la lista (agregar, quitar, cambiar o reordenar). En una
-  // sesión del plan armada con focos, los pares son los de la rutina (armarGruposPlan); si no, por posición.
-  const grupos = armarGruposPlan(exerciseList, rutinaPlan)
+  // Pares (superseries.js): se recalculan con cada cambio de la lista (agregar, quitar, cambiar o reordenar).
+  const grupos = armarGrupos(exerciseList)
 
   // Recently trained muscles (48h)
   const recentMuscles = new Set()
@@ -515,21 +509,20 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   // automáticas de ningún tipo (deload, modo regreso). Las sugerencias de progresión son opcionales:
   // ExerciseCard marca en verde la serie que indica el consejo y se aplican a mano, nunca acá.
   // series: cantidad de series de la rutina del plan (sesión del plan); recorta o repite la última serie precargada.
-  const buildEntryBase = (ex, series = null) => {
+  const buildEntryBase = (ex) => {
     const history = getLastWeightsForExercise(ex.id)
     const unit = getExerciseUnit(ex)
     // En 'secs' la precarga es el valor de la última sesión si existe; si no, 30 seg. En 'reps', como siempre.
     const defaultReps = unit === 'secs' ? DEFAULT_SECS : (['A', 'B'].includes(ex.level) ? 10 : 12)
 
     if (!history.length || !history[0]?.sets?.length) {
-      const setsArr = Array.from({ length: series ?? 3 }, () => ({ reps: defaultReps, weight: '' }))
+      const setsArr = Array.from({ length: 3 }, () => ({ reps: defaultReps, weight: '' }))
       return { exerciseId: ex.id, name: ex.name, muscle: ex.muscle, originalMuscle: ex.muscle, unit, sets: setsArr }
     }
 
     // Todas las series de la última sesión; la marca isExtra de sesiones viejas se ignora (ver utils/progressSet.js)
     const lastSets = selectPreloadSets(history[0].sets)
-    let setsArr  = lastSets.map(s => ({ reps: unit === 'secs' && !Number(s.reps) ? DEFAULT_SECS : (s.reps ?? ''), weight: s.weight ?? '' }))
-    if (series && setsArr.length) setsArr = Array.from({ length: series }, (_, i) => ({ ...setsArr[Math.min(i, setsArr.length - 1)] }))
+    const setsArr = lastSets.map(s => ({ reps: unit === 'secs' && !Number(s.reps) ? DEFAULT_SECS : (s.reps ?? ''), weight: s.weight ?? '' }))
 
     return { exerciseId: ex.id, name: ex.name, muscle: ex.muscle, originalMuscle: ex.muscle, unit, sets: setsArr.length ? setsArr : [{ reps: defaultReps, weight: '' }] }
   }
@@ -541,8 +534,8 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   const baja = bajaPorParate({ workouts, today: todayStr(), profile })
   // Freno: si la última sesión de fuerza tuvo esfuerzo 9 o 10, ningún ejercicio ofrece '+ peso' (getProgressionAdvice).
   const ultimoEsfuerzo = esfuerzoUltimaFuerza(workouts, todayStr())
-  const buildEntry = (ex, series = null) => {
-    const entry = buildEntryBase(ex, series)
+  const buildEntry = (ex) => {
+    const entry = buildEntryBase(ex)
     if (!baja) return entry
     return { ...entry, sets: entry.sets.map(s => ({ ...s, weight: reduceWeight(s.weight, baja.pct, getLearnedWeights(entry.exerciseId)) })) }
   }
@@ -557,13 +550,13 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
   }
 
   const handleSuggest = () => {
-    const result = suggestNextExercise({ muscles: selectedMuscles, currentExercises: exerciseList, workouts, excludeIds: [], evitarEspalda })
+    const result = suggestNextExercise({ muscles: selectedMuscles, currentExercises: exerciseList, workouts, excludeIds: neverIds, evitarEspalda })
     setSuggestExcludeIds(result ? [result.exercise.id] : [])
     setSuggestion(result ?? 'empty')
   }
 
   const handleSuggestAnother = () => {
-    const result = suggestNextExercise({ muscles: selectedMuscles, currentExercises: exerciseList, workouts, excludeIds: suggestExcludeIds, evitarEspalda })
+    const result = suggestNextExercise({ muscles: selectedMuscles, currentExercises: exerciseList, workouts, excludeIds: [...neverIds, ...suggestExcludeIds], evitarEspalda })
     if (result) {
       setSuggestExcludeIds(prev => [...prev, result.exercise.id])
       setSuggestion(result)
@@ -660,40 +653,6 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
     }
   }, [initialRoutineId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Sesión del plan (Mi semana → Empezar / Versión corta): carga la rutina del día con la precarga de siempre
-  // (buildEntry), en el orden de la rutina (así quedan los pares). Espera a que el plan esté disponible.
-  useEffect(() => {
-    if (!initialPlan || planCargado.current || data.exercises?.length || data.planSesion) return
-    const rutina = semanaGuardada(plan, initialPlan.lunes)?.rutinas?.[initialPlan.dia]
-    if (!rutina?.ids?.length) return
-    planCargado.current = true
-    const exs = idsDeSesion(rutina, { corta: !!initialPlan.corta })
-      .map(id => exercises.find(e => e.id === id)).filter(Boolean).map(ex => buildEntry(ex, seriesDeRutina(rutina, ex.id)))
-    setMode('prearmada')
-    onChange({
-      ...data, exercises: exs, mode: 'prearmada', selectedRoutine: '',
-      planSesion: { lunes: initialPlan.lunes, dia: initialPlan.dia, corta: !!initialPlan.corta, conMaquinas: false, nombre: rutina.nombre, ...(initialPlan.extra ? { extra: true } : {}) },
-    })
-    onTimerStart?.()
-  }, [initialPlan, plan, planLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Interruptor "Con máquinas": cambia solo los accesorios (aplicarMaquinas), ida y vuelta.
-  const toggleMaquinas = () => {
-    if (!planSesion || !rutinaPlan) return
-    const next = !planSesion.conMaquinas
-    const crear = (id) => { const ex = exercises.find(e => e.id === id); return ex ? buildEntry(ex, seriesDeRutina(rutinaPlan, id)) : null }
-    onChange({ ...data, exercises: aplicarMaquinas(exerciseList, rutinaPlan, next, crear), planSesion: { ...planSesion, conMaquinas: next } })
-  }
-
-  // Interruptor "Versión corta": los dos primeros pares o la rutina completa (aplicarCorta); nunca quita ejercicios con
-  // series cargadas y respeta "Con máquinas".
-  const toggleCorta = () => {
-    if (!planSesion || !rutinaPlan) return
-    const next = !planSesion.corta
-    const crear = (id) => { const ex = exercises.find(e => e.id === id); return ex ? buildEntry(ex, seriesDeRutina(rutinaPlan, id)) : null }
-    onChange({ ...data, exercises: aplicarCorta(exerciseList, rutinaPlan, { corta: next, conMaquinas: !!planSesion.conMaquinas }, crear), planSesion: { ...planSesion, corta: next } })
-  }
-
   // Rutina generada en el tab de Rutinas (GeneradorTab.jsx) sin guardar: llega como una lista de ids
   // pendientes en vez de sets ya armados, para que acá se construya cada entrada con buildEntry
   // (precarga = última sesión real) igual que el generador inline y las prearmadas.
@@ -727,7 +686,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
 
   const generateForFlow = (regenerate = false) => {
     if (!genMuscles.length && !genBlocks.length) return
-    const result = generateRoutineDetailed({ muscles: genMuscles, blocks: genBlocks, count: genCount, equip: genEquip, workouts, regenerate, evitarEspalda })
+    const result = generateRoutineDetailed({ muscles: genMuscles, blocks: genBlocks, count: genCount, equip: genEquip, workouts, regenerate, neverIds, evitarEspalda })
     const ordered = result.exercises
     setGenNotices(routineNotices(result, genEquip))
     setGenGenerated({
@@ -817,10 +776,10 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
       {mode === 'prearmada' && exerciseList.length > 0 && (
         <div className="flex items-center justify-between gap-3 px-1 mb-2">
           <p className="min-w-0 text-app-text text-sm font-medium break-words">
-            {planSesion?.nombre ?? builtinRoutines.find(r => r.id === data.selectedRoutine)?.name ?? 'Rutina cargada'}
+            {builtinRoutines.find(r => r.id === data.selectedRoutine)?.name ?? 'Rutina cargada'}
           </p>
           <button
-            onClick={() => { onChange({ ...data, exercises: [], selectedRoutine: '', planSesion: undefined }); setExpandedRoutine(null) }}
+            onClick={() => { onChange({ ...data, exercises: [], selectedRoutine: '' }); setExpandedRoutine(null) }}
             className="shrink-0 text-app-muted text-xs underline underline-offset-2"
           >
             Cambiar
@@ -1104,6 +1063,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
             </div>
           </div>
 
+          {avisoExclusiones}
           <button
             onClick={() => generateForFlow(false)}
             disabled={genMuscles.length === 0 && genBlocks.length === 0}
@@ -1160,31 +1120,6 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
 
       {exerciseList.length > 0 && (
         <div>
-          {textoAdaptacion(rutinaPlan) && <p className="text-app-muted text-xs">{textoAdaptacion(rutinaPlan)}</p>}
-          {planSesion && rutinaPlan?.maquinas && (
-            <button type="button" role="switch" aria-checked={!!planSesion.conMaquinas} onClick={toggleMaquinas}
-              className="w-full flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-app-surface px-3 py-2 mb-3 min-w-0">
-              <span className="min-w-0 text-left">
-                <span className="block text-app-text text-sm font-medium">Con máquinas</span>
-                <span className="block text-app-muted text-[11px] break-words">Cambia los ejercicios de apoyo por otros con máquinas</span>
-              </span>
-              <span className={`shrink-0 w-10 h-6 rounded-full p-0.5 transition-colors ${planSesion.conMaquinas ? 'bg-app-purple' : 'bg-white/15'}`}>
-                <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${planSesion.conMaquinas ? 'translate-x-4' : ''}`} />
-              </span>
-            </button>
-          )}
-          {planSesion && rutinaPlan && (
-            <button type="button" role="switch" aria-checked={!!planSesion.corta} onClick={toggleCorta}
-              className="w-full flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-app-surface px-3 py-2 mb-3 min-w-0">
-              <span className="min-w-0 text-left">
-                <span className="block text-app-text text-sm font-medium">Versión corta</span>
-                <span className="block text-app-muted text-[11px] break-words">Solo los dos primeros pares de ejercicios</span>
-              </span>
-              <span className={`shrink-0 w-10 h-6 rounded-full p-0.5 transition-colors ${planSesion.corta ? 'bg-app-purple' : 'bg-white/15'}`}>
-                <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${planSesion.corta ? 'translate-x-4' : ''}`} />
-              </span>
-            </button>
-          )}
           <p className="text-app-muted text-xs mb-3">Ejercicios de la sesión</p>          {grupos.map(g => {
             const cards = g.indices.map(i => renderExerciseCard(i))
             if (g.tipo !== 'par') return cards[0]
@@ -1296,6 +1231,7 @@ export default function FuerzaFlow({ data, onChange, profile, workoutsHook, delo
 
       {mode === 'libre' && (
         <div className="mt-3">
+          {avisoExclusiones}
           {suggestion === null ? (
             <button
               onClick={handleSuggest}

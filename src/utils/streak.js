@@ -8,10 +8,10 @@ import { addDays, mondayOf, sundayOf } from './weeks.js'
 // Únicos tipos de workout que cuentan como "entrenamiento real" para racha y estadísticas.
 export const REAL_WORKOUT_TYPES = ['fuerza', 'cardio', 'clase', 'tabata']
 
-// Mínimo de días distintos de una semana: el menor entre 3 y las sesiones planificadas de esa semana en el plan
-// guardado (sin la extra). Sin plan para esa semana, 3.
+// Mínimo de días distintos de una semana: 3. Las semanas que tuvieron plan (eliminado el 18/12/2026) conservan el suyo:
+// el menor entre 3 y las sesiones planificadas (sin la extra).
 export const STREAK_MIN_DAYS = 3
-// minimos: { 'YYYY-MM-DD' (lunes): planificadas } (minimosRacha en utils/weekPlan/inicioPlan.js).
+// minimos: { 'YYYY-MM-DD' (lunes): planificadas } (minimosRacha en utils/planGuardado.js).
 export function minimoSemana(minimos, lunes) {
   const p = minimos?.[lunes]
   return Number.isFinite(p) ? Math.max(0, Math.min(STREAK_MIN_DAYS, p)) : STREAK_MIN_DAYS

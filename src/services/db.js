@@ -4,12 +4,11 @@ import {
   doc, getDoc, setDoc, updateDoc,
   collection, addDoc, getDocs, query,
   orderBy, limit, deleteDoc,
-  serverTimestamp, Timestamp, deleteField,
+  serverTimestamp, Timestamp,
 } from 'firebase/firestore'
 import { parseLocalDate, getTodayLocal } from '../utils/dates'
 import { canonicalExerciseId } from '../data/exercises'
 import { normalizeIdList, normalizeInProgress, normalizeRoutines } from '../utils/exerciseAliases'
-import { planDoc, DIAS_SEMANA } from '../utils/planAnswers'
 
 // ─── Profile ──────────────────────────────────────────────────────────────────
 // profile: los datos, o null si el documento no existe. fromCache: true si NO viene confirmado por el
@@ -34,37 +33,11 @@ export const saveSettings = async (uid, settings) => {
   await setDoc(doc(db, 'users', uid, 'data', 'settings'), settings, { merge: true })
 }
 
-// ─── Plan ─────────────────────────────────────────────────────────────────────
-// users/{uid}/data/plan = { version: 2, respuestas, actualizadoEl } (cuestionario, utils/planAnswers.js). Las
-// respuestas v1 se convierten al leer (sin migrar).
-// Los campos del plan de carrera eliminado (estado, generadoEl, factibilidad, semanas, motorVersion) pueden seguir en
-// documentos viejos: no se leen ni se borran.
+// ─── Plan semanal eliminado (solo lectura) ────────────────────────────────────
+// users/{uid}/data/plan quedó como estaba: nada lo escribe ni lo borra. Lo que se lee: utils/planGuardado.js.
 export const getPlan = async (uid) => {
   const snap = await getDoc(doc(db, 'users', uid, 'data', 'plan'))
   return snap.exists() ? snap.data() : null
-}
-
-// Guarda con merge (los campos viejos del documento y de las respuestas v1 quedan sin tocar). El merge de Firestore
-// también mezcla los mapas: en clases y caminata, los días que ya no van se borran con deleteField para que no
-// quede un valor viejo. Devuelve lo que escribió (sin actualizadoEl, que pone el servidor).
-// inicio: data/plan.inicio ('YYYY-MM-DD'); se escribe solo si viene (la primera vez, o el derivado de un plan viejo).
-export const savePlanAnswers = async (uid, respuestas, { inicio = null } = {}) => {
-  const data = planDoc(respuestas)
-  const conBorrados = (mapa) => Object.fromEntries(DIAS_SEMANA.map(d => [d, mapa[d] ?? deleteField()]))
-  const escrito = { ...data, respuestas: { ...data.respuestas, clases: conBorrados(data.respuestas.clases), caminata: conBorrados(data.respuestas.caminata) } }
-  await setDoc(doc(db, 'users', uid, 'data', 'plan'), { ...escrito, ...(inicio ? { inicio } : {}), actualizadoEl: serverTimestamp() }, { merge: true })
-  return data
-}
-
-// Inicio del plan de un plan viejo que no lo tenía (lo deriva inicioDelPlan). mergeFields: solo ese campo.
-export const savePlanInicio = async (uid, inicio) => {
-  await setDoc(doc(db, 'users', uid, 'data', 'plan'), { inicio }, { mergeFields: ['inicio'] })
-}
-
-// Semanas del plan (Mi semana) y bloque de principales. mergeFields: reemplaza solo esos dos campos enteros (así se
-// borran las semanas podadas y un `semanas` viejo del plan de carrera); respuestas y el resto quedan sin tocar.
-export const savePlanSemanas = async (uid, { semanas, bloque }) => {
-  await setDoc(doc(db, 'users', uid, 'data', 'plan'), { semanas, bloque: bloque ?? null }, { mergeFields: ['semanas', 'bloque'] })
 }
 
 // ─── Workouts ─────────────────────────────────────────────────────────────────

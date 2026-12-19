@@ -10,54 +10,53 @@ globalThis.localStorage = {
   removeItem: (k) => memoria.delete(k),
 }
 
-const estado = vi.hoisted(() => ({ plan: null, workouts: [] }))
+const estado = vi.hoisted(() => ({ workouts: [], exclusiones: { estado: 'lista', neverIds: [], evitarEspalda: false } }))
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }))
 vi.mock('../context/AuthContext', () => ({
   useAuthContext: () => ({ user: { uid: 'u1' }, settings: {}, profile: { name: 'Ro', genero: 'femenino' }, updateProfile: () => {} }),
 }))
-vi.mock('../hooks/usePlan', () => ({ usePlan: () => ({ plan: estado.plan, loaded: true }) }))
+vi.mock('../hooks/usePlanGuardado', () => ({ usePlanGuardado: () => null }))
 vi.mock('../hooks/useWorkouts', () => ({
   useWorkouts: () => ({ workouts: estado.workouts, loading: false, reload: () => {} }),
 }))
 vi.mock('../context/WorkoutDraftContext', () => ({
   useWorkoutDraft: () => ({ resolveDraft: () => Promise.resolve(null), clearDraft: () => {} }),
 }))
-vi.mock('../hooks/useSemanaPlan', () => ({ useSemanaPlan: () => ({ plan: estado.plan, neverIds: [], exclusiones: { estado: 'lista' } }) }))
-vi.mock('../services/planSync', () => ({ guardarEdicionDia: vi.fn() }))
+vi.mock('../hooks/useExclusiones', () => ({ useExclusiones: () => ({ ...estado.exclusiones, reintentar: () => {} }) }))
 
 const { default: Inicio, InicioBloques, UltimoEntrenamiento } = await import('./Inicio.jsx')
-const { armarSemanaPlan } = await import('../utils/weekPlan/semanasPlan.js')
-const { getWeekStartLocal, getTodayLocal } = await import('../utils/dates.js')
+const { getTodayLocal } = await import('../utils/dates.js')
 
 const texto = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ')
 const bloques = (html) => [...html.matchAll(/data-bloque="([a-z]+)"/g)].map(m => m[1])
 
 describe('orden del Inicio', () => {
-  it('saludo, anillo y racha, frase del día, plan semanal, Hoy y último entrenamiento', () => {
-    const lunes = getWeekStartLocal()
-    const respuestas = {
-      objetivo: 'fuerza', semana: { lun: 'gimnasio', mar: 'running', mie: 'gimnasio', jue: 'descanso', vie: 'gimnasio', sab: 'running_largo', dom: 'extra' },
-      clases: {}, caminata: {}, minutos: 60, evitar: { espalda: false },
-    }
-    estado.plan = { respuestas, semanas: { [lunes]: armarSemanaPlan({ respuestas, lunes }).semana } }
+  const ORDEN = ['saludo', 'anillo', 'frase', 'semana', 'sugerencia', 'ultimo']
+
+  it('saludo, anillo y racha, frase del día, días de la semana, sugerencia y último entrenamiento', () => {
     estado.workouts = [{ id: 'w1', type: 'cardio', activity: 'Running', date: getTodayLocal(), distancia: 5 }]
     const html = renderToStaticMarkup(h(Inicio))
-    expect(bloques(html)).toEqual(['saludo', 'anillo', 'frase', 'plan', 'hoy', 'ultimo'])
+    expect(bloques(html)).toEqual(ORDEN)
     const t = texto(html)
     expect(t.indexOf('Esta semana')).toBeLessThan(t.indexOf('Racha semanal'))
-    expect(t.indexOf('Racha semanal')).toBeLessThan(t.indexOf('Plan semanal'))
-    // La etiqueta "Hoy" va en mayúsculas por CSS; el último entrenamiento es de hoy ("Último entrenamiento").
-    // La frase del día cambia y puede decir "Hoy": se busca la etiqueta después del plan semanal.
-    const hoyEtiqueta = t.indexOf(' Hoy ', t.indexOf('Plan semanal'))
-    expect(hoyEtiqueta).toBeGreaterThan(t.indexOf('Plan semanal'))
-    expect(hoyEtiqueta).toBeLessThan(t.indexOf('Último entrenamiento'))
+    expect(t).toContain('¡Ya entrenaste!')
+    expect(t).not.toContain('Plan semanal')
+  })
+  it('sin entrenar hoy: la tarjeta de la sugerencia; si la lista de excluidos no cargó, avisa', () => {
+    estado.workouts = []
+    estado.exclusiones = { estado: 'lista', neverIds: [], evitarEspalda: false }
+    let t = texto(renderToStaticMarkup(h(Inicio)))
+    expect(t).toContain('Hoy te sugerimos:')
+    expect(t).not.toContain('No pudimos cargar')
+    estado.exclusiones = { estado: 'error', neverIds: [], evitarEspalda: false }
+    t = texto(renderToStaticMarkup(h(Inicio)))
+    expect(t).toContain('Hoy te sugerimos:')
+    expect(t).toContain('No pudimos cargar los ejercicios que no hacés')
   })
   it('el aviso "¿Continuás donde lo dejaste?" va justo debajo del saludo', () => {
-    const html = renderToStaticMarkup(h(InicioBloques, {
-      saludo: 'S', aviso: '¿Continuás donde lo dejaste?', anillo: 'A', frase: 'F', plan: 'P', hoy: 'H', ultimo: 'U',
-    }))
-    expect(bloques(html)).toEqual(['saludo', 'aviso', 'anillo', 'frase', 'plan', 'hoy', 'ultimo'])
-    expect(bloques(renderToStaticMarkup(h(InicioBloques, { saludo: 'S', anillo: 'A', frase: 'F', plan: 'P', hoy: 'H', ultimo: 'U' })))).not.toContain('aviso')
+    const base = { saludo: 'S', anillo: 'A', frase: 'F', semana: 'P', sugerencia: 'H', ultimo: 'U' }
+    expect(bloques(renderToStaticMarkup(h(InicioBloques, { ...base, aviso: 'X' })))).toEqual(['saludo', 'aviso', ...ORDEN.slice(1)])
+    expect(bloques(renderToStaticMarkup(h(InicioBloques, base)))).toEqual(ORDEN)
   })
 })
 

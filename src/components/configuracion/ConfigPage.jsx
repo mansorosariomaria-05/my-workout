@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { getFatigueStatus } from '../../utils/progressStats'
+import { getFatigueStatus, getWeeklyGoal } from '../../utils/progressStats'
 import { formatScore, formatNumber } from '../../utils/format'
 import { calcAge, validateBasicField, normalizeBasicField, dateYearsAgo, BASIC_FIELDS, GENERO_VALUES, AGE_MAX, AGE_MIN } from '../../utils/basicProfile'
 import { useNavigate } from 'react-router-dom'
@@ -11,9 +11,12 @@ import { saveWorkout } from '../../services/db'
 import Button from '../ui/Button'
 import Card from '../ui/Card'
 import DateInput from '../ui/DateInput'
+import Toggle from '../ui/Toggle'
+import QueEvitar from './QueEvitar'
 import { getTodayLocal } from '../../utils/dates'
 
 
+const DIAS_OPCIONES = [1, 2, 3, 4, 5, 6, 7] // profile.diasSemana (sin elegir: 3)
 const GENERO_LABEL = { femenino: 'Femenino', masculino: 'Masculino' }
 const FIELD_CLASS  = 'w-full bg-app-bg border border-white/10 rounded-xl px-3 py-2 text-app-text text-sm focus:outline-none'
 
@@ -39,20 +42,6 @@ function Section({ title, children }) {
       <p className="text-app-muted text-xs font-medium uppercase tracking-wider px-1 mb-2">{title}</p>
       <Card>{children}</Card>
     </div>
-  )
-}
-
-function Toggle({ label, value, onChange }) {
-  return (
-    <label className="flex items-center justify-between py-1 cursor-pointer">
-      <span className="text-app-text text-sm text-right min-w-0 break-words">{label}</span>
-      <div
-        onClick={() => onChange(!value)}
-        className={`w-10 h-6 rounded-full transition-all relative flex-shrink-0 ${value ? 'bg-app-purple' : 'bg-app-bg border border-white/10'}`}
-      >
-        <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${value ? 'left-5' : 'left-1'}`} />
-      </div>
-    </label>
   )
 }
 
@@ -108,6 +97,10 @@ export default function ConfigPage() {
     } finally {
       setSaving(false)
     }
+  }
+
+  const saveDias = async (n) => {
+    try { await updateProfile({ diasSemana: n }) } catch { showMsg('No se pudo guardar') }
   }
 
   const handleLogout = async () => {
@@ -244,13 +237,21 @@ export default function ConfigPage() {
           )}
         </Section>
 
-        {/* Objetivo y días se responden en el cuestionario del plan, que los sincroniza con el perfil
-            (utils/planAnswers.js → profileSyncFor). Sin respuestas, la app usa los valores por defecto. */}
-        <Section title="Plan">
-          <p className="text-app-muted text-xs mb-3">Objetivo, tu semana, duración de la sesión y qué evitar.</p>
-          <Button size="sm" variant="secondary" onClick={() => navigate('/plan/cuestionario', { state: { from: '/configuracion' } })}>
-            Editar mi plan
-          </Button>
+        <Section title="Días por semana">
+          <p className="text-app-muted text-xs mb-3">Cuántos días querés entrenar. Lo usan el anillo del Inicio y la sugerencia del día.</p>
+          <div className="flex gap-1.5">
+            {DIAS_OPCIONES.map(n => (
+              <button key={n} type="button" aria-pressed={getWeeklyGoal(profile) === n} onClick={() => saveDias(n)}
+                className={`flex-1 py-2 rounded-xl text-sm border transition-all ${getWeeklyGoal(profile) === n ? 'border-app-purple bg-app-purple/20 text-app-purple-light' : 'border-white/10 text-app-muted'}`}>
+                {n}
+              </button>
+            ))}
+          </div>
+          <p className="text-app-muted text-xs mt-3">La racha pide siempre 3 días por semana.</p>
+        </Section>
+
+        <Section title="Qué evitar">
+          <QueEvitar />
         </Section>
 
         <Section title="Semana de descarga">

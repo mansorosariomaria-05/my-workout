@@ -1,4 +1,4 @@
-export const ERROR_EXCLUSIONES = 'No pudimos cargar los ejercicios que evitás. Volvé a intentar antes de generar o cambiar la semana.'
+export const ERROR_EXCLUSIONES = 'No pudimos cargar los ejercicios que no hacés, así que puede aparecer alguno.'
 
 export const listaValida = ids => Array.isArray(ids) && ids.every(id => typeof id === 'string' && id.trim())
 

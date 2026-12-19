@@ -20,7 +20,7 @@ const POR_ID = new Map(CATALOG.map(e => [e.id, e]))
 const setsOf = (e) => (Array.isArray(e?.sets) && e.sets.length > 0 ? e.sets.length : 1)
 const esPrincipal = (ex) => !!ex && isStrengthExercise(ex) && ['A', 'B'].includes(ex.level) && EXERCISE_METADATA[ex.id]?.mecanica === 'multiarticular'
 
-// Título de un entrenamiento de fuerza: el nombre de la sesión del plan si se hizo desde el plan (planDia.nombre);
+// Título de un entrenamiento de fuerza: el nombre guardado si se hizo desde el plan semanal (eliminado; planDia.nombre);
 // si no, nombreSesion de sus ejercicios.
 export const tituloFuerza = (w) => w?.planDia?.nombre || nombreSesion(w?.exercises)
 

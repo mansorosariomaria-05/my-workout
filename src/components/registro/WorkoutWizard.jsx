@@ -19,7 +19,6 @@ import { cleanSetsForSave } from '../../utils/progressSet'
 import { toSeconds, computePace, formatPace } from '../../utils/cardio'
 import { FuerzaIcon, CardioIcon, ClaseIcon } from '../icons/WorkoutIcons'
 import { workoutMuscleGroups } from '../../utils/exerciseTipo'
-import { planDiaDe } from '../../utils/weekPlan/semanasPlan'
 
 const SESSION_TIMER_KEY = 'workout_start_ts'
 
@@ -61,9 +60,7 @@ export default function WorkoutWizard({ initialType }) {
   const navigate = useNavigate()
   const location = useLocation()
   const initialRoutineId = location.state?.routineId ?? null
-  // Sesión del plan (Mi semana → Empezar / Versión corta): { lunes, dia, corta }.
-  const initialPlan = location.state?.plan ?? null
-  // Datos iniciales del registro (tarjeta Hoy del Inicio: Running / Running suave / Clase del plan).
+  // Datos iniciales del registro (por ejemplo, la actividad de cardio).
   const initialDetail = location.state?.detail ?? null
 
   const [step, setStep]         = useState(savedDraft ? (savedDraft.step ?? 1) : (initialType ? 1 : 0))
@@ -153,8 +150,6 @@ export default function WorkoutWizard({ initialType }) {
       muscleGroups: getMuscleGroups(),
       ...(type === 'fuerza' ? {
         exercises: stripSuggestedFlags(detail.exercises),
-        // Sesión del plan: a qué día de Mi semana corresponde (para marcarlo hecho aunque se entrene otro día).
-        ...planDiaDe(detail),
         ...sessionExtrasToSave('fuerza', detail), // rpe: esfuerzo de la sesión (reemplaza al cansancio general)
         // Duración real de la sesión: lo que quedó en el campo "Duración (min)" (precargado del cronómetro,
         // editable). Vacío / inválido → null (= sin dato, nunca 0). Solo fuerza: cardio y clase tienen la suya.
@@ -293,7 +288,6 @@ export default function WorkoutWizard({ initialType }) {
                 workoutsHook={workoutsHook}
                 deloadHook={deloadHook}
                 initialRoutineId={initialRoutineId}
-                initialPlan={initialPlan}
                 onTimerStart={startTimer}
               />
             )}

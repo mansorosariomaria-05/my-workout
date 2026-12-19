@@ -1,20 +1,19 @@
 import { useMemo } from 'react'
 import { useAuthContext } from '../context/AuthContext'
 import { useWorkouts } from './useWorkouts'
-import { usePlan } from './usePlan'
-import { minimosRacha } from '../utils/weekPlan/inicioPlan'
+import { usePlanGuardado } from './usePlanGuardado'
+import { minimosRacha } from '../utils/planGuardado'
 import { computeStreak, semanaEnCurso } from '../utils/streak'
 import { computeSemanasCumplidas } from '../utils/progressStats'
 import { getTodayLocal } from '../utils/dates'
 
 // Racha en curso, récord, historial, semanas cumplidas y el estado del fuego: el mismo cálculo para Inicio y Progreso.
-// El mínimo de cada semana sale de las semanas guardadas del plan (minimosRacha: el menor entre 3 y las planificadas;
-// 3 sin plan). `today` está en las dependencias para que cambie con el día. semanasJustificadas solo se lee: la app ya
+// El mínimo de cada semana es 3; las que tuvieron plan conservan el suyo (minimosRacha: el menor entre 3 y las planificadas). `today` está en las dependencias para que cambie con el día. semanasJustificadas solo se lee: la app ya
 // no pide motivos, pero las respuestas guardadas se siguen respetando.
 export function useStreak() {
   const { user, profile } = useAuthContext()
   const { workouts } = useWorkouts()
-  const { plan } = usePlan(user?.uid)
+  const plan = usePlanGuardado(user?.uid)
   const today = getTodayLocal()
   const semanasJustificadas = profile?.semanasJustificadas
   const minimos = useMemo(() => minimosRacha(plan), [plan])

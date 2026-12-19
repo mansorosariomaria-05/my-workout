@@ -1,6 +1,6 @@
 // Lectura única de la clasificación de un ejercicio: une el catálogo (exercises.js) con sus metadatos
 // (exerciseMetadata.js). Funciones puras: no modifican el ejercicio ni lo que está guardado en Firestore.
-// Lo usan el conteo muscular del plan (weekPlan/musculos.js) y los nombres de las sesiones (sessionName.js). Ver LOGICA_TECNICA.md, "Biblioteca: modelo de clasificación".
+// Lo usan los nombres de las sesiones (sessionName.js). Ver LOGICA_TECNICA.md, "Biblioteca: modelo de clasificación".
 import { canonicalExerciseId, exercises, indicePorNombre } from '../data/exercises.js'
 import { EXERCISE_METADATA, MUSCULOS } from '../data/exerciseMetadata.js'
 import { EXERCISE_TIPOS, getExerciseTipo } from './exerciseTipo.js'

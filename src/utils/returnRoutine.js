@@ -1,10 +1,14 @@
+import { exercises } from '../data/exercises.js'
+import { isStrengthExercise } from './exerciseTipo.js'
+import { excludedIds, generateRoutine, historyScore } from './routineGenerator.js'
 import { floorWeight } from './weights.js'
 import { parseLocalDate } from './dates.js'
 
 // Baja automática de pesos después de un parate: si pasaron 15 días o más desde el último entrenamiento de FUERZA
 // (de cualquier ejercicio; cardio, clase y tabata no cuentan), la precarga de esa sesión (FuerzaFlow, buildEntry) baja
 // el peso de cada serie según los días de parate. La sesión siguiente ya tiene un entrenamiento de fuerza reciente y no
-// baja. La rutina de regreso (full body sugerido en el Inicio) se eliminó el 17/12. Es independiente del aviso de
+// baja. Además, en esos casos el Inicio sugiere la rutina de regreso (buildReturnSuggestion): un full body de 5
+// ejercicios; sus pesos bajan con esta misma baja automática, una sola vez. Es independiente del aviso de
 // inactividad de 14 días (Inicio.jsx) y del modo regreso de la progresión (reentry.js / progression.js).
 
 export const RETURN_MIN_DAYS = 15
@@ -71,3 +75,75 @@ export function bajaPorParate({ workouts, today, profile = null }) {
 
 // Texto del cartel del registro.
 export const textoBaja = (baja) => `Volvés después de ${baja.days} días: bajamos los pesos un ${baja.pct} %`
+
+// Slots del full body. Cada slot admite músculos alternativos (se elige el que tenga más historial
+// conocido en los 56 días previos al último workout de fuerza) y restringe los patrones de movimiento.
+// Solo cuentan ejercicios de nivel A/B, que son los que generateRoutine elige como principal de un músculo.
+const CORE_PATTERNS = ['core_flexion', 'core_antiextension', 'core_rotacion', 'carga']
+const BODY_SLOTS = [
+  { key: 'rodilla',   options: [{ muscle: 'Cuádriceps', patterns: ['sentadilla', 'zancada'] }] },
+  { key: 'posterior', options: [
+    { muscle: 'Isquios',  patterns: ['bisagra', 'empuje_cadera'] },
+    { muscle: 'Glúteos',  patterns: ['bisagra', 'empuje_cadera'] },
+  ] },
+  { key: 'empuje',    options: [
+    { muscle: 'Pecho',    patterns: ['empuje_horizontal', 'empuje_vertical'] },
+    { muscle: 'Hombros',  patterns: ['empuje_vertical'] },
+  ] },
+  { key: 'traccion',  options: [{ muscle: 'Espalda', patterns: ['traccion_vertical', 'traccion_horizontal'] }] },
+  { key: 'core',      options: [
+    { muscle: 'Abdominales',        patterns: CORE_PATTERNS },
+    { muscle: 'Core & Estabilidad', patterns: CORE_PATTERNS },
+  ] },
+]
+
+function pickSlotMuscles(workouts, refDate, neverSet) {
+  const muscles = []
+  const patternsByMuscle = {}
+  BODY_SLOTS.forEach(slot => {
+    let best = null
+    slot.options.forEach(opt => {
+      const pool = exercises.filter(e =>
+        isStrengthExercise(e) && e.muscle === opt.muscle && opt.patterns.includes(e.pattern) &&
+        (e.level === 'A' || e.level === 'B') && !neverSet.has(e.id)
+      )
+      if (!pool.length) return
+      const score = Math.max(...pool.map(e => historyScore(workouts, e.id, refDate)))
+      if (!best || score > best.score) best = { opt, score }
+    })
+    if (best) {
+      muscles.push(best.opt.muscle)
+      patternsByMuscle[best.opt.muscle] = best.opt.patterns
+    }
+  })
+  return { muscles, patternsByMuscle }
+}
+
+// ─── Rutina de regreso ───────────────────────────────────────────────────────────────────────────────────────────
+// Sugerencia de rutina de regreso, o null si no corresponde (menos de 15 días, sin fuerza previa, o no
+// se pudo armar ningún ejercicio). Función pura sobre el historial ya cargado.
+// neverIds (data/never) y evitarEspalda: esos ejercicios se excluyen. Los pesos los baja el registro (bajaPorParate).
+export function buildReturnSuggestion({ workouts, today, neverIds = [], evitarEspalda = false }) {
+  const trigger = getReturnTrigger(workouts, today)
+  if (!trigger) return null
+  const { lastStrengthDate, days } = trigger
+
+  const neverSet = excludedIds(neverIds, evitarEspalda) ?? new Set()
+  const { muscles, patternsByMuscle } = pickSlotMuscles(workouts, lastStrengthDate, neverSet)
+  if (!muscles.length) return null
+
+  // El orden de generateRoutine (orderRoutine) se usa tal cual.
+  const generated = generateRoutine({
+    muscles, count: muscles.length, equip: 'Gym completo', workouts,
+    neverIds: [...neverSet], patternsByMuscle, referenceDate: lastStrengthDate,
+  })
+  if (!generated.length) return null
+
+  return {
+    type: 'regreso',
+    daysSince: days,
+    lastStrengthDate,
+    generatedIds: generated.map(e => e.id),
+    muscles,
+  }
+}

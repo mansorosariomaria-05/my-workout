@@ -5,13 +5,10 @@ import { isToday, isYesterday, differenceInDays, format, parseISO } from 'date-f
 import { es } from 'date-fns/locale'
 import { CloudUpload } from 'lucide-react'
 import { useAuthContext } from '../context/AuthContext'
-import HoyCard from '../components/inicio/HoyCard'
-import PlanSemanal, { EditarSemana } from '../components/inicio/PlanSemanal'
+import DailySuggestionCard from '../components/inicio/DailySuggestionCard'
+import WeekCalendar from '../components/inicio/WeekCalendar'
 import { WorkoutDetailBlock } from '../components/inicio/DiaDetalle'
-import { useSemanaPlan } from '../hooks/useSemanaPlan'
-import { guardarEdicionDia } from '../services/planSync'
-import { hasSavedAnswers } from '../utils/planAnswers'
-import { estadoHoy, tiraSemana, anilloSemana } from '../utils/weekPlan/inicioPlan'
+import { useDailySuggestion } from '../hooks/useDailySuggestion'
 import { useWorkouts } from '../hooks/useWorkouts'
 import { useWorkoutDraft } from '../context/WorkoutDraftContext'
 import { dateToLocal, getTodayLocal, getWeekStartLocal } from '../utils/dates'
@@ -317,7 +314,7 @@ function formatLastWorkout(w) {
   return null
 }
 
-// Tarjeta con lo de siempre; al tocarla se despliega el detalle (WorkoutDetailBlock, el mismo de la tarjeta del día) de
+// Tarjeta con lo de siempre; al tocarla se despliega el detalle (WorkoutDetailBlock, el mismo de los días de la semana) de
 // cada entrenamiento de esa fecha, y al tocarla otra vez se cierra. abiertoInicial: para los tests.
 export function UltimoEntrenamiento({ workouts, abiertoInicial = false }) {
   const today = getTodayLocal()
@@ -394,9 +391,9 @@ export function UltimoEntrenamiento({ workouts, abiertoInicial = false }) {
   )
 }
 
-// Bloques del Inicio en orden: saludo (+ aviso del borrador y descarga), anillo y racha, frase del día, plan semanal,
-// tarjeta Hoy y último entrenamiento.
-export function InicioBloques({ saludo, aviso, descarga, anillo, frase, plan, hoy, ultimo }) {
+// Bloques del Inicio en orden: saludo (+ aviso del borrador y descarga), anillo y racha, frase del día, días de la
+// semana, sugerencia del día y último entrenamiento.
+export function InicioBloques({ saludo, aviso, descarga, anillo, frase, semana, sugerencia, ultimo }) {
   return (
     <>
       <div data-bloque="saludo">{saludo}</div>
@@ -405,8 +402,8 @@ export function InicioBloques({ saludo, aviso, descarga, anillo, frase, plan, ho
       <div className="flex-1 flex flex-col mt-2 pb-2 overflow-x-hidden min-w-0">
         <div className="mb-2" data-bloque="anillo">{anillo}</div>
         <div className="mb-2" data-bloque="frase">{frase}</div>
-        <div className="mb-2" data-bloque="plan">{plan}</div>
-        <div className="mb-2" data-bloque="hoy">{hoy}</div>
+        <div className="mb-2" data-bloque="semana">{semana}</div>
+        <div className="mb-2" data-bloque="sugerencia">{sugerencia}</div>
         <div className="mb-2" data-bloque="ultimo">{ultimo}</div>
       </div>
     </>
@@ -429,21 +426,14 @@ function AvisoBorrador({ draft, onContinue, onDiscard }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export default function Inicio() {
   const { user, settings, profile, updateProfile } = useAuthContext()
-  const { plan, original, neverIds, exclusiones } = useSemanaPlan()
   const navigate = useNavigate()
   const { workouts, loading, reload } = useWorkouts()
+  const { suggestion, errorLista, reintentar, dismissRegreso, getStrengthAlt } = useDailySuggestion({ workouts, loading })
 
   const { resolveDraft, clearDraft: clearWorkoutInProgress } = useWorkoutDraft()
   const [resumeDraft, setResumeDraft] = useState(null)
   const [resumeChecked, setResumeChecked] = useState(false)
-  // "Solo esta semana" (✏️ del Plan semanal).
-  const [editando, setEditando] = useState(false)
-  const [guardandoEdicion, setGuardandoEdicion] = useState(false)
-  const [errorEdicion, setErrorEdicion] = useState(null)
 
-  const diasSemana = getThisWeekCount(workouts)
-  const hoy = getTodayLocal()
-  const lunes = getWeekStartLocal()
   const { streak, today, cumplidas, fuegoEncendido } = useStreak() // el mismo cálculo que Progreso
   const streakCard = {
     current: streak.current,
@@ -451,8 +441,6 @@ export default function Inicio() {
     total: cumplidas.total,
     encendido: fuegoEncendido,
   }
-  const weeklyGoal = getWeeklyGoal(profile)
-  const irA = (a) => navigate(a.path, a.state ? { state: a.state } : undefined)
   const inactivityInfo = computeInactivityInfo(workouts, profile)
 
   const saveInactividad = (motivo) => {
@@ -539,24 +527,6 @@ export default function Inicio() {
   const continueDraft = () => navigate('/registro')
   const discardDraft = () => { clearWorkoutInProgress(); setResumeDraft(null) }
 
-  const tira = tiraSemana({ plan, lunes, hoy, workouts })
-  const errorLista = exclusiones.estado === 'error'
-  const estado = estadoHoy({ plan, lunes, hoy, workouts, profile })
-  if (errorLista) {
-    for (const d of tira) {
-      if (d.plan?.tipo === 'gimnasio' && !d.plan.rutina && !d.plan.noDisponible) d.plan.errorLectura = ERROR_EXCLUSIONES
-    }
-  }
-  const cambiarDia = async (dia, tipo) => {
-    if (!neverIds) return setErrorEdicion(ERROR_EXCLUSIONES)
-    setGuardandoEdicion(true); setErrorEdicion(null)
-    try {
-      await guardarEdicionDia({ uid: user.uid, plan: original, lunes, dia, tipo, hoy, neverIds, workouts })
-    } catch {
-      setErrorEdicion('No pudimos guardar el cambio. Revisá tu conexión e intentá de nuevo.')
-    } finally { setGuardandoEdicion(false) }
-  }
-
   useEffect(() => {
     let lastDate = getTodayLocal()
     const timer = setInterval(() => {
@@ -584,32 +554,22 @@ export default function Inicio() {
             <span className="text-app-gold text-xs font-medium">🔄 Semana de descarga activa</span>
           </div>
         )}
-        anillo={<AnilloSemana anillo={anilloSemana({ plan, lunes, workouts, diasEntrenados: diasSemana, objetivo: weeklyGoal })} streakCard={streakCard} />}
+        anillo={<AnilloSemana valor={getThisWeekCount(workouts)} total={getWeeklyGoal(profile)} streakCard={streakCard} />}
         frase={<FraseDiariaCard workouts={workouts} />}
-        plan={(
+        semana={<WeekCalendar workouts={workouts} />}
+        sugerencia={(
           <>
-          {errorLista && hasSavedAnswers(plan) && <p role="alert">{ERROR_EXCLUSIONES} <button onClick={exclusiones.reintentar}>Reintentar</button></p>}
-          {plan?.semanas?.[lunes]?.requiereActualizacion && (
-            <button type="button" className="text-app-purple-light text-sm underline" onClick={() => navigate('/plan')}>
-              Revisá las rutinas pendientes en Mi semana
-            </button>
-          )}
-          <PlanSemanal
-            dias={tira}
-            workouts={workouts}
-            conPlan={hasSavedAnswers(plan)}
-            onSoloEstaSemana={() => { setErrorEdicion(null); setEditando(true) }}
-            onTodasLasSemanas={() => navigate('/plan/cuestionario', { state: { from: '/', step: 'semana' } })}
-          />
+            <DailySuggestionCard suggestion={suggestion} onDismissRegreso={dismissRegreso} getStrengthAlt={getStrengthAlt} />
+            {errorLista && suggestion?.type !== 'trained_today' && (
+              <p role="status" className="mx-4 mt-1 text-app-amber text-[11px] leading-snug">
+                {ERROR_EXCLUSIONES} <button type="button" onClick={reintentar} className="underline">Reintentar</button>
+              </p>
+            )}
           </>
         )}
-        hoy={<HoyCard estado={errorLista && (estado.armando || estado.estado === 'armando') ? { estado: 'no_disponible', mensaje: ERROR_EXCLUSIONES } : estado} onIr={irA} />}
         ultimo={<UltimoEntrenamiento workouts={workouts} />}
       />
 
-      <Modal isOpen={editando} onClose={() => setEditando(false)} title="Solo esta semana">
-        <EditarSemana dias={tira} onCambiar={cambiarDia} guardando={guardandoEdicion} error={errorEdicion} />
-      </Modal>
       <Modal isOpen={notice === 'summary'} onClose={dismissNotice} title="Resumen de la semana 📊">
         {weeklySummaryStats && (
           <WeeklySummaryModal

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { exercises, MUSCLE_GROUPS, STRENGTH_MUSCLE_GROUPS } from '../data/exercises.js'
 import { generateRoutineDetailed, suggestNextExercise, MUSCLE_BLOCKS, PATTERN_REGION, PATTERN_ZONE } from './routineGenerator.js'
+import { buildReturnSuggestion } from './returnRoutine.js'
+import { computeDailySuggestion, musclesOfWorkout } from './dailySuggestion.js'
 import { getProgressionAdvice } from './progression.js'
 import { getExerciseTipo, workoutMuscleGroups, matchesTipoFilter } from './exerciseTipo.js'
 
@@ -94,16 +96,35 @@ describe('las rutinas automáticas nunca usan pliometría ni movilidad', () => {
     const s = suggestNextExercise({ muscles: [], currentExercises: [{ exerciseId: 'mov_05', muscle: 'Movilidad' }], workouts: [] })
     expect(s).toBeNull()
   })
+  it('rutina de regreso', () => {
+    // Última fuerza hace 20 días, con pliometría de su músculo en el historial.
+    const workouts = [F('2026-11-20', [['pli_02', 'Cuádriceps'], ['pli_06', 'Glúteos'], ['glut_01', 'Glúteos']])]
+    for (let run = 0; run < 10; run++) {
+      const s = buildReturnSuggestion({ workouts, today: '2026-12-10' })
+      expect(s).toBeTruthy()
+      expectOnlyStrength(s.generatedIds)
+    }
+  })
+  it('sugerencia diaria', () => {
+    const workouts = [F('2026-12-07', [['pli_01', 'Gemelos'], ['mov_01', 'Movilidad']])]
+    for (let run = 0; run < 10; run++) {
+      const s = computeDailySuggestion({ workouts, profile: null, today: '2026-12-10', skipReturn: true })
+      expectOnlyStrength(s.generatedIds ?? [])
+      expect(s.muscles ?? []).not.toContain('Movilidad')
+    }
+  })
 })
 
 describe('Movilidad no cuenta como músculo entrenado', () => {
   const soloMovilidad = F('2026-12-09', [['mov_01', 'Movilidad'], ['mov_05', 'Movilidad']])
   it('un workout solo con movilidad no marca ningún músculo', () => {
     expect(workoutMuscleGroups(soloMovilidad.exercises)).toEqual([])
+    expect(musclesOfWorkout({ ...soloMovilidad, muscleGroups: ['Movilidad'] })).toEqual([])
   })
   it('la pliometría cuenta con su músculo', () => {
     const w = F('2026-12-09', [['pli_02', 'Cuádriceps'], ['mov_07', 'Movilidad'], ['pli_01', 'Gemelos']])
     expect(workoutMuscleGroups(w.exercises)).toEqual(['Cuádriceps', 'Gemelos'])
+    expect(musclesOfWorkout(w)).toEqual(['Cuádriceps', 'Gemelos'])
   })
 })
 

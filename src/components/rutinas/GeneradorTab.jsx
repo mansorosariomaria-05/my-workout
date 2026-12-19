@@ -9,8 +9,8 @@ import {
 } from '../../utils/routineGenerator'
 import { nombreSesion } from '../../utils/sessionName'
 import { useAuthContext } from '../../context/AuthContext'
-import { usePlan } from '../../hooks/usePlan'
-import { normalizeRespuestas } from '../../utils/planAnswers'
+import { useExclusiones } from '../../hooks/useExclusiones'
+import { ERROR_EXCLUSIONES } from '../../utils/exclusiones'
 import { useWorkoutDraft } from '../../context/WorkoutDraftContext'
 import { saveCustomRoutine } from '../../services/db'
 import Button from '../ui/Button'
@@ -19,9 +19,8 @@ import Card from '../ui/Card'
 export default function GeneradorTab({ workouts }) {
   const { user } = useAuthContext()
   const { setDraft } = useWorkoutDraft()
-  // "Peso en la espalda baja" del plan guardado (evitar.espalda): el generador saca los de CARGA_LUMBAR_IDS.
-  const { plan } = usePlan(user?.uid)
-  const evitarEspalda = normalizeRespuestas(plan?.respuestas).evitar.espalda
+  // Configuración → "Qué evitar": el generador no los usa.
+  const { estado: estadoExclusiones, neverIds, evitarEspalda } = useExclusiones()
   const navigate = useNavigate()
   const [selectedMuscles, setSelectedMuscles] = useState([])
   const [selectedBlocks, setSelectedBlocks]   = useState([])
@@ -64,7 +63,7 @@ export default function GeneradorTab({ workouts }) {
   const generate = (regenerate = false) => {
     if (!selectedMuscles.length && !selectedBlocks.length) return
 
-    const result = generateRoutineDetailed({ muscles: selectedMuscles, blocks: selectedBlocks, count, equip, workouts, regenerate, evitarEspalda })
+    const result = generateRoutineDetailed({ muscles: selectedMuscles, blocks: selectedBlocks, count, equip, workouts, regenerate, neverIds, evitarEspalda })
     const ordered = result.exercises
     setNotices(routineNotices(result, equip))
 
@@ -194,6 +193,7 @@ export default function GeneradorTab({ workouts }) {
         </div>
       </div>
 
+      {estadoExclusiones === 'error' && <p role="status" className="text-app-amber text-xs">{ERROR_EXCLUSIONES}</p>}
       <Button size="lg" onClick={() => generate(false)} disabled={selectedMuscles.length === 0 && selectedBlocks.length === 0}>
         Generar rutina
       </Button>

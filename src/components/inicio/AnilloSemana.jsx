@@ -4,11 +4,8 @@ import WeeklyStreakCard, { BestStreaksBack, STREAK_CARD_HEIGHT } from '../progre
 const STATS_CARD_HEIGHT = STREAK_CARD_HEIGHT
 const DORADO = '#F5C842'
 
-// anillo: anilloSemana() (utils/weekPlan/inicioPlan.js). Con plan: sesiones planificadas hechas / planificadas (sin la
-// extra); completo → número dorado con 🏅 (y ⭐ si también hizo la extra). Sin plan: días entrenados sobre el objetivo
-// semanal del perfil, con los colores de siempre.
-export default function AnilloSemana({ anillo, streakCard }) {
-  const { valor, total } = anillo
+// valor: días entrenados esta semana. total: objetivo semanal (getWeeklyGoal).
+export default function AnilloSemana({ valor, total, streakCard }) {
   const maxDays = Math.max(1, total)
   const radius = 30
   const circ = 2 * Math.PI * radius
@@ -16,16 +13,13 @@ export default function AnilloSemana({ anillo, streakCard }) {
 
   const ratio = valor / maxDays
   const ringColor = valor === 0 ? 'rgba(255,255,255,0.1)'
-    : anillo.conPlan ? (anillo.completo ? DORADO : '#9B7FD4')
     : ratio < 0.5 ? '#E05252'
     : ratio < 0.75 ? '#D49A3A'
     : ratio < 1 ? '#4A9EDB'
     : ratio === 1 ? '#40916C'
     : DORADO
 
-  const dayMessage = anillo.conPlan
-    ? (anillo.completo ? `¡Semana completa! 🏅${anillo.extra ? ' ⭐' : ''}` : null)
-    : valor > maxDays ? '¡Esta semana fue ideal! ⭐'
+  const dayMessage = valor > maxDays ? '¡Esta semana fue ideal! ⭐'
     : valor === maxDays ? '¡Semana óptima! ✅'
     : null
 
@@ -48,14 +42,8 @@ export default function AnilloSemana({ anillo, streakCard }) {
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            {anillo.conPlan ? (
-              <span className="font-bold leading-none" style={{ color: ringColor }} data-anillo={anillo.completo ? 'dorado' : 'normal'}>
-                <span className="text-3xl">{valor}</span><span className="text-sm text-app-muted">/{total}</span>
-              </span>
-            ) : (
-              <span className="text-4xl font-bold leading-none" style={{ color: ringColor }}>{valor}</span>
-            )}
-            <span className="text-[9px] text-app-muted mt-0.5">{anillo.conPlan ? 'sesiones' : 'días'}</span>
+            <span className="text-4xl font-bold leading-none" style={{ color: ringColor }}>{valor}</span>
+            <span className="text-[9px] text-app-muted mt-0.5">días</span>
           </div>
         </div>
         {dayMessage && (
